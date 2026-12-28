@@ -1767,10 +1767,15 @@ test("launcher: Settings, Game changes the game's own files, keeps the choice, a
     await expect(page.locator("#gameCopies li").first()).toContainText("The same as now");
     await page.locator('#gameHudSwatches button[aria-label="Blue"]').click();
     await expect.poll(read).toContain("<GUIColour>");
+    await page.locator("#gameHudHex").fill("#7a3cff");
+    await expect(page.locator("#gameHudHexText")).toHaveValue("#7a3cff");
+    await expect(page.locator('#gameHudSwatches button[aria-label="Your own"]')).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await (await request.get("/api/game-hud-colour")).json()).hex).toBe("#7a3cff");
     await page.locator("#gameModal .modal").screenshot({ path: `${OUT}/launcher-game.png` });
     await page.reload();
     await open();
     await expect(page.locator("#gameSky")).toHaveValue("most");
+    await expect(page.locator("#gameHudHexText")).toHaveValue("#7a3cff");
     await expect(page.locator("#gameCopies li").first().locator("button")).toHaveText(["Graphics"]); // the colour came after it
     await page.selectOption("#gameSky", "off");
     await page.locator('#gameHudSwatches button[aria-label="Game\'s orange"]').click();

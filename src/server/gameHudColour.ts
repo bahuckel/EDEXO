@@ -46,6 +46,8 @@ export interface GameHudColourStatus {
   file: string;
   /** A GUIColour block of the commander's own (not EDEXO's) is in the file: it is kept and put back on Off. */
   own: boolean;
+  /** The file has the colour set as an earlier EDEXO worked it out: to be set again. */
+  old: boolean;
   /** EDHM's game folder when EDHM is active: the colour is left to it. */
   edhm: string | null;
   /** Written after the game last started, and not on the screen: shows at its next start. */
@@ -203,10 +205,12 @@ export function gameHudColourStatus(displaySettingsFile: string, journalDir: str
   const m = cur ? parseHudColourMatrix(cur) : null;
   const hex = ours ? s.hex : null;
   const live = !edhm && !!readSeen()?.found;
+  const now = hex ? matrixForColour(hex) : null;
   return {
     hex,
     file,
     own: !!cur && !ours && !!m && !isIdentityHudMatrix(m),
+    old: !!now && String(now) !== String(m),
     edhm,
     pending: !live && pendingOf(s, lastGameStart(journalDir)),
     live,

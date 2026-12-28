@@ -15,6 +15,8 @@ import {
   readHudPitchAnyColour,
   type HudGlyphs,
 } from "../src/shared/hudPitchReader.js";
+import { GAME_HUD_PRESETS, matrixForColour } from "../src/shared/gameHudColour.js";
+import { invertHudMatrix, recolourRgba, undoRecolour } from "../src/shared/hudColourMatrix.js";
 import { lookFromColour, type Rgb } from "../src/shared/hudTextLook.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { applyLiveFix, setHudPitch } from "../src/server/liveFix.js";
@@ -87,6 +89,16 @@ describe("HUD pitch reader", () => {
     draw(g, "19", 858, 450);
     draw(g, "19", 1120, 450);
     expect(readHudPitch(g, W, H, GLYPHS)?.boxDeg).toBe(19);
+  });
+
+  it.each(Object.entries(GAME_HUD_PRESETS))("reads a HUD in EDEXO's %s once the colour is undone", (_name, hex) => {
+    const f = frame();
+    draw(f, "-20", 840, 450);
+    draw(f, "-20", 1120, 450);
+    const m = matrixForColour(hex)!;
+    recolourRgba(f, m);
+    undoRecolour(f, invertHudMatrix(m)!);
+    expect(readHudPitch(f, W, H, GLYPHS)?.boxDeg).toBe(-20);
   });
 
   it("keeps nothing of the last frame in its kept masks (review §4.3.4)", () => {

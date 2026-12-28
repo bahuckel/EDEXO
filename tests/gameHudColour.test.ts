@@ -33,7 +33,7 @@ describe("matrixForColour", () => {
   });
 
   it("leaves the default look alone for the game's own orange", () => {
-    const m = matrixForColour("#fc6c04")!;
+    const m = matrixForColour("#ff6f00")!;
     m.forEach((row, i) => row.forEach((v, j) => expect(v).toBeCloseTo(i === j ? 1 : 0, 3)));
   });
 

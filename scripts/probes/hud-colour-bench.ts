@@ -1,26 +1,27 @@
 /**
- * The screen readers on a recoloured HUD (owner 2026-11-06: a commander's custom HUD colour was not read). Each of
- * the owner's labelled F10 shots is recoloured with sample GUIColour matrices (shared/hudColourMatrix.ts, as the game
- * does it), then read as it is and brought back with the inverse matrix, beside the app's verdict for the matrix
- * (hudColourSupport: only "undo" matrices are read in the app). --hud-only recolours only the HUD's orange / yellow pixels, as the
- * game does (the planet and the stars keep their colours); without it the whole frame.
+ * The screen readers on a recoloured HUD (owner 2026-11-06: a commander's custom HUD colour was not read). Shots taken
+ * with the game's own HUD colour are recoloured with sample GUIColour matrices and EDEXO's palette
+ * (shared/hudColourMatrix.ts, as the game does it), brought back with the inverse matrix, and read. Right is what the
+ * reader gets from the same shot untouched; a shot it reads nothing from is left out. Beside it the app's verdict for
+ * the matrix (hudColourSupport: only "undo" matrices are read in the app). --hud-only recolours only the HUD's orange /
+ * yellow pixels, as the game does (the planet and the stars keep their colours); without it the whole frame.
  *
- *   npx tsx scripts/probes/hud-colour-bench.ts [--every N] [--hud-only]
+ *   npx tsx scripts/probes/hud-colour-bench.ts [--hud-only] [--only distance|pitch] [--part 1/4] [--seconds 60]
  *
- * Labels: docs/hud-distance-labels-05112026.txt (target distance) and docs/hud-pitch-labels-06112026.txt (pitch),
- * bare names in Pictures\Frontier Developments\Elite Dangerous. Nothing is written.
+ * Shots: the .bmp files in Pictures\Frontier Developments\Elite Dangerous. Nothing is written.
  */
-import { readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { distanceArea, readTargetDistance } from "../../src/shared/hudTargetDistance.js";
 import { HUD_DISTANCE_GLYPHS } from "../../src/shared/hudDistanceGlyphs.js";
 import { readHudPitch } from "../../src/shared/hudPitchReader.js";
 import { HUD_PITCH_GLYPHS } from "../../src/shared/hudPitchGlyphs.js";
-import { applyHudMatrix, hudColourSupport, invertHudMatrix, recolourRgba, type HudColourMatrix } from "../../src/shared/hudColourMatrix.js";
+import { applyHudMatrix, hudColourSupport, invertHudMatrix, recolourRgba, undoRecolour, type HudColourMatrix } from "../../src/shared/hudColourMatrix.js";
+import { GAME_HUD_PRESETS, matrixForColour } from "../../src/shared/gameHudColour.js";
 import { bmp } from "./bmp.js";
 
-/** Sample HUD colours: rows MatrixRed, MatrixGreen, MatrixBlue. */
+/** Sample HUD colours: rows MatrixRed, MatrixGreen, MatrixBlue; and EDEXO's own palette. */
 const PRESETS: Record<string, HudColourMatrix> = {
   default: [
     [1, 0, 0],
@@ -57,11 +58,15 @@ const PRESETS: Record<string, HudColourMatrix> = {
     [0, 1, 0],
     [0, 0, 1],
   ],
+  ...Object.fromEntries(Object.entries(GAME_HUD_PRESETS).map(([name, hex]) => [`own ${name}`, matrixForColour(hex)!])),
 };
 
 const DIR = join(homedir(), "Pictures", "Frontier Developments", "Elite Dangerous");
-const every = Number(process.argv[process.argv.indexOf("--every") + 1]) || 1;
+const arg = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const hudOnly = process.argv.includes("--hud-only");
+const only = arg("--only");
+const [part = 1, parts = 1] = (arg("--part") ?? "1/1").split("/").map(Number);
+const seconds = Number(arg("--seconds")) || 60;
 
 /** The game's recolouring: every pixel, or (--hud-only) the HUD's orange / yellow ones (and their glow). */
 function recolourAsGame(px: Uint8Array, m: HudColourMatrix): void {
@@ -84,49 +89,40 @@ function crop(img: { data: Uint8Array; w: number }, x: number, y: number, w: num
   return out;
 }
 
-const labels = (file: string) =>
-  readFileSync(file, "utf8")
-    .split(/\r?\n/)
-    .filter((l) => l.trim())
-    .filter((_, i) => i % every === 0)
-    .map((l) => ({ name: l.slice(0, l.lastIndexOf("=")).trim(), text: l.slice(l.lastIndexOf("=") + 1).trim() }));
+const shots = readdirSync(DIR).filter((f, i) => /\.bmp$/i.test(f) && i % parts === part - 1);
 
-type Tally = { right: number; unsure: number; wrong: number };
-const tally = () => ({ raw: { right: 0, unsure: 0, wrong: 0 } as Tally, back: { right: 0, unsure: 0, wrong: 0 } as Tally });
-const score = (t: Tally, got: string | null, truth: string) => (got == null ? t.unsure++ : got === truth ? t.right++ : t.wrong++);
-
-for (const [what, file] of [
-  ["distance", "docs/hud-distance-labels-05112026.txt"],
-  ["pitch", "docs/hud-pitch-labels-06112026.txt"],
-] as const) {
-  const res = Object.fromEntries(Object.keys(PRESETS).map((k) => [k, tally()]));
-  const list = labels(file);
-  for (const { name, text } of list) {
+for (const what of ["distance", "pitch"] as const) {
+  if (only && only !== what) continue;
+  const until = Date.now() + seconds * 1000;
+  const res = Object.fromEntries(Object.keys(PRESETS).map((k) => [k, { right: 0, unsure: 0, wrong: 0 }]));
+  let looked = 0;
+  let used = 0;
+  for (const name of shots) {
+    if (Date.now() > until) break;
+    looked++;
     const img = bmp(join(DIR, name));
     const a =
       what === "distance"
         ? distanceArea(img.w, img.h)
         : { x: Math.round(img.w * 0.3), y: Math.round(img.h * 0.3), w: Math.round(img.w * 0.4), h: Math.round(img.h * 0.4) };
     const base = crop(img, a.x, a.y, a.w, a.h);
+    const read = (px: Uint8Array): string | null => {
+      if (what === "distance") return readTargetDistance(px, a.w, a.h, HUD_DISTANCE_GLYPHS, img.h)?.text ?? null;
+      const r = readHudPitch(px, a.w, a.h, HUD_PITCH_GLYPHS, { w: img.w, h: img.h });
+      return r ? String(r.boxDeg) : null;
+    };
+    const truth = read(base.slice());
+    if (truth == null) continue;
+    used++;
     for (const [preset, m] of Object.entries(PRESETS)) {
-      const read = (px: Uint8Array): string | null => {
-        if (what === "distance") return readTargetDistance(px, a.w, a.h, HUD_DISTANCE_GLYPHS, img.h)?.text ?? null;
-        const r = readHudPitch(px, a.w, a.h, HUD_PITCH_GLYPHS, { w: img.w, h: img.h });
-        return r ? String(r.boxDeg) : null;
-      };
       const shown = base.slice();
       recolourAsGame(shown, m);
-      score(res[preset]!.raw, read(shown), text);
       const inv = invertHudMatrix(m);
-      if (inv) {
-        recolourRgba(shown, inv);
-        score(res[preset]!.back, read(shown), text);
-      } else res[preset]!.back.unsure++;
+      if (inv) undoRecolour(shown, inv);
+      const got = inv ? read(shown) : null;
+      res[preset]![got == null ? "unsure" : got === truth ? "right" : "wrong"]++;
     }
   }
-  console.log(`\n${what}: ${list.length} shots (right / not sure / wrong)${hudOnly ? ", HUD pixels recoloured only" : ""}`);
-  for (const [preset, t] of Object.entries(res))
-    console.log(
-      `  ${preset.padEnd(8)} as shown ${t.raw.right} / ${t.raw.unsure} / ${t.raw.wrong}   inverse ${t.back.right} / ${t.back.unsure} / ${t.back.wrong}   app: ${hudColourSupport(PRESETS[preset])}`,
-    );
+  console.log(`\n${what}: ${used} shots read, of ${looked} looked at${hudOnly ? ", HUD pixels recoloured only" : ""} (right / not sure / wrong)`);
+  for (const [preset, t] of Object.entries(res)) console.log(`  ${preset.padEnd(10)} ${t.right} / ${t.unsure} / ${t.wrong}   app: ${hudColourSupport(PRESETS[preset])}`);
 }

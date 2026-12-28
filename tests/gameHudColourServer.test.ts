@@ -62,6 +62,20 @@ describe("setGameHudColour", () => {
     expect(s.support).toBe("undo");
   });
 
+  it("tells a colour an earlier EDEXO worked out another way, and sets it anew", () => {
+    writeFileSync(override, OWN);
+    setGameHudColour(display, journals, GAME_HUD_PRESETS.red, Date.now(), null);
+    expect(gameHudColourStatus(display, journals, null).old).toBe(false);
+    const state = path.join(dir, "data", "game-hud-colour.json");
+    const before = (s: string) => s.replace(/<MatrixRed>[^<]*</, "<MatrixRed>1.0031, -0.3444, 0.2953<");
+    for (const f of [override, state]) writeFileSync(f, before(readFileSync(f, "utf8")));
+    expect(gameHudColourStatus(display, journals, null)).toMatchObject({ hex: GAME_HUD_PRESETS.red, old: true, own: false });
+    expect(setGameHudColour(display, journals, GAME_HUD_PRESETS.red, Date.now(), null)).toMatchObject({ ok: true, old: false });
+    expect(parseHudColourMatrix(readFileSync(override, "utf8"))).toEqual(matrixForColour(GAME_HUD_PRESETS.red));
+    setGameHudColour(display, journals, null, Date.now(), null);
+    expect(readFileSync(override, "utf8")).toBe(OWN); // still the commander's own underneath
+  });
+
   it("keeps the commander's own colour and puts it back on Off", () => {
     writeFileSync(override, OWN);
     expect(gameHudColourStatus(display, journals, null).own).toBe(true);

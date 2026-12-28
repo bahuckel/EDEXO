@@ -2,19 +2,20 @@
 /*
   The game's own HUD colour, in Settings, Game: the game's orange (off), red, blue, yellow, the same colour as EDEXO's
   HUD, or one's own. The server writes it into the game's settings file and hands it to EDEXO's DLL
-  (server/gameHudColour.ts): with the DLL in the running game it shows at once, also while a colour is being picked;
-  without it, from the game's next start. With EDHM active the palette is off and says why.
+  (server/gameHudColour.ts): with the DLL in the running game it shows at once, without it from the game's next start.
+  A colour of one's own counts from the first move in the palette: chosen, in the field beside it and in the game at
+  once, and kept as soon as it rests. With EDHM active the palette is off and says why.
 */
 import { GAME_HUD_PRESETS } from "../../shared/gameHudColour";
 import { sendJson } from "../http";
 import { HUD_PRESETS, readTheme } from "./hudSettings.js";
 
 const LS = "edexoGameHudColour";
-const ORANGE = "#fc6c04";
+const ORANGE = "#ff6f00";
 
 /** @typedef {"off" | "red" | "blue" | "yellow" | "follow" | "custom"} Mode */
 /** @typedef {{ mode: Mode, hex: string }} Choice */
-/** @typedef {{ ok?: boolean, message?: string, hex: string | null, own: boolean, edhm: string | null, pending: boolean, live: boolean, support: "default" | "undo" | "unsupported" }} Status */
+/** @typedef {{ ok?: boolean, message?: string, hex: string | null, own: boolean, old: boolean, edhm: string | null, pending: boolean, live: boolean, support: "default" | "undo" | "unsupported" }} Status */
 
 /** @type {{ mode: Mode, label: string, title: string }[]} */
 const SWATCHES = [
@@ -23,6 +24,7 @@ const SWATCHES = [
   { mode: "blue", label: "Blue", title: "The HUD's orange drawn blue. The game's setting moves every colour at once: the shields' blue turns orange-ish." },
   { mode: "yellow", label: "Yellow", title: "The HUD's orange drawn yellow." },
   { mode: "follow", label: "Same as EDEXO's HUD", title: "The colour of EDEXO's own HUD (Overlay); changes with it." },
+  { mode: "custom", label: "Your own", title: "The colour picked below." },
 ];
 
 /** @param {string} id */
@@ -70,15 +72,14 @@ let status = null;
 /** The DLL finds the game's colour within a second of the first one set: asked again then, for the note. */
 let again = 0;
 
-/*
-  A colour on its way through the palette: in the running game at once, one at a time, the last one always. Nothing is
-  kept by it; the palette closed without a choice, the one chosen before goes out again.
-*/
+/* A colour on its way through the palette: in the running game at once, one at a time, the last one always. */
 /** @type {string | null} */
 let trying = null;
 let tryingNow = false;
-/** The palette is open and moved about in: an answer that comes in meanwhile leaves its colour alone. */
-let picking = false;
+/** Runs while a colour is being picked: until it rests and goes into the game's settings file. */
+let resting = 0;
+const RESTS_MS = 400;
+
 /** @param {Status | null} s @param {string} [message] */
 function showNote(s, message) {
   const note = el("gameHudNote");
@@ -126,18 +127,13 @@ function render() {
   }
   const pick = /** @type {HTMLInputElement | null} */ (el("gameHudHex"));
   const text = /** @type {HTMLInputElement | null} */ (el("gameHudHexText"));
-  const use = /** @type {HTMLButtonElement | null} */ (el("gameHudHexUse"));
   if (pick) {
-    if (!picking) pick.value = c.hex;
+    if (pick.value !== c.hex) pick.value = c.hex;
     pick.disabled = off;
   }
   if (text) {
     if (document.activeElement !== text) text.value = c.hex;
     text.disabled = off;
-  }
-  if (use) {
-    use.disabled = off;
-    use.setAttribute("aria-pressed", c.mode === "custom" ? "true" : "false");
   }
 }
 
@@ -169,6 +165,8 @@ async function send(hex) {
 
 /** @param {Choice} c */
 async function choose(c) {
+  clearTimeout(resting);
+  resting = 0;
   writeChoice(c);
   render();
   trying = null;
@@ -180,6 +178,17 @@ async function choose(c) {
   if (s?.ok && !s.live) again = window.setTimeout(() => void refresh(), 1_500);
 }
 
+/** A colour of one's own, picked or typed. @param {string} hex */
+function own(hex) {
+  if (status?.edhm) return;
+  writeChoice({ mode: "custom", hex });
+  render();
+  trying = hex;
+  void preview();
+  clearTimeout(resting);
+  resting = window.setTimeout(() => void choose(readChoice()), RESTS_MS);
+}
+
 export async function refresh() {
   try {
     const r = await fetch("/api/game-hud-colour");
@@ -188,11 +197,11 @@ export async function refresh() {
     status = null;
   }
   render();
-  // The colour picked and the file apart (EDEXO's HUD colour changed while the launcher was closed, or EDHM went):
-  // written again, or taken out while EDHM is active.
+  // The colour picked and the file apart (EDEXO's HUD colour changed while the launcher was closed, EDHM went, or an
+  // earlier EDEXO worked the colour out another way): written again, or taken out while EDHM is active.
   const c = readChoice();
   const want = hexOf(c);
-  if (status && !status.edhm && want && status.hex !== want.toLowerCase()) return void choose(c);
+  if (!resting && status && !status.edhm && want && (status.old || status.hex !== want.toLowerCase())) return void choose(c);
   showNote(status);
 }
 
@@ -200,31 +209,18 @@ export function start() {
   if (!el("gameHudSwatches")) return;
   const pick = /** @type {HTMLInputElement | null} */ (el("gameHudHex"));
   const text = /** @type {HTMLInputElement | null} */ (el("gameHudHexText"));
-  const use = el("gameHudHexUse");
-  pick?.addEventListener("input", () => {
-    if (status?.edhm) return;
-    trying = pick.value.toLowerCase();
-    picking = true;
-    void preview();
-  });
-  pick?.addEventListener("change", () => {
-    picking = false;
-    void choose({ mode: "custom", hex: pick.value.toLowerCase() });
-  });
-  pick?.addEventListener("blur", () => {
-    if (!picking) return;
-    picking = false;
-    void choose(readChoice());
-  });
-  const fromText = () => {
+  pick?.addEventListener("input", () => own(pick.value.toLowerCase()));
+  const typed = () => {
     const v = (text?.value || "").trim();
-    const hex = (v.startsWith("#") ? v : "#" + v).toLowerCase();
-    if (!isHex(hex)) return void showNote(status, "Type a colour as #RRGGBB, for example #ff3b2f.");
-    void choose({ mode: "custom", hex });
+    return (v.startsWith("#") ? v : "#" + v).toLowerCase();
   };
-  use?.addEventListener("click", fromText);
-  text?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") fromText();
+  // Typed or pasted: it counts as soon as it is a whole colour.
+  text?.addEventListener("input", () => {
+    if (isHex(typed())) own(typed());
+  });
+  text?.addEventListener("change", () => {
+    if (!isHex(typed())) showNote(status, "Type a colour as #RRGGBB, for example #ff2a14.");
+    else text.value = typed();
   });
   // EDEXO's HUD colour changed (hudSettings.js writeTheme): the game's follows when it is set to.
   window.addEventListener("edexo:hud-theme", () => {

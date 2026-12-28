@@ -2,10 +2,10 @@
  * The game's own HUD colour from a palette (owner 2026-12-20: "Only replacing orange with red/blue/yellow/custom HEX
  * color from a palette"; EDHM gets the priority when it is there). Elite recolours its HUD with the 3 x 3 matrix in
  * GraphicsConfigurationOverride.xml (hudColourMatrix.ts: a default pixel (r, g, b) is drawn as r * MatrixRed + g *
- * MatrixGreen + b * MatrixBlue). This builds the matrix that turns the HUD's orange into the colour picked:
+ * MatrixGreen + b * MatrixBlue, in linear light). This builds the matrix that turns the HUD's orange into the colour
+ * picked:
  *
- *   - the orange (measured: the commonest HUD pixel on the owner's 40 latest F10 shots, default theme, 2026-12-20) goes
- *     to the colour picked;
+ *   - the orange goes to the colour picked;
  *   - white stays white, so greys and white text stay neutral;
  *   - one pure primary stays itself (blue, or green when blue would make the matrix lose a colour), which fixes the
  *     last of the nine numbers.
@@ -13,19 +13,19 @@
  * A matrix moves every colour at once: the blue opposite the orange (the shields) moves the other way, so with a blue
  * HUD the shields turn orange. Only a shader mod such as EDHM changes one element and not the others.
  */
-import { hudColourSupport, invertHudMatrix, type HudColourMatrix, type HudColourSupport } from "./hudColourMatrix.js";
+import { hudColourSupport, invertHudMatrix, toLight, type HudColourMatrix, type HudColourSupport } from "./hudColourMatrix.js";
 import { hexToRgb } from "./appThemes.js";
 
 export { hexToRgb };
 
 type Rgb = readonly [number, number, number];
 
-/** The HUD's own orange, 0-255 (owner's F10 shots, default theme: 25 % of the orange pixels sit at 252/108/4). */
-export const HUD_ORANGE: Rgb = [252, 108, 4];
+/** The HUD's own orange, 0-255: what the game paints the text and lines of its panels in. */
+export const HUD_ORANGE: Rgb = [255, 111, 0];
 
 /** The palette (owner: red, blue, yellow, or a hex of one's own). */
 export const GAME_HUD_PRESETS: Readonly<Record<"red" | "blue" | "yellow", string>> = {
-  red: "#ff3b2f",
+  red: "#ff2a14",
   blue: "#3d9cff",
   yellow: "#ffd21f",
 };
@@ -49,12 +49,12 @@ function mul(a: HudColourMatrix, b: HudColourMatrix): M3 {
 
 const round = (v: number) => Math.round(v * 10000) / 10000 + 0;
 
-/** S x M = T for the pinned colours (rows: orange, white, the kept primary); null when S or M loses a colour. */
+/** S x M = T for the pinned colours, as light (rows: orange, white, the kept primary); null when S or M loses a colour. */
 function solve(target: readonly number[], keep: readonly number[]): M3 | null {
-  const o = [HUD_ORANGE[0] / 255, HUD_ORANGE[1] / 255, HUD_ORANGE[2] / 255] as [number, number, number];
+  const o = HUD_ORANGE.map(toLight) as [number, number, number];
   const S: M3 = [o, [1, 1, 1], [...keep] as [number, number, number]];
   const T: M3 = [[...target] as [number, number, number], [1, 1, 1], [...keep] as [number, number, number]];
-  // S's rows are fixed (the orange, white, a primary): its determinant is about 0.56 (blue kept) or -0.97 (green).
+  // S's rows are fixed (the orange, white, a primary): its determinant is about 0.84 (blue kept) or -1 (green).
   const Si = invertHudMatrix(S);
   if (!Si) return null;
   const M = mul(Si, T);
@@ -68,14 +68,13 @@ const tidy = (M: M3): HudColourMatrix => M.map((row) => row.map(round)) as unkno
  * #RRGGBB. Each pinned colour is a row of S (default look) and of T (as drawn): S x M = T, so M = S^-1 x T.
  *
  * Blue is kept when it can be (green when keeping blue would lose a colour: a target as red as it is green). The HUD's
- * brightest text sits above the measured orange, so a target at full brightness pushes it past what the screen can show
+ * brightest text sits above the orange, so a target at full brightness pushes it past what the screen can show
  * and the readers can no longer undo it (hudColourSupport): the target is then dimmed a step at a time, up to 15 %,
  * until they can. A grey or white target has no matrix that keeps white apart from it: the HUD goes grey.
  */
 export function matrixForColour(hex: string): HudColourMatrix | null {
   const t = hexToRgb(hex);
   if (!t) return null;
-  const target = [t[0] / 255, t[1] / 255, t[2] / 255];
   let first: M3 | null = null;
   for (const keep of [
     [0, 0, 1],
@@ -83,7 +82,7 @@ export function matrixForColour(hex: string): HudColourMatrix | null {
   ]) {
     for (let k = 1; k >= 0.849; k -= 0.01) {
       const M = solve(
-        target.map((v) => v * k),
+        t.map((v) => toLight(v * k)),
         keep,
       );
       if (!M) break;
@@ -94,8 +93,8 @@ export function matrixForColour(hex: string): HudColourMatrix | null {
   if (first) return tidy(first);
   // Grey: every channel to the target's grey, weighted so the orange lands on it.
   const w = [0.2126, 0.7152, 0.0722];
-  const o = HUD_ORANGE[0] * w[0]! + HUD_ORANGE[1] * w[1]! + HUD_ORANGE[2] * w[2]!;
-  return tidy(w.map((wi) => target.map((tv) => (wi * tv * 255) / o)) as M3);
+  const o = HUD_ORANGE.reduce((sum, v, i) => sum + toLight(v) * w[i]!, 0);
+  return tidy(w.map((wi) => t.map((v) => (wi * toLight(v)) / o)) as M3);
 }
 
 /** What the screen readers make of the HUD in `hex` (hudColourMatrix.ts); "unsupported" leaves them unread. */

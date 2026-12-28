@@ -6,7 +6,7 @@
  */
 import { readHudHeading, readHudPitchAnyColour, type PitchColours } from "@shared/hudPitchReader";
 import { readTargetDistanceAnyColour, type Rgb } from "@shared/hudTargetDistance";
-import { recolourRgba, type HudColourMatrix } from "@shared/hudColourMatrix";
+import { undoRecolour, type HudColourMatrix } from "@shared/hudColourMatrix";
 
 /*
   The glyph tables, loaded by the jobs that use them (review 2026-11-10 E7): each reader has its own worker, and both
@@ -70,12 +70,12 @@ export async function runReaderJob(job: ReaderJob): Promise<PitchResult | Headin
   switch (job.kind) {
     case "pitch": {
       const t = await loadPitchTables();
-      if (job.recolour) recolourRgba(job.px, job.recolour);
+      if (job.recolour) undoRecolour(job.px, job.recolour);
       return readHudPitchAnyColour(job.px, job.w, job.h, t.glyphs, t.any, job.screen, job.colours, job.discover, job.hint);
     }
     case "heading": {
       const t = await loadPitchTables();
-      if (job.recolour) recolourRgba(job.px, job.recolour);
+      if (job.recolour) undoRecolour(job.px, job.recolour);
       return readHudHeading(job.px, job.w, job.h, t.glyphs, { ox: job.ox, oy: job.oy, screen: job.screen });
     }
     case "distance": {

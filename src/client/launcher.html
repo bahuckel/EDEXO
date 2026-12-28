@@ -385,9 +385,8 @@
                   <div class="hud-swatches" id="gameHudSwatches" role="radiogroup" aria-label="The game's HUD colour"></div>
                 </div>
                 <div class="hud-set-row">
-                  <label for="gameHudHex" title="A colour of your own for the game's HUD. While you move about in the palette, the game shows it.">Custom <input type="color" id="gameHudHex" value="#ff3b2f" /></label>
-                  <input type="text" id="gameHudHexText" maxlength="7" placeholder="#RRGGBB" aria-label="The game's HUD colour as #RRGGBB" title="Type a colour as #RRGGBB and press Enter or Use." />
-                  <button type="button" class="btn secondary" id="gameHudHexUse" title="Use the colour typed for the game's HUD.">Use</button>
+                  <label for="gameHudHex" title="A colour of your own for the game's HUD. It counts as you pick: the game shows it at once, and it is kept.">Pick one <input type="color" id="gameHudHex" value="#ff2a14" /></label>
+                  <input type="text" id="gameHudHexText" maxlength="7" placeholder="#RRGGBB" aria-label="The game's HUD colour as #RRGGBB" title="The colour picked, or type or paste one as #RRGGBB: it counts as soon as it is whole." />
                 </div>
                 <p class="hud-hint" id="gameHudNote" role="status" aria-live="polite"></p>
               </div>

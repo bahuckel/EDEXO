@@ -10,6 +10,7 @@ import {
   isIdentityHudMatrix,
   parseHudColourMatrix,
   recolourRgba,
+  undoRecolour,
   type HudColourMatrix,
 } from "../src/shared/hudColourMatrix.js";
 
@@ -39,14 +40,37 @@ describe("the HUD colour matrix", () => {
   it("recolours the HUD's orange as the game does, and the inverse brings it back", () => {
     const m = parseHudColourMatrix(XML)!;
     // Default orange: red goes to blue (and a little green), green stays, blue goes to red.
-    expect(applyHudMatrix(m, 250, 150, 0)).toEqual([0, 225, 250]);
+    const [r, g, b] = applyHudMatrix(m, 250, 150, 0);
+    expect([r, Math.round(g), Math.round(b)]).toEqual([0, 202, 250]);
     const px = new Uint8Array([250, 150, 0, 255]);
     recolourRgba(px, m);
-    recolourRgba(px, invertHudMatrix(m)!);
+    undoRecolour(px, invertHudMatrix(m)!);
     expect([...px]).toEqual([250, 150, 0, 255]);
   });
 
-  it("reads only the colours it can undo (bench 2026-11-06: no wrong read on those)", () => {
+  it("works in linear light, as measured on the game's own HUD", () => {
+    // The numbers a red once had, and the game's orange at the brightness of the text on that picture: it showed
+    // 232-240 / 0 / 120-128, a pink. On screen colours the same numbers give 236 / 54 / 44.
+    const m: HudColourMatrix = [[1.0031, -0.3444, 0.2953], [-0.0031, 1.3444, -0.2953], [0, 0, 1]];
+    const [r, g, b] = applyHudMatrix(m, 236, 102, 0);
+    expect(Math.abs(r - 236)).toBeLessThan(2);
+    expect(g).toBeLessThan(0);
+    expect(b).toBeGreaterThan(118);
+    expect(b).toBeLessThan(130);
+  });
+
+  it("recolours a whole picture as it does a pixel, to the step", () => {
+    const m: HudColourMatrix = [[0, 0.47, 1], [0, 0.37, 0], [1, 0, 0]];
+    for (let v = 0; v < 256; v += 5) {
+      const px = new Uint8Array([v, 255 - v, (v * 7) % 256, 9]);
+      const want = applyHudMatrix(m, px[0]!, px[1]!, px[2]!).map((x) => Math.min(255, Math.max(0, x)));
+      recolourRgba(px, m);
+      want.forEach((x, i) => expect(Math.abs(px[i]! - x)).toBeLessThanOrEqual(1));
+      expect(px[3]).toBe(9);
+    }
+  });
+
+  it("reads only the colours it can undo", () => {
     expect(hudColourSupport(null)).toBe("default");
     expect(hudColourSupport([[1, 0, 0], [0, 1, 0], [0, 0, 1]])).toBe("default");
     // Channel swaps and a common blue HUD: undone.

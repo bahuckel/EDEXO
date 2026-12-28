@@ -154,7 +154,7 @@ describe("Settings, Game", () => {
     expect(sent).toEqual([["/api/game-settings/put-back", { id: "2026-01-01_100000", folder: "Bindings" }]]);
   });
 
-  it("shows a colour in the running game while it is being picked, and the last one always", async () => {
+  it("shows a colour in the running game while it is being picked, and keeps it without a closing word", async () => {
     const sent = await open(state(), { "*": { ...colour, ok: true, hex: "#112233", live: true } });
     (await load("gameHudColour")).start!();
     const p = el<HTMLInputElement>("gameHudHex");
@@ -164,14 +164,30 @@ describe("Settings, Game", () => {
     }
     await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#112233", preview: true }]));
     expect(sent.length).toBeLessThan(3); // one at a time: what came in between is skipped
-    p.dispatchEvent(new Event("change"));
+    // the field beside it and the swatch follow at once, whatever the palette does when it closes
+    const text = el<HTMLInputElement>("gameHudHexText");
+    const chosen = () => el("gameHudSwatches").querySelector('[aria-pressed="true"]')!.getAttribute("aria-label");
+    expect([text.value, chosen()]).toEqual(["#112233", "Your own"]);
+    p.dispatchEvent(new Event("blur"));
+    expect([p.value, text.value]).toEqual(["#112233", "#112233"]);
     await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#112233" }]));
     await vi.waitFor(() => expect(el("gameHudNote").textContent).toBe("The game shows it now."));
-    // the palette left without a choice: the one chosen before goes out again
-    p.value = "#ffffff";
-    p.dispatchEvent(new Event("input"));
-    p.dispatchEvent(new Event("blur"));
-    await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#112233" }]));
+    // pasted, without its #: counts at once too, and half a colour does not
+    text.focus();
+    for (const v of ["a1b2", "A1B2C3"]) {
+      text.value = v;
+      text.dispatchEvent(new Event("input"));
+    }
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#a1b2c3" }]));
+    expect(sent.some(([, b]) => JSON.stringify(b).includes("a1b2\""))).toBe(false);
+    text.dispatchEvent(new Event("change"));
+    expect([p.value, text.value]).toEqual(["#a1b2c3", "#a1b2c3"]);
+    // another swatch and back: one's own colour is still there
+    const swatch = (name: string) => el("gameHudSwatches").querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
+    swatch("Red").click();
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#ff2a14" }]));
+    swatch("Your own").click();
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#a1b2c3" }]));
   });
 
   it("greys the scanner's switch out where the app's window is not there, and says when it is not saved", async () => {
