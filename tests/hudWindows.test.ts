@@ -38,7 +38,7 @@ type Huds = {
     w: number,
     h: number,
     icon: unknown,
-    mode: "open" | "toggle" | "set",
+    mode: "open" | "toggle" | "set" | "swap",
   ) => Promise<{ opened: boolean; paths: string[]; error?: string }>;
   close: (p: string) => { closed: boolean; paths: string[] };
   toggleVisibility: (force?: boolean) => boolean;
@@ -48,6 +48,7 @@ type Huds = {
   isFocusAway: () => boolean;
   idlePaths: () => string[];
   restore: (icon: unknown) => Promise<void>;
+  isRestoring: () => boolean;
   destroyAll: () => void;
   dispose: () => void;
   pushPrefs: (p: unknown) => void;
@@ -449,6 +450,45 @@ describe("hiding and showing (the hotkey)", () => {
     await huds.request("/distance-overlay.html", 404, 330, null, "toggle");
     expect(huds.isHidden()).toBe(false);
     huds.toggleVisibility(true);
+  });
+
+  it("a profile that changes with the ship points the open panel elsewhere and opens another, all still hidden", async () => {
+    const huds = make();
+    await huds.request("/hud-overlay.html?s=jump,fss", 404, 330, null, "set");
+    huds.toggleVisibility(true);
+    await huds.request("/hud-overlay.html?s=ship", 404, 330, null, "swap");
+    await huds.request("/jump-overlay.html", 404, 330, null, "swap");
+    for (const w of live()) w.paint();
+    expect(huds.paths()).toEqual(["/hud-overlay.html?s=ship", "/jump-overlay.html"]);
+    expect(live().map((w) => [w.url.split("/").pop(), w.visible])).toEqual([["hud-overlay.html?s=ship", false], ["jump-overlay.html", false]]);
+    expect(huds.isHidden()).toBe(true);
+    // With the game away they stay away as well.
+    huds.toggleVisibility(false);
+    huds.setGameAway(true);
+    await huds.request("/hud-overlay.html?s=fss", 404, 330, null, "swap");
+    expect(huds.isGameAway()).toBe(true);
+    expect(live().some((w) => w.visible)).toBe(false);
+  });
+
+  it("says while the last run's windows are still coming back, also when there were none", async () => {
+    const huds = make();
+    await huds.request("/jump-overlay.html", 404, 330, null, "set");
+    const next = make();
+    next.loadLayout();
+    let open = () => {};
+    FakeWindow.gates.set("jump-overlay", new Promise((r) => (open = () => r())));
+    expect(next.isRestoring()).toBe(true);
+    const done = next.restore(null);
+    expect(next.isRestoring()).toBe(true);
+    open();
+    await done;
+    expect(next.isRestoring()).toBe(false);
+    expect(next.paths()).toEqual(["/jump-overlay.html"]);
+    writeFileSync(layoutFile, "{}");
+    const fresh = make();
+    fresh.loadLayout();
+    await fresh.restore(null);
+    expect(fresh.isRestoring()).toBe(false);
   });
 });
 

@@ -1712,6 +1712,39 @@ input[type="checkbox"] {
   padding: 4px 8px;
   font-size: 0.64rem;
 }
+/* The HUD profile in use and what takes which, over the two tabs: it is about both. */
+.hud-prof {
+  margin: 0 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hud-faint);
+}
+.hud-prof > .hud-set-row:first-child select,
+.hud-prof__form input[type="text"] {
+  flex: 1;
+  min-width: 6rem;
+}
+.hud-prof .hud-file__buttons {
+  margin-left: auto;
+}
+.hud-prof [hidden] {
+  display: none;
+}
+/* The question over its two buttons. */
+.hud-prof__ask {
+  flex-wrap: wrap;
+}
+.hud-prof__ask > span:first-child {
+  flex: 1 1 100%;
+}
+.hud-prof small {
+  color: var(--hud);
+}
+/* No <output>: Chrome does not open a fold clicked on one. */
+.hud-prof summary span {
+  margin-left: 6px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
 /* The Overlay dialog's two tabs, over the game and in the cockpit (owner, 2026-12-14): the Show / Hide switch's look. */
 .hud-vis.overlay-tabs {
   display: flex;

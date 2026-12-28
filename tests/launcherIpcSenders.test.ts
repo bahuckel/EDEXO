@@ -16,6 +16,7 @@ function setup() {
   const launcher = { webContents: { id: 1 }, isDestroyed: () => false };
   const huds = {
     paths: () => [],
+    isRestoring: () => true,
     request: vi.fn(async () => ({ opened: true, paths: ["/x"] })),
     close: vi.fn(() => ({ closed: true, paths: [] })),
     layout: vi.fn(() => ({ saved: true })),
@@ -85,6 +86,15 @@ describe("launcher IPC senders", () => {
     expect(t.appWindows.openColonizeWindow).not.toHaveBeenCalled();
     expect(t.appWindows.openTraderWindow).not.toHaveBeenCalled();
     expect(t.cockpit.set).not.toHaveBeenCalled();
+  });
+
+  it("a profile that came with the ship is not somebody asking to see the HUDs, and says while the last run's come back", async () => {
+    const t = setup();
+    const own = { sender: t.launcher.webContents };
+    await t.handle.get("edexo:set-hud-overlay")!(own, { pathname: "/hud-overlay.html" });
+    await t.handle.get("edexo:set-hud-overlay")!(own, { pathname: "/hud-overlay.html", quiet: true });
+    expect(t.huds.request.mock.calls.map((c) => (c as unknown[])[4])).toEqual(["set", "swap"]);
+    expect(t.handle.get("edexo:hud-overlay-state")!(own)).toEqual({ paths: [], restoring: true });
   });
 
   it("does what the launcher asks", async () => {

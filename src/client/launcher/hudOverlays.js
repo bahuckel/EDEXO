@@ -131,6 +131,8 @@ function groupPaths(paths) {
     return String(p).indexOf(HUD_MERGED) === 0 && /[?&]g=\d+/.test(String(p));
   });
 }
+/** The whole merged panel is open. @param {string[]} paths */
+export const mergedOpen = (paths) => paths.some((p) => p.indexOf(HUD_MERGED) === 0 && !groupPaths([p]).length);
 /** Sections in every merged window: the whole panel and the chained groups. @param {string[]} paths */
 function mergedSections(paths) {
   /** @type {string[]} */
@@ -256,8 +258,9 @@ export function isHudPath(p) {
  * The HUDs of a settings file (hudSettingsFile.js): merged or separate, and which pages, chained groups included. The
  * wanted ones open before the others close: with none left open, the app would bring back the last ones.
  * @param {boolean} merged @param {string[]} pages
+ * @param {boolean} [quiet]  nobody asked to see them (a profile that came with the ship): hidden HUDs stay hidden
  */
-export function showHudSet(merged, pages) {
+export function showHudSet(merged, pages, quiet = false) {
   return inHudQueue(async function () {
     var ee = window.edexoElectron;
     try {
@@ -276,7 +279,7 @@ export function showHudSet(merged, pages) {
           ? [HUD_MERGED + "?s=" + (hudOrder || HUD_SECTION_ORDER).filter(function (/** @type {string} */ s) { return active.indexOf(s) >= 0; }).join(",")]
           : [];
       for (var i = 0; i < wanted.length; i++) {
-        var r = await ee.setHudOverlay({ pathname: wanted[i], width: HUD_W, height: 330 });
+        var r = await ee.setHudOverlay({ pathname: wanted[i], width: HUD_W, height: 330, quiet: quiet });
         if (r && r.error) throw new Error(r.error);
       }
       var open = await hudPaths();

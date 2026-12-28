@@ -45,6 +45,7 @@ import { contributePromptDue } from "./uploadSettingsOptions.js";
 import { currentFronts } from "./edexoApiFronts.js";
 import { edexoApiFirst } from "./lookupPolicy.js";
 import { hyperspaceJumpView } from "./hyperspaceJump.js";
+import { hudVessels } from "../shared/hudVessels.js";
 import { ownCarrierJump } from "../shared/ownAssets.js";
 // The unsold exobiology's value moved to organicValue.ts (item 30); the live strip is still importable from here.
 export { organicLiveSummary } from "./organicValue.js";
@@ -297,6 +298,7 @@ export function buildSnapshot(
     organicDataValueCredits,
     colonizeHud: getColonizeHud(),
     shipDamage: store.shipDamage.loadoutAt ? store.shipDamage : null,
+    hudVessels: bootLoading ? null : hudVessels(store),
     carrierJump: ownCarrierJump(store.ownAssets),
     organicPendingSampleCount,
     organicPendingLines,

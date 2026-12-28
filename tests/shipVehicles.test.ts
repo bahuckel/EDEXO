@@ -129,6 +129,24 @@ describe("fighters and the Nomad", () => {
     expect(s.inVehicle).toBeNull();
   });
 
+  it("reads the Nomad's own launch line, its hits, and its way home as an SRV's", () => {
+    const s = loaded();
+    play(s, [
+      { event: "LaunchVessel", VesselType: "lander01", VesselType_Localised: "Nomad", Loadout: "starter", ID: 18, PlayerControlled: true },
+      { event: "HullDamage", Health: 0.55, PlayerPilot: true, Fighter: true },
+    ]);
+    expect(s.vehicles[0]).toMatchObject({ key: "slv:lander01", kind: "slv", name: "Nomad", state: "out", hull: 0.55, pilot: "you" });
+    expect(s.hull).toBe(1);
+    const back = hydrateShipDamage(JSON.parse(JSON.stringify(s)));
+    play(back, [{ event: "Disembark", SRV: true, ID: 18 }]);
+    expect(back.inVehicle).toBeNull();
+    play(back, [{ event: "Embark", SRV: true, ID: 18 }]);
+    expect(back.inVehicle).toBe("slv:lander01");
+    play(back, [{ event: "DockSRV", SRVType: "lander01", ID: 18 }]);
+    expect(back.inVehicle).toBeNull();
+    expect(back.vehicles[0]).toMatchObject({ state: "docked", hull: 0.55 });
+  });
+
   it("knows a crew-flown fighter by its restock, keeps the mothership's hits on the ship, and follows a switch", () => {
     const s = loaded();
     play(s, [

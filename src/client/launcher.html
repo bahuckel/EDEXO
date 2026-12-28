@@ -561,6 +561,47 @@
       <div class="modal modal--compact">
         <div class="modal-in">
           <h3>Overlay</h3>
+          <!-- The HUDs' settings under a name, and which ship or vehicle takes which by itself (hudProfiles.js). In the app only. -->
+          <div class="hud-prof" id="hudProfiles" hidden>
+            <div class="hud-set-row">
+              <label for="hudProf" title="Everything in this window belongs to the profile in use: look, sizes, positions, slots and what each HUD shows. Your saved colours and Show / Hide are the same in all.">Profile</label>
+              <select id="hudProf" aria-label="HUD profile in use"></select>
+              <span class="hud-file__buttons">
+                <button type="button" class="btn-mini" id="hudProfNew" title="A new profile, starting as a copy of the one in use.">New</button>
+              </span>
+            </div>
+            <div class="hud-set-row" id="hudProfHereRow" hidden>
+              <label id="hudProfAlways" title="Getting into it brings this profile, every time. A ship or vehicle without its own takes Default."><input type="checkbox" id="hudProfHere" /> <span>Always in the <span id="hudProfHereName"></span></span></label>
+              <span class="hud-file__buttons" id="hudProfOwn">
+                <button type="button" class="btn-mini" id="hudProfRename" title="Another name for the profile in use.">Rename</button>
+                <button type="button" class="btn-mini" id="hudProfDelete" title="Deletes the profile in use.">Delete</button>
+              </span>
+            </div>
+            <div class="hud-prof__form" id="hudProfForm" hidden>
+              <div class="hud-set-row">
+                <input type="text" id="hudProfName" maxlength="32" spellcheck="false" placeholder="Name" aria-label="Name of the profile" />
+                <span class="hud-file__buttons">
+                  <button type="button" class="btn-mini" id="hudProfOk">Create</button>
+                  <button type="button" class="btn-mini" id="hudProfCancel">Cancel</button>
+                </span>
+              </div>
+              <div class="hud-set-row" id="hudProfUseRow">
+                <label><input type="checkbox" id="hudProfUse" checked /> <span>Always in the <span id="hudProfUseName"></span></span></label>
+              </div>
+            </div>
+            <div class="hud-set-row hud-prof__ask" id="hudProfAsk" hidden>
+              <span id="hudProfAskText"></span>
+              <span class="hud-file__buttons">
+                <button type="button" class="btn-mini" id="hudProfGone">Delete it</button>
+                <button type="button" class="btn-mini" id="hudProfKeep">Keep it</button>
+              </span>
+            </div>
+            <p class="hud-hint" id="hudProfMsg" role="status" aria-live="polite" hidden></p>
+            <details class="hud-group" data-group="profile-ships" id="hudProfShipsFold" hidden>
+              <summary title="Which profile comes with which ship or vehicle">Ships and vehicles <span id="hudProfShipsOut"></span></summary>
+              <div id="hudProfShips"></div>
+            </details>
+          </div>
           <!--
             Two kinds of HUD (owner, 2026-12-14: "2 separate tabs under the 'overlay' button. one for Electron and one
             for d3d11"): the click-through windows over the game, and the HUD inside the cockpit drawn by edexo_hud.dll.
@@ -1070,7 +1111,7 @@
           <details class="hud-group hud-file" data-group="file">
             <summary title="Keep the settings of both HUDs in a file, or give them to another commander">Save or load these settings</summary>
             <div class="hud-set-row">
-              <span title="The settings of both HUDs in one file, to keep or to give to another commander: look, positions, slots, card order, what each HUD shows and which are open. It holds no names or folders of yours.">Both HUDs, in one file</span>
+              <span title="The settings of both HUDs, as the profile in use has them, in one file to keep or to give to another commander: look, positions, slots, card order, what each HUD shows and which are open. It holds no names or folders of yours.">Both HUDs, in one file</span>
               <span class="hud-file__buttons">
                 <button type="button" class="btn-mini" id="hudFileExport" title="Saves both HUDs' settings to a file.">Export</button>
                 <button type="button" class="btn-mini" id="hudFileImport" title="Opens a file and asks which HUD's settings to take from it.">Import</button>

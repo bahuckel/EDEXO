@@ -15,11 +15,11 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-/** The three modes `requestHudOverlaySlot` takes, and whether each is somebody clicking. */
-const EXPLICIT: Record<string, boolean> = { toggle: true, set: true, open: false };
+/** The modes `requestHudOverlaySlot` takes, and whether each is somebody clicking. */
+const EXPLICIT: Record<string, boolean> = { toggle: true, set: true, open: false, swap: false };
 
 function shouldUnhide(mode: string, hudHidden: boolean): boolean {
-  return mode !== "open" && hudHidden;
+  return EXPLICIT[mode] === true && hudHidden;
 }
 
 describe("asking for a HUD is asking to see it", () => {
@@ -32,6 +32,10 @@ describe("asking for a HUD is asking to see it", () => {
     expect(shouldUnhide("open", true)).toBe(false);
   });
 
+  it("leaves a HUD profile that changes with the ship alone too", () => {
+    expect(shouldUnhide("swap", true)).toBe(false);
+  });
+
   it("does nothing when the stack was already visible", () => {
     for (const mode of Object.keys(EXPLICIT)) expect(shouldUnhide(mode, false)).toBe(false);
   });
@@ -40,7 +44,7 @@ describe("asking for a HUD is asking to see it", () => {
     // A rule nobody calls is a rule that does not hold. This is the one line that fixes the report,
     // and it has to run before the early returns further down the function.
     const src = readFileSync(path.resolve(__dirname, "../electron/hudWindows.cjs"), "utf8");
-    const guard = src.indexOf('if (mode !== "open" && hiddenNow()) toggleHudVisibility(false, false);');
+    const guard = src.indexOf('if ((mode === "toggle" || mode === "set") && hiddenNow()) toggleHudVisibility(false, false);');
     const lookup = src.indexOf("const existing = hudOverlayStack.findIndex");
     expect(guard).toBeGreaterThan(-1);
     expect(lookup).toBeGreaterThan(guard);

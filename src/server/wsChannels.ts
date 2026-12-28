@@ -140,6 +140,8 @@ const LAUNCHER_KEYS = [
   "journalDirConfiguredOk",
   "journalFileCount",
   "lastJournalEventIso",
+  // The HUD profiles follow the ship or vehicle the commander is in.
+  "hudVessels",
 ] as const satisfies readonly (keyof AppSnapshot)[];
 
 /** A body as the HUD's candidate list needs it: the journal state, the label, the rows' essentials. */

@@ -8,6 +8,7 @@ import type { AppStatusDTO } from "../shared/types.js";
 import type { GameStateStore } from "./gameState.js";
 import type { createJournalPipeline } from "./journalPipeline.js";
 import type { createCommanderWatch } from "./commanderWatch.js";
+import { hudVessels } from "../shared/hudVessels.js";
 import { pollRatesDto } from "../shared/pollRates.js";
 import { radarRadiusDto } from "../shared/radarRadius.js";
 import { readLanAccess } from "./launcherPrefs.js";
@@ -75,6 +76,7 @@ export function createStatusReader({
       radarRadius: radarRadiusDto(store.minimapRadiusM),
       live: organicLiveSummary(store),
       feederEnabled: store.feederEnabled,
+      hudVessels: journal.bootProgress() ? null : hudVessels(store),
       commanders: commanderWatch.state(),
     };
   };

@@ -138,8 +138,20 @@ function showLoadedTick() {
   }, 1600);
 }
 
-/** @param {any} data  the launcher's slice of the state (WebSocket) or /api/status */
-function applyLauncherSnapshotData(data) {
+/**
+ * All the server has said of itself. A live push is only part of what /api/status answers, and what it leaves out has not
+ * changed: without this each push emptied the live strip, the LAN links and the radar range until the next poll.
+ * @type {any}
+ */
+let known = {};
+/** @type {((data: any) => void)[]} */
+const listeners = [];
+/** `fn` with every word from the server, once the journals are loaded. @param {(data: any) => void} fn */
+export const onStatus = (fn) => void listeners.push(fn);
+
+/** @param {any} part  the launcher's slice of the state (WebSocket) or /api/status */
+function applyLauncherSnapshotData(part) {
+  const data = (known = { ...known, ...part });
   // The journal boot's progress stays inside the status card; the panel never leaves (2026-10-19).
   if (data.journalBoot) {
     booting = true;
@@ -206,6 +218,7 @@ function applyLauncherSnapshotData(data) {
   renderJournalHealth(data);
   renderCommanders(data);
   maybeShowWizard(data);
+  for (const fn of listeners) fn(data);
 }
 
 export async function poll() {

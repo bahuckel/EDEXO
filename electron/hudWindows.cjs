@@ -238,6 +238,8 @@ function createHudWindows(deps) {
    */
   /** @type {HudListEntry[]} */
   let hudRestoreList = [];
+  /** Restores under way, the one every start begins with included: until then `paths` is not what the commander has open. */
+  let restoring = 1;
   /**
    * The last set of HUDs the commander actually had open.
    *
@@ -460,7 +462,6 @@ function createHudWindows(deps) {
   async function restoreHudOverlays(iconForChild) {
     const list = hudRestoreList;
     hudRestoreList = [];
-    if (!list.length) return;
     for (const o of list) {
       try {
         await requestHudOverlaySlot(o.pathname, o.width, o.height, iconForChild, "open");
@@ -468,6 +469,8 @@ function createHudWindows(deps) {
         caught("restore a HUD", e); /* a page that no longer exists: skip it */
       }
     }
+    restoring = Math.max(0, restoring - 1);
+    if (!list.length) return;
     /*
       A restore that opened none of its set leaves nothing hidden: recording "hidden" over an empty
       stack spends the next press of the hotkey un-hiding nothing.
@@ -1500,6 +1503,7 @@ function createHudWindows(deps) {
       .filter((s) => s.win)
       .map((s) => ({ pathname: s.pathname, width: s.width || 404, height: s.height || 330 }));
     hudLog(`hud host gone: reopening ${lost.length} window(s)`);
+    restoring += 1;
     for (const s of hudOverlayStack) destroyHudWindow(s.win);
     hudOverlayStack = [];
     await new Promise((r) => setTimeout(r, 500));
@@ -1510,6 +1514,7 @@ function createHudWindows(deps) {
         caught("reopen after host", e); /* the rest still come back */
       }
     }
+    restoring -= 1;
   }
 
   /**
@@ -1517,8 +1522,9 @@ function createHudWindows(deps) {
    * @param {number} width
    * @param {number} height
    * @param {unknown} iconForChild
-   * @param {"toggle" | "open" | "set"} mode toggle: same page closes; open: already-open page is a
-   *   no-op; set: an already-open page is pointed at the new URL (query string changes)
+   * @param {"toggle" | "open" | "set" | "swap"} mode toggle: same page closes; open: already-open page is a
+   *   no-op; set: an already-open page is pointed at the new URL (query string changes); swap: as set, for a HUD
+   *   profile that changes with the ship (nobody asked to see it, so hidden HUDs stay hidden)
    * @returns {Promise<HudRequestResult>}
    */
   async function requestHudOverlaySlot(pathNorm, width, height, iconForChild, mode) {
@@ -1538,9 +1544,9 @@ function createHudWindows(deps) {
       picker only opened more invisible windows.
 
       `open` is exempt because that *is* the restore path, and un-hiding there would defeat the point of
-      restoring quietly. A `toggle` or a `set` is somebody clicking.
+      restoring quietly; `swap` because it comes with the ship. A `toggle` or a `set` is somebody clicking.
     */
-    if (mode !== "open" && hiddenNow()) toggleHudVisibility(false, false);
+    if ((mode === "toggle" || mode === "set") && hiddenNow()) toggleHudVisibility(false, false);
 
     const key = hudSlotKey(pathNorm);
     /*
@@ -1563,7 +1569,7 @@ function createHudWindows(deps) {
         onChange();
         return { opened: false, paths: hudPathsFiltered() };
       }
-      if (mode === "set" && slot.pathname !== pathNorm) {
+      if ((mode === "set" || mode === "swap") && slot.pathname !== pathNorm) {
         slot.pathname = pathNorm;
         slot.width = Math.max(slot.width || 0, width);
         slot.height = Math.max(slot.height || 0, height);
@@ -1719,6 +1725,8 @@ function createHudWindows(deps) {
   return {
     /** Pages of the open overlays, in stack order. */
     paths: hudPathsFiltered,
+    /** The windows of the last run (or of a host that went away) are still coming back. */
+    isRestoring: () => restoring > 0,
     count: () => hudOverlayStack.filter((s) => s.win && !s.win.isDestroyed()).length,
     isHidden: () => hudHidden,
     layout: () => ({

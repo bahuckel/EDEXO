@@ -55,7 +55,7 @@ function registerLauncherIpc(
     return !!win && !win.isDestroyed() && evt.sender === win.webContents;
   };
 
-  ipcMain.handle("edexo:hud-overlay-state", () => ({ paths: huds.paths() }));
+  ipcMain.handle("edexo:hud-overlay-state", () => ({ paths: huds.paths(), restoring: huds.isRestoring() }));
   // The screen marker's pitch reader: the game monitor's capture id, to the marker's own page only (aimWindow.cjs).
   ipcMain.handle("edexo:aim-capture-source", (evt) => (aim ? aim.captureSource(evt.sender) : null));
   // The screen marker (aimWindow.cjs): the launcher's switch, off by default.
@@ -150,7 +150,8 @@ function registerLauncherIpc(
 
   /*
     The merged HUD. One window, its sections chosen by the query string; changing the sections is
-    a `set` (the open window navigates) rather than a close-and-reopen, so it does not blink.
+    a `set` (the open window navigates) rather than a close-and-reopen, so it does not blink. `quiet`: a HUD profile
+    that came with the ship, which leaves hidden HUDs hidden.
   */
   ipcMain.handle("edexo:set-hud-overlay", async (evt, opts) =>
     fromLauncher(evt)
@@ -159,7 +160,7 @@ function registerLauncherIpc(
           hudWidthFrom(opts),
           hudHeightFrom(opts),
           iconForChild,
-          "set",
+          opts && opts.quiet === true ? "swap" : "set",
         )
       : refusedHuds(),
   );

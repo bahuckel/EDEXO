@@ -218,12 +218,12 @@ export function onDisembarkEtc(store: GameStateStore, line: JournalLine): void {
 }
 
 /**
- * Where the commander is, for {@link onDied}: the SRV, on foot, the ship, or another's (a taxi, multicrew). Read on
+ * Where the commander is, for {@link onDied}: the SRV (or the Nomad), on foot, the ship, or another's (a taxi, multicrew). Read on
  * every line, before apply()'s early returns.
  */
 export function noteAboard(store: GameStateStore, event: string, line: JournalLine): void {
   const l = line as Record<string, unknown>;
-  if (event === "LaunchSRV") {
+  if (event === "LaunchSRV" || event === "LaunchVessel") {
     if (l.PlayerControlled !== false) store.aboard = "srv";
   } else if (event === "DockSRV" || event === "SRVDestroyed") store.aboard = "ship";
   else if (event === "Disembark") store.aboard = "foot";

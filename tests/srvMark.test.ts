@@ -49,7 +49,7 @@ describe("the SRV mark", () => {
   });
 
   it("is not set by leaving the ship, and goes when he boards the SRV, docks it, launches another or loses it", () => {
-    for (const end of [line("Embark", { SRV: true }), line("DockSRV"), line("LaunchSRV"), line("SRVDestroyed")]) {
+    for (const end of [line("Embark", { SRV: true }), line("DockSRV"), line("LaunchSRV"), line("LaunchVessel"), line("SRVDestroyed")]) {
       const { store, ingest } = setup();
       ingest(line("Disembark", { SRV: false }));
       expect(store.surfaceSrvMark).toBeNull();

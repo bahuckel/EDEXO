@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld("edexoElectron", {
    * Open a HUD at this path, or, if a HUD with the same path (query string aside) is already open,
    * point that window at the new URL. The merged HUD uses it to change which sections it shows.
    *
-   * @param {{ pathname: string, width?: number, height?: number }} opts
+   * @param {{ pathname: string, width?: number, height?: number, quiet?: boolean }} opts  quiet: hidden HUDs stay hidden
    * @returns {Promise<{ opened: boolean; paths?: string[]; error?: string }>}
    */
   setHudOverlay: (opts) => ipcRenderer.invoke("edexo:set-hud-overlay", opts),
@@ -141,7 +141,7 @@ contextBridge.exposeInMainWorld("edexoElectron", {
    */
   openColonizeWindow: () => ipcRenderer.invoke("edexo:open-colonize-window"),
   openTraderWindow: () => ipcRenderer.invoke("edexo:open-trader-window"),
-  /** @returns {Promise<{ paths: string[] }>} */
+  /** `restoring`: the last run's HUDs are still coming back. @returns {Promise<{ paths: string[], restoring?: boolean }>} */
   getHudOverlayState: () => ipcRenderer.invoke("edexo:hud-overlay-state"),
   /**
    * Ask for this overlay's window to match its content height.

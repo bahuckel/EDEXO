@@ -8,13 +8,13 @@
  * name back to whole; a ship swap or a death clears it until the next Loadout. `RebootRepair` names the slots it brought
  * back from nothing, not at what health, and takes that health from other modules.
  *
- * The vehicles the ship carries (1.3.1, owner 2026-10-25: "ship deployed vehicles ... Nomad, Rhino, the SRVs"): an SRV
- * (`LaunchSRV` / `DockSRV` / `SRVDestroyed`, `SRVType` testbuggy = Scarab, combat_multicrew_srv_01 = Scorpion,
- * mev_rhino = Rhino), a fighter or the Nomad (`LaunchFighter` / `DockFighter` / `FighterDestroyed` / `FighterRebuilt`;
- * since the Rhino update a field with no name carries the vessel, "lander01" = Nomad; a fighter's model comes from
- * `RestockVehicle`). Their hull is a `HullDamage` too: `Fighter: true` for a fighter or the Nomad, and no `Fighter` field
- * at all while the commander drives an SRV (owner's journals: every such line falls between LaunchSRV and DockSRV; 1.3.0
- * put those on the ship's hull). Like the hull, a vehicle's figure is as of its last hit.
+ * The vehicles the ship carries: an SRV (`LaunchSRV` / `DockSRV` / `SRVDestroyed`, `SRVType` testbuggy = Scarab,
+ * combat_multicrew_srv_01 = Scorpion, mev_rhino = Rhino), a fighter (`LaunchFighter` / `DockFighter` /
+ * `FighterDestroyed` / `FighterRebuilt`; its model comes from `RestockVehicle`) and the Nomad: `LaunchVessel`
+ * (`VesselType` lander01) and `DockSRV`, stepping out and in with `SRV: true` as with an SRV; in older journals
+ * `LaunchFighter`, with "lander01" in a field with no name. Their hull is a `HullDamage` too: `Fighter: true` for a
+ * fighter or the Nomad, and no `Fighter` field at all while the commander drives an SRV. Like the hull, a vehicle's
+ * figure is as of its last hit.
  */
 
 export type ShipPartGroup = "core" | "hardpoint" | "utility" | "optional";
@@ -45,6 +45,8 @@ export interface ShipVehicle {
   hullAt: string | null;
   /** Who flies or drives it when it is out. */
   pilot: "you" | "crew" | null;
+  /** The game's id of the one launched last, which `Embark` names. */
+  id?: number;
 }
 
 export interface ShipDamageState {
@@ -82,7 +84,7 @@ export function newShipDamage(): ShipDamageState {
 }
 
 /** The game's vehicle names, for when an event has no `_Localised` (old journals, a cache). */
-const VEHICLE_NAMES: Record<string, string> = {
+export const VEHICLE_NAMES: Record<string, string> = {
   testbuggy: "SRV Scarab",
   combat_multicrew_srv_01: "SRV Scorpion",
   mev_rhino: "Rhino",
@@ -268,6 +270,9 @@ function bayVessel(
 
 /** The SRVs' names in `LaunchSRV` and, when one logs in inside one, in `LoadGame`. */
 const SRV_TYPE = /^testbuggy$|^combat_multicrew_srv|^mev_/;
+const NOMAD_TYPE = /^lander/;
+/** What `Embark` and `Disembark` call an SRV, and `DockSRV` brings back: the Nomad too. */
+const DRIVEN: VehicleKind[] = ["srv", "slv"];
 
 /** The commander drives a Rhino: its cockpit shows the HUD's panels smaller than a ship's (electron/hudCockpit.cjs). */
 export const inRhino = (s: ShipDamageState): boolean => s.inVehicle === "srv:mev_rhino";
@@ -276,9 +281,10 @@ const findOut = (s: ShipDamageState, kinds: VehicleKind[]) =>
   s.vehicles.find((v) => v.state === "out" && kinds.includes(v.kind)) ?? null;
 
 /** Puts a vehicle first, out, with who drives it; the commander in it when he does. */
-function launch(s: ShipDamageState, v: ShipVehicle, pilot: "you" | "crew"): void {
+function launch(s: ShipDamageState, v: ShipVehicle, pilot: "you" | "crew", id: number | null = null): void {
   s.vehicles = [v, ...s.vehicles.filter((x) => x !== v)];
   Object.assign(v, { state: "out", pilot });
+  if (id != null) v.id = id;
   if (pilot === "you") s.inVehicle = v.key;
 }
 
@@ -297,11 +303,14 @@ export function shipDamageVehicle(s: ShipDamageState, j: Record<string, unknown>
   const at = str(j.timestamp);
   if (ev === "LaunchSRV") {
     const type = str(j.SRVType)?.toLowerCase() ?? null;
-    launch(s, vehicleOf(s, "srv", type, str(j.SRVType_Localised)), j.PlayerControlled === false ? "crew" : "you");
+    launch(s, vehicleOf(s, "srv", type, str(j.SRVType_Localised)), j.PlayerControlled === false ? "crew" : "you", num(j.ID));
+  } else if (ev === "LaunchVessel") {
+    const type = str(j.VesselType)?.toLowerCase() ?? null;
+    launch(s, vehicleOf(s, "slv", type, str(j.VesselType_Localised)), j.PlayerControlled === false ? "crew" : "you", num(j.ID));
   } else if (ev === "DockSRV" || ev === "SRVDestroyed") {
     const type = str(j.SRVType)?.toLowerCase() ?? null;
-    const v = s.vehicles.find((x) => x.kind === "srv" && x.state === "out" && (type == null || x.type === type));
-    recover(s, v ?? findOut(s, ["srv"]), ev === "SRVDestroyed", at);
+    const v = s.vehicles.find((x) => DRIVEN.includes(x.kind) && x.state === "out" && (type == null || x.type === type));
+    recover(s, v ?? findOut(s, DRIVEN), ev === "SRVDestroyed", at);
   } else if (ev === "LaunchFighter") {
     const b = bayVessel(s, j);
     launch(s, vehicleOf(s, b.kind, b.type, b.localised), j.PlayerControlled === true ? "you" : "crew");
@@ -332,9 +341,12 @@ export function shipDamageVehicle(s: ShipDamageState, j: Record<string, unknown>
     // Logged in at an SRV's wheel: `Ship` names the SRV ("TestBuggy"), and no LaunchSRV follows.
     const wheel = str(j.Ship)?.toLowerCase() ?? "";
     if (SRV_TYPE.test(wheel)) launch(s, vehicleOf(s, "srv", wheel, str(j.Ship_Localised)), "you");
+    else if (NOMAD_TYPE.test(wheel)) launch(s, vehicleOf(s, "slv", wheel, str(j.Ship_Localised)), "you");
   } else if (ev === "Embark" && j.SRV === true) {
-    // None known to be out (it stood there since before this login): the one driven last.
-    const v = findOut(s, ["srv"]) ?? s.vehicles.find((x) => x.kind === "srv" && x.state === "docked");
+    // By its id (an SRV and a Nomad can both stand outside), else the one out; none known to be out (it stood there since
+    // before this login): the one driven last.
+    const stood = s.vehicles.filter((x) => DRIVEN.includes(x.kind) && x.state !== "destroyed");
+    const v = stood.find((x) => x.id != null && x.id === j.ID) ?? findOut(s, DRIVEN) ?? stood[0];
     if (v) v.state = "out";
     if (v) {
       v.pilot = "you";
@@ -430,6 +442,7 @@ export function hydrateShipDamage(raw: unknown): ShipDamageState {
       hull: num(v.hull),
       hullAt: str(v.hullAt),
       pilot: v.pilot === "you" || v.pilot === "crew" ? v.pilot : null,
+      ...(num(v.id) != null ? { id: v.id } : {}),
     }));
   s.inVehicle = s.vehicles.some((v) => v.key === o.inVehicle) ? (o.inVehicle as string) : null;
   s.fighterType = str(o.fighterType);

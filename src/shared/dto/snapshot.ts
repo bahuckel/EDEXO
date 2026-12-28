@@ -2,6 +2,7 @@ import type { ExoFilter } from "../exoFilter.js";
 import type { LanLink } from "../lanLinks.js";
 import type { ExoBodyLineDTO } from "../exoBodyLine.js";
 import type { NspOutlookDTO } from "../nspOutlook.js";
+import type { HudVesselsDTO } from "../hudVessels.js";
 import type { ShipDamageState } from "../shipDamage.js";
 import type { StarPredictionMode } from "../starPredictions.js";
 import type { OwnCarrierJumpDTO } from "../ownAssets.js";
@@ -129,6 +130,8 @@ export interface AppSnapshot {
   colonizeHud?: ColonizeHudDTO | null;
   /** The ship's damage part by part, for the HUD's Ship section (shared/shipDamage.ts); null before a Loadout. */
   shipDamage?: ShipDamageState | null;
+  /** The launcher's HUD profiles: what the commander is in, and what they own (shared/hudVessels.ts); null while the journals load. */
+  hudVessels?: HudVesselsDTO | null;
   /** The HUD's Carrier section (shared/ownAssets.ts, owner 2026-11-02): his carrier's jump or cooldown; null when idle. */
   carrierJump?: OwnCarrierJumpDTO | null;
   /** Rows included in `organicDataValueCredits` (pending sales). */

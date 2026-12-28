@@ -108,7 +108,8 @@ interface EdexoBridge {
     on(cb: (event: BridgeAnswer) => void): () => void;
   };
   toggleHudOverlay(opts: { pathname: string; width?: number; height?: number }): Promise<EdexoHudOpenResult>;
-  setHudOverlay(opts: { pathname: string; width?: number; height?: number }): Promise<EdexoHudOpenResult>;
+  /** `quiet`: hidden HUDs stay hidden (a HUD profile that came with the ship). */
+  setHudOverlay(opts: { pathname: string; width?: number; height?: number; quiet?: boolean }): Promise<EdexoHudOpenResult>;
   closeHudOverlay(opts: { pathname: string }): Promise<{ closed: boolean; paths?: string[] }>;
   /** Where the HUD stack sits, in what order, and its states (hudWindows.cjs `layout`). */
   getHudLayout(): Promise<BridgeAnswer>;
@@ -157,7 +158,8 @@ interface EdexoBridge {
   openColonizeWindow(): Promise<{ opened: boolean; focused?: boolean; error?: string }>;
   /** EDEXO Trader's window (plan-1.4.8 item 21); from the launcher only. */
   openTraderWindow(): Promise<{ opened: boolean; focused?: boolean; error?: string }>;
-  getHudOverlayState(): Promise<{ paths: string[] }>;
+  /** `restoring`: the last run's HUDs are still coming back, `paths` is not all of them yet. */
+  getHudOverlayState(): Promise<{ paths: string[]; restoring?: boolean }>;
   resizeHudOverlay(opts: { height: number; idle?: boolean; scale?: number }): Promise<{ ok: boolean }>;
   saveTextFile(opts: { defaultName: string; text: string }): Promise<{ saved: boolean; path?: string; error?: string }>;
   pickFolder(opts?: { defaultPath?: string }): Promise<{ path: string | null }>;

@@ -1,0 +1,365 @@
+// @vitest-environment jsdom
+/**
+ * HUD profiles (src/client/launcher/hudProfiles.js) on the launcher's own page: each ship and vehicle with its own HUDs.
+ * The app behind it is a stand-in that keeps the windows, their layout and the cockpit's settings (checked by
+ * electron/hudCockpit.cjs, as in the app); the server's word comes over a stand-in socket.
+ */
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+type Cockpit = { enabled: boolean; slotMode: boolean; slots: { sections: string[]; width: number }[] };
+const { cleanCockpitSettings } = createRequire(import.meta.url)("../electron/hudCockpit.cjs") as {
+  cleanCockpitSettings: (patch: Record<string, unknown>, base?: unknown) => Cockpit;
+};
+const html = readFileSync(resolve("src/client/launcher.html"), "utf8");
+const NAMES: Record<string, string> = { explorer_nx: "Caspian Explorer", smallcombat01_nx: "Kestrel Mk II", lander01: "Nomad", mev_rhino: "Rhino" };
+const some = (...keys: string[]) => keys.map((key) => ({ key, name: NAMES[key]! }));
+
+let app: { open: string[]; restoring: boolean; layout: Record<string, unknown>; cockpit: Cockpit; calls: { what: string; quiet?: boolean }[]; breakAt: string | null };
+let push: (part: Record<string, unknown>) => void;
+const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const shown = (id: string) => !el(id).closest("[hidden]");
+const settle = () => new Promise((r) => setTimeout(r, 40));
+const click = async (id: string) => {
+  el(id).click();
+  await settle();
+};
+const profile = () => el<HTMLSelectElement>("hudProf").selectedOptions[0]!.text;
+const pick = async (id: string, name: string) => {
+  const box = el<HTMLSelectElement>(id);
+  box.value = [...box.options].find((o) => o.text === name)!.value;
+  box.dispatchEvent(new Event("change"));
+  await settle();
+};
+/** The commander gets into this ship or vehicle, or out on foot (null). */
+const enter = async (key: string | null) => {
+  push({ hudVessels: { now: key ? some(key)[0] : null, ships: some("explorer_nx", "smallcombat01_nx"), vehicles: some("lander01", "mev_rhino") } });
+  await settle();
+};
+const create = async (name?: string, forShip = true) => {
+  await click("hudProfNew");
+  if (name !== undefined) el<HTMLInputElement>("hudProfName").value = name;
+  el<HTMLInputElement>("hudProfUse").checked = forShip;
+  await click("hudProfOk");
+};
+const size = (v?: number) => {
+  if (v !== undefined) {
+    el<HTMLInputElement>("hudScale").value = String(v);
+    el("hudScale").dispatchEvent(new Event("input"));
+    el("hudScale").dispatchEvent(new Event("change"));
+  }
+  return Math.round(Number(localStorage.getItem("edexoHudScale") ?? 1) * 100);
+};
+const slot = (sections: string[], width: number) => ({ ...cleanCockpitSettings({}).slots[0]!, sections, width });
+
+async function openLauncher() {
+  vi.resetModules();
+  const page = new DOMParser().parseFromString(html, "text/html");
+  document.body.replaceChildren(...[...page.body.children].map((c) => document.importNode(c, true)));
+  const part = async (name: string) => (await import(`../src/client/launcher/${name}.js`)) as { start(): void; connectWs(): void };
+  for (const name of ["options", "hudOverlays", "hudSettings", "hudCockpitTab", "hudCockpitLook", "hudSettingsFile", "hudProfiles"]) (await part(name)).start();
+  (await part("status")).connectWs();
+  await settle();
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem("edexoHudMerge", "1");
+  vi.stubGlobal("fetch", async () => new Response("{}"));
+  vi.stubGlobal(
+    "WebSocket",
+    class {
+      onmessage: ((ev: { data: string }) => void) | null = null;
+      constructor() {
+        push = (part) => this.onmessage?.({ data: JSON.stringify({ type: "state", payload: part }) });
+      }
+      close() {}
+    },
+  );
+  app = {
+    open: ["/hud-overlay.html?s=jump,fss"],
+    restoring: false,
+    layout: { corner: "tr", order: [], freeOn: false, free: null, freeEach: {}, hidden: true, count: 1, hideUnfocused: true },
+    cockpit: cleanCockpitSettings({ enabled: true, slotMode: true, slots: [slot(["jump"], 0.4)] }),
+    calls: [],
+    breakAt: null,
+  };
+  const did = (what: string, quiet?: boolean) => {
+    if (app.breakAt === what) throw new Error("closed");
+    app.calls.push({ what, quiet });
+  };
+  Object.assign(window, {
+    edexoElectron: {
+      getHudOverlayState: async () => ({ paths: [...app.open], restoring: app.restoring }),
+      setHudOverlay: async ({ pathname, quiet }: { pathname: string; quiet?: boolean }) => {
+        did("open", quiet);
+        const key = (p: string) => p.split("?")[0];
+        app.open = [...app.open.filter((p) => key(p) !== key(pathname)), pathname];
+        return { opened: true };
+      },
+      closeHudOverlay: async ({ pathname }: { pathname: string }) => {
+        app.open = app.open.filter((p) => p !== pathname);
+        return { closed: true };
+      },
+      getHudLayout: async () => ({ ...app.layout }),
+      setHudLayout: async (l: Record<string, unknown>) => {
+        did("layout");
+        return { ...(app.layout = { ...app.layout, ...l }) };
+      },
+      setAimOverlay: async ({ on }: { on: boolean }) => ({ on }),
+      getCockpitHud: async () => ({ ...app.cockpit }),
+      setCockpitHud: async (patch: Record<string, unknown>) => {
+        if (patch.slots) did("cockpit");
+        app.cockpit = cleanCockpitSettings(patch, app.cockpit);
+        return { ok: true, settings: app.cockpit };
+      },
+    },
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  Reflect.deleteProperty(window, "edexoElectron");
+});
+
+describe("a HUD profile for each ship and vehicle", () => {
+  it("brings each its own sizes, cards, places and cockpit slots, and leaves hidden HUDs hidden", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    expect(shown("hudProfiles")).toBe(true);
+    expect(profile()).toBe("Default");
+    // With Default alone there is nothing to choose for a ship.
+    expect([shown("hudProfHere"), shown("hudProfShipsFold"), shown("hudProfRename")]).toEqual([false, false, false]);
+
+    await click("hudProfNew");
+    expect(el<HTMLInputElement>("hudProfName").value).toBe("Caspian Explorer");
+    await click("hudProfOk");
+    expect(profile()).toBe("Caspian Explorer");
+    size(130);
+
+    await enter("lander01");
+    expect(profile()).toBe("Default");
+    expect(size()).toBe(100);
+    await create();
+    size(70);
+    app.open = ["/hud-overlay.html?s=distance"];
+    app.layout = { ...app.layout, corner: "bl", freeOn: true, free: { x: 5, y: 6, bottom: false } };
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["distance"], 0.2), slot(["ship"], 0.3)] }, app.cockpit);
+
+    await enter("explorer_nx");
+    expect(profile()).toBe("Caspian Explorer");
+    expect(size()).toBe(130);
+    expect(app.open).toEqual(["/hud-overlay.html?s=jump,fss"]);
+    expect(app.layout).toMatchObject({ corner: "tr", freeOn: false, free: null });
+    expect(app.cockpit.slots.map((s) => [s.sections, s.width])).toEqual([[["jump"], 0.4]]);
+
+    await enter("lander01");
+    expect(profile()).toBe("Nomad");
+    expect(size()).toBe(70);
+    expect(app.open).toEqual(["/hud-overlay.html?s=distance"]);
+    expect(app.layout).toMatchObject({ corner: "bl", freeOn: true, free: { x: 5, y: 6, bottom: false } });
+    expect(app.cockpit.slots.map((s) => [s.sections, s.width])).toEqual([[["distance"], 0.2], [["ship"], 0.3]]);
+
+    // A ship without its own takes Default, which is as it was before the first profile.
+    await enter("smallcombat01_nx");
+    expect([profile(), size(), app.open[0]]).toEqual(["Default", 100, "/hud-overlay.html?s=jump,fss"]);
+    expect(app.calls.filter((c) => c.what === "open").every((c) => c.quiet === true)).toBe(true);
+    expect(app.layout.hidden).toBe(true);
+  });
+
+  it("stays as it is on foot, and keeps a profile picked by hand until the next change of ship", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    await enter("lander01");
+    await create();
+    await enter(null);
+    expect(profile()).toBe("Nomad");
+    await pick("hudProf", "Caspian Explorer");
+    expect(el<HTMLInputElement>("hudProfHere").closest("[hidden]")).not.toBeNull(); // in nothing
+    await enter("lander01");
+    expect(profile()).toBe("Caspian Explorer"); // the same Nomad as before the walk
+    expect(el<HTMLInputElement>("hudProfHere").checked).toBe(false);
+    await enter("explorer_nx");
+    await enter("lander01");
+    expect(profile()).toBe("Nomad");
+  });
+
+  it("gives a ship its profile by the tick and by the list, at once when they are in it", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Big", false);
+    expect(el<HTMLInputElement>("hudProfHere").checked).toBe(false);
+    await click("hudProfHere");
+    await enter("smallcombat01_nx");
+    expect(profile()).toBe("Default");
+    expect(el<HTMLInputElement>("hudProfHere").checked && el<HTMLInputElement>("hudProfHere").disabled).toBe(true);
+    await pick("hudProfShip-smallcombat01_nx", "Big");
+    expect(profile()).toBe("Big");
+    await pick("hudProfShip-mev_rhino", "Big");
+    expect(el("hudProfShipsOut").textContent).toBe("3 with their own");
+    await click("hudProfHere"); // off again: from the next time
+    expect(profile()).toBe("Big");
+    await enter("explorer_nx");
+    expect(profile()).toBe("Big");
+    await enter("smallcombat01_nx");
+    expect(profile()).toBe("Default");
+  });
+
+  it("changes nothing where nothing differs, so that no HUD blinks", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    app.calls = [];
+    await enter("lander01");
+    await enter("explorer_nx");
+    expect(profile()).toBe("Caspian Explorer");
+    expect(app.calls).toEqual([]);
+    size(120);
+    await enter("lander01");
+    expect(app.calls.some((c) => c.what === "cockpit")).toBe(false); // only the HUD over the game differs
+    expect(size()).toBe(100);
+  });
+});
+
+describe("starting and stopping in the middle", () => {
+  it("waits for the last run's windows before it takes them for the profile's", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    await enter("lander01");
+    await create("Small");
+    app.open = ["/hud-overlay.html?s=distance"];
+
+    // Closed in the Nomad, started again in the Caspian: its windows are not back yet.
+    const were = app.open;
+    app.open = [];
+    app.restoring = true;
+    await openLauncher();
+    await enter("explorer_nx");
+    expect(profile()).toBe("Small");
+    app.open = were;
+    app.restoring = false;
+    await enter("explorer_nx");
+    expect(profile()).toBe("Caspian Explorer");
+    await enter("lander01");
+    expect(app.open).toEqual(["/hud-overlay.html?s=distance"]);
+  });
+
+  it("finishes at the next start what was broken off, with both profiles whole", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    size(130);
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["fss"], 0.5)] }, app.cockpit);
+    await enter("lander01");
+    await create();
+    size(70);
+    app.breakAt = "cockpit";
+    await enter("explorer_nx");
+    expect(el("hudProfMsg").textContent).toBe("closed");
+    expect(app.cockpit.slots[0]!.sections).toEqual(["jump"]); // the Nomad's still
+
+    app.breakAt = null;
+    await openLauncher();
+    await enter("explorer_nx");
+    expect([profile(), size(), app.cockpit.slots[0]!.sections[0]]).toEqual(["Caspian Explorer", 130, "fss"]);
+    await enter("lander01");
+    expect([profile(), size(), app.cockpit.slots[0]!.sections[0]]).toEqual(["Nomad", 70, "jump"]);
+  });
+
+  it("another profile picked after a broken-off change does not take what stands for the broken-off one's", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["fss"], 0.5)] }, app.cockpit);
+    await enter("lander01"); // Default: the jump card
+    app.breakAt = "cockpit";
+    await enter("explorer_nx");
+    app.breakAt = null;
+    await pick("hudProf", "Default");
+    expect(app.cockpit.slots[0]!.sections).toEqual(["jump"]);
+    await pick("hudProf", "Caspian Explorer");
+    expect(app.cockpit.slots[0]!.sections).toEqual(["fss"]);
+  });
+
+  it("starts with Default from settings that cannot be read", async () => {
+    localStorage.setItem("edexoHudProfiles", "{");
+    await openLauncher();
+    await enter("explorer_nx");
+    expect(profile()).toBe("Default");
+    localStorage.setItem("edexoHudProfiles", JSON.stringify({ active: "p9", profiles: [{ id: "p1", name: "One" }, 5], ships: { lander01: "p9", asp: "p1" } }));
+    await openLauncher();
+    expect([...el<HTMLSelectElement>("hudProf").options].map((o) => o.text)).toEqual(["Default", "One"]);
+    expect(el("hudProfShipsOut").textContent).toBe("1 with its own");
+  });
+});
+
+describe("the profiles themselves", () => {
+  it("renames, refuses a name twice, and deletes with its ships going to Default", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    size(110);
+    await create();
+    size(130);
+    await create("  caspian explorer ");
+    expect(el("hudProfMsg").textContent).toBe('There is a profile "Caspian Explorer" already.');
+    expect(shown("hudProfForm")).toBe(true);
+    el<HTMLInputElement>("hudProfName").value = "  ";
+    await click("hudProfOk");
+    expect(el("hudProfMsg").textContent).toBe("Give the profile a name.");
+    await click("hudProfCancel");
+    await click("hudProfRename");
+    el<HTMLInputElement>("hudProfName").value = "Long hauls";
+    await click("hudProfOk");
+    expect([profile(), shown("hudProfForm")]).toEqual(["Long hauls", false]);
+    await click("hudProfDelete");
+    expect(el("hudProfAskText").textContent).toBe("Delete Long hauls? The ship or vehicle that has it takes Default.");
+    await click("hudProfKeep");
+    expect(profile()).toBe("Long hauls");
+    await click("hudProfDelete");
+    await click("hudProfGone");
+    expect([profile(), size()]).toEqual(["Default", 110]);
+    expect(shown("hudProfShipsFold")).toBe(false);
+  });
+
+  it("keeps the saved colours for all, and an import's Undo for its own profile only", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    localStorage.setItem("edexoHudSchemes", JSON.stringify([{ name: "Mine", accent: "#112233", text: "#445566" }]));
+    localStorage.setItem("edexoHudTheme", JSON.stringify({ preset: "custom", accent: "#112233", text: "#445566" }));
+    const file = JSON.stringify({ kind: "edexo-hud-settings", version: 1, electron: { prefs: { scale: 1.5 }, open: ["/jump-overlay.html"] } });
+    Object.defineProperty(el("hudFileInput"), "files", { configurable: true, value: [new File([file], "a.json")] });
+    el("hudFileInput").dispatchEvent(new Event("change"));
+    await settle();
+    await click("hudFileUse");
+    expect([size(), shown("hudFileUndo")]).toEqual([150, true]);
+    await enter("lander01");
+    expect([size(), shown("hudFileUndo")]).toEqual([100, false]);
+    expect(JSON.parse(localStorage.getItem("edexoHudTheme")!)).toEqual({});
+    expect(localStorage.getItem("edexoHudSchemes")).toContain("Mine");
+    await enter("explorer_nx");
+    expect(size()).toBe(150);
+    expect(JSON.parse(localStorage.getItem("edexoHudTheme")!).accent).toBe("#112233");
+  });
+
+  it("is not offered without the app, and no fold's title holds an <output> (Chrome ignores a click on one)", async () => {
+    Reflect.deleteProperty(window, "edexoElectron");
+    await openLauncher();
+    expect(shown("hudProfiles")).toBe(false);
+    expect(document.querySelector("summary output")).toBeNull();
+  });
+});
+
+describe("the server's live word", () => {
+  it("leaves standing what it does not carry", async () => {
+    await openLauncher();
+    push({ radarRadius: { minM: 50, maxM: 2000, radiusM: 400 }, live: { systemName: "Test" } });
+    expect([shown("radarRadiusRow"), el("lsSystem").textContent]).toEqual([true, "Test"]);
+    push({ lastJournalEventIso: "2026-12-20T10:00:00Z" });
+    expect([shown("radarRadiusRow"), el("lsSystem").textContent, el<HTMLInputElement>("radarRadiusM").value]).toEqual([true, "Test", "400"]);
+  });
+});
