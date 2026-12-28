@@ -86,15 +86,13 @@ function Discovered({ jt }: { jt: JumpTarget | null }) {
 }
 
 /*
-  The plotted route is flown to its end. Not between two stops of a neutron route or a boxel run: each of those is
-  plotted on its own, and the line below the card names the next.
+  The plotted route is flown to its end. Not between two stops of a neutron route: each is plotted on its own, and the
+  line below the card names the next. A boxel run has no end of its own: every system plotted in it is a destination.
 */
 function atDestination(d: HudSnapshot): boolean {
   const jt = d.jumpTarget;
   if (!jt?.arrived || !jt.destination) return false;
-  if (d.neutronLive && !d.neutronLive.done) return false;
-  const c = d.boxelCopied;
-  return !(c?.run && c.name && c.name !== jt.starSystem);
+  return !d.neutronLive || !!d.neutronLive.done;
 }
 
 /*

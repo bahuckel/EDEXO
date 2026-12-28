@@ -571,7 +571,7 @@ describe("HUD next jump", () => {
     expect(document.querySelector('[data-f="status"]')?.textContent).toBe("Arrived");
   });
 
-  it("says when the plotted route's destination is reached, not between the stops of a run", async () => {
+  it("says when the plotted route's destination is reached, not between the stops of a neutron route", async () => {
     const HUD = await loadHud();
     HUD.mount(["jump"], { noTimers: true });
     const there = () => !document.querySelector<HTMLElement>('[data-f="there"]')!.hidden;
@@ -590,13 +590,10 @@ describe("HUD next jump", () => {
     expect(there()).toBe(false);
     HUD.render({ jumpTarget: { ...at, destination: true }, neutronLive: { ...neutron, done: true } });
     expect(there()).toBe(true);
+    // In a boxel run too, where the next system is on the clipboard the moment the ship arrives.
     HUD.render({ jumpTarget: { ...at, destination: true }, neutronLive: null, boxelCopied: { name: "Eol Prou AB-C d1-8", at: "", run: true } });
-    expect(there()).toBe(false);
-    // The run is over, or its last system is this one.
-    HUD.render({ jumpTarget: { ...at, destination: true }, boxelCopied: { name: "Eol Prou AB-C d1-8", at: "", run: false } });
     expect(there()).toBe(true);
-    HUD.render({ jumpTarget: { ...at, destination: true }, boxelCopied: { name: "Eol Prou AB-C d1-7", at: "", run: true } });
-    expect(there()).toBe(true);
+    expect(document.querySelector('[data-f="copied"]')?.textContent).toBe("Copied Eol Prou AB-C d1-8 · boxel run");
     // The next system targeted: gone.
     HUD.render({ jumpTarget: { ...at, starSystem: "Next", arrived: false, source: "target" } });
     expect(there()).toBe(false);
