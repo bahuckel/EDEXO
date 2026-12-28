@@ -18,8 +18,8 @@ Texture2D picture : register(t0);
 Texture2D<float4> hud : register(t1);  // the game's own HUD so far, on nothing (hudlayer.h); only with edge.w
 SamplerState linearClamp : register(s0);
 // x: brightness (colour times), y: opacity, z: 1 when the picture's colour is already multiplied by its alpha,
-// w: 1 when the target holds linear light (the game's 3D scene: a float or sRGB target), so the picture's screen
-// colours are turned linear first (else mid-tones come out too bright and too saturated, owner 2026-12-14).
+// w: 1 when the target holds linear light (the game's 3D scene: a float or sRGB target). The picture is read as light
+// (its view is sRGB, light.h), so for any other target it is turned back into screen colours.
 // edge: x 1 = the green dotted outline of the HUD slot being edited (owner 2026-12-15: "maybe marked with a green
 // dotted line so you know which one you are going to edit"), y = the picture's cut (its v at the bottom edge),
 // z = the shadow behind the picture, 0 (none) .. 1 (owner 2026-12-18: "Bright backgrounds make the d3d11 HUD a bit
@@ -30,6 +30,8 @@ cbuffer Look : register(b0) { float4 look; float4 edge; };
 static const float kOutlinePx = 4.0;  // thickness, in screen pixels
 static const float kDashPx = 8.0;     // dashes and gaps
 static const float kShadowPx = 10.0;  // the shadow's soft edge, in screen pixels
+
+float3 ScreenOf(float3 light) { return light <= 0.0031308 ? light * 12.92 : 1.055 * pow(abs(light), 1 / 2.4) - 0.055; }
 
 float4 PsMain(VsOut i) : SV_Target {
   // how far this pixel is from the quad's nearest edge, in screen pixels (the picture's own size does not matter)
@@ -44,9 +46,9 @@ float4 PsMain(VsOut i) : SV_Target {
     }
   }
   float4 c = picture.Sample(linearClamp, i.uv);
-  if (look.w > 0.5) {
-    if (look.z > 0.5) c.rgb = c.a > 0.0 ? pow(saturate(c.rgb / c.a), 2.2) * c.a : 0.0;
-    else c.rgb = pow(saturate(c.rgb), 2.2);
+  if (look.w < 0.5) {
+    if (look.z > 0.5) c.rgb = c.a > 0.0 ? ScreenOf(saturate(c.rgb / c.a)) * c.a : 0.0;
+    else c.rgb = ScreenOf(saturate(c.rgb));
   }
   c.rgb *= look.x;
   // Premultiplied from here (the picture over the shadow: black adds no colour, only cover).

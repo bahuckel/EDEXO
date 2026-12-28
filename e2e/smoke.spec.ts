@@ -612,6 +612,38 @@ test("hud: the merged overlay shows every section", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+/*
+  The cockpit HUD is seen at a third to a half of the size it is drawn at: its own heavier letters, and no text so small
+  that it disappears there (public/hud.css, html.cockpit). The HUD windows and the phone keep theirs.
+*/
+test("hud: the cockpit's copy has heavier letters and no tiny ones", async ({ page }) => {
+  const errors = watchErrors(page);
+  const look = async (query: string) => {
+    await page.goto(`/hud-overlay.html?s=jump,fss,candidates,notable,notices,datavalue${query}`);
+    await expect(page.locator('[data-section="fss"] [data-f="status"]')).not.toHaveText("Standby", { timeout: 30_000 });
+    return page.evaluate(async () => {
+      const size = (e: Element) => parseFloat(getComputedStyle(e).fontSize);
+      const seen = [...document.querySelectorAll(".shell *")].filter(
+        (e) => !e.closest("svg") && e.getClientRects().length && [...e.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim()),
+      );
+      await document.fonts.ready;
+      return {
+        font: getComputedStyle(document.body).fontFamily.split(",")[0].replace(/"/g, ""),
+        loaded: [...document.fonts].filter((f) => f.status === "loaded").map((f) => f.family.replace(/"/g, "")),
+        smallest: Math.min(...seen.map(size)) / size(document.documentElement),
+      };
+    });
+  };
+  const cockpit = await look("&cockpit=1");
+  expect(cockpit.font).toBe("EDEXO Cockpit");
+  expect(cockpit.loaded).toContain("EDEXO Cockpit");
+  expect(cockpit.smallest).toBeGreaterThan(0.65);
+  const overlay = await look("");
+  expect(overlay.font).toBe("EDEXO");
+  expect(overlay.loaded).not.toContain("EDEXO Cockpit");
+  expect(errors).toEqual([]);
+});
+
 test("hud: the Colonize section starts Colonize and says when nothing is being built", async ({ page }) => {
   const errors = watchErrors(page);
   const started = page.waitForRequest((r) => r.url().includes("/api/colonize/rpc/getSnapshot") && r.method() === "POST");

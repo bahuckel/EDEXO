@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "../src/grow.h"
+#include "../src/light.h"
 
 namespace {
 int g_failed = 0;
@@ -470,8 +471,31 @@ void GrowTest() {
   }
 }
 
+// light.h: B, G, R, A in pairs. Half-clear orange (255 128 0 at alpha 128) keeps its colour as light; the rest is left alone.
+void LightTest() {
+  uint8_t px[4][4] = {{0, 64, 128, 128}, {10, 128, 255, 255}, {0, 0, 0, 0}, {0, 0, 0, 90}};
+  MultiplyAsLight(px[0], 4);
+  const float a = 128 / 255.0f, green = LightOf(px[0][1] / 255.0f) / a, red = LightOf(px[0][2] / 255.0f) / a;
+  std::printf("light: half-clear orange is stored as %d %d %d, its light %.3f and %.3f of full\n", px[0][2], px[0][1], px[0][0], red, green);
+  Check(fabsf(red - 1) < 0.01f && fabsf(green - LightOf(0.5f)) < 0.01f && !px[0][0] && px[0][3] == 128,
+        "light: a half-clear pixel gives its colour's light times its alpha");
+  Check(px[1][0] == 10 && px[1][1] == 128 && px[1][2] == 255 && !px[2][1] && !px[2][3] && !px[3][0] && px[3][3] == 90,
+        "light: opaque and empty pixels and black shadows are left as they are");
+}
+
+// A 64x64 picture of white and black columns, one texel wide each.
+void WriteStripesBmp(const std::wstring& path) {
+  unsigned char b[54 + 64 * 64 * 3] = {'B', 'M'};
+  const DWORD total = sizeof(b), head[] = {54, 40, 64, 64, 1 | (24 << 16)};
+  memcpy(b + 2, &total, 4);
+  memcpy(b + 10, head, sizeof(head));
+  for (int i = 0; i < 64 * 64; ++i) memset(b + 54 + i * 3, i % 2 ? 0 : 255, 3);
+  WriteFileBytes(path, b, sizeof(b));
+}
+
 void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pipeName) {
   GrowTest();
+  LightTest();
   ID3D11Device* const dev = rig.dev;
   ID3D11DeviceContext* const ctx = rig.ctx;
   ID3D11Texture2D* const rt = rig.rt;
@@ -496,6 +520,20 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
   Check(Near(left, 0xFF000000) && Near(gap, 0xFF000000), "place = panel: only where the rect puts it");
   Check(Near(cut, 0xFF000000), "place = panel: cut at the rect's height");
   Check(Near(onPanel, 0xFFFF0000), "place = panel: the game's panel shows its own picture, untouched");
+  {
+    // 64 columns on 32 pixels: each pixel half white, half black, so half the light: 188 on an sRGB target, not 128.
+    WriteStripesBmp(dir + L"\\stripes.bmp");
+    const char stripes[] =
+        "overlay = 1\r\nsurface = 2200x1800\r\nplace = panel\r\nrect = -0.6 0.25 0.5 0.4\r\nimage = stripes.bmp\r\nshadow = 0\r\n";
+    WriteFileBytes(dir + L"\\edexo_hud.ini", stripes, sizeof(stripes) - 1);
+    UINT grey = 0;
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(grey, 0xFFBCBCBC); Sleep(20)) {
+      frameDraw();
+      grey = Pixel(dev, ctx, rt, 112, 124);
+    }
+    std::printf("place = panel: white and black columns two to a pixel: %08X\n", grey);
+    Check(Near(grey, 0xFFBCBCBC), "place = panel: a picture seen smaller than it is drawn is shrunk as light (thin letters stay bright)");
+  }
 
   // ---- HUD slots: two live pictures, each placed on its own; the edited one outlined; a turn; slots off again.
   // Slot 1 at u -0.6..-0.2 (x 96..121.6), v 0..0.2 (y 96..108.8): green. Slot 2 at u 1.2..1.6 (x 211.2..236.8),

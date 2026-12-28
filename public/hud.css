@@ -261,6 +261,9 @@ body {
   color: var(--hud);
   opacity: 0.85;
 }
+.row__aside {
+  opacity: 0.85;
+}
 .row .val,
 .row .v {
   text-align: right;
@@ -2267,4 +2270,94 @@ html.hud-type--elite .row--scan:not(.row--taken) .lbl::before {
   margin-left: 0.45em;
   opacity: 0.7;
   text-transform: none;
+}
+
+/*
+  The cockpit HUD (html.cockpit, edexo_hud.dll). It is seen at a third to a half of the size it is drawn at, where a thin
+  or faded stroke is less than a pixel and disappears. So this copy only: one or two weights heavier, no small text under
+  0.66rem, and text faded only where that says something (a guess of the dice, a body ruled out). Lines, dots and pictures
+  stay as they are.
+*/
+@font-face {
+  font-family: "EDEXO Cockpit";
+  src: url("/fonts/EDEXO-Bold.woff2") format("woff2");
+  font-weight: 100 499;
+  font-display: fallback;
+}
+@font-face {
+  font-family: "EDEXO Cockpit";
+  src: url("/fonts/EDEXO-ExtraBold.woff2") format("woff2");
+  font-weight: 500 1000;
+  font-display: fallback;
+}
+/* The Classic font: Windows' own Bahnschrift, one file for all weights. */
+@font-face {
+  font-family: "Bahnschrift Cockpit";
+  src: local("Bahnschrift");
+  font-weight: 100 499;
+  font-variation-settings: "wght" 600;
+}
+@font-face {
+  font-family: "Bahnschrift Cockpit";
+  src: local("Bahnschrift");
+  font-weight: 500 1000;
+  font-variation-settings: "wght" 700;
+}
+html.cockpit {
+  --hud-font: "Bahnschrift Cockpit", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+}
+html.cockpit[data-font="edexo"] {
+  --hud-font: "EDEXO Cockpit", "EDEXO", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+}
+html.cockpit
+  :is(
+    small,
+    .hud-status,
+    .hud-note:not(.hud-note--lead),
+    .row .lbl,
+    .row .k,
+    .fact .k,
+    .region .k,
+    .hud-list .rar,
+    .hud-list .cxnew,
+    .hud-list li.more,
+    .cele,
+    .pill,
+    .prog,
+    .body-line__none,
+    .jump__note,
+    .jump__copied,
+    .jump__neutron,
+    .jump__unsaved,
+    .jump__fsd,
+    .jump__refuel,
+    .jump__boxel,
+    .jump__dice
+  ) {
+  font-size: 0.66rem;
+}
+html.cockpit
+  :is(
+    .hud-status,
+    .hud-note,
+    .row .lbl,
+    .row .k,
+    .fact .k,
+    .region .k,
+    .row__aside,
+    .hud-list li.plain,
+    .hud-list li.unknown-plant .name,
+    .trk__away--on,
+    .prog--seen,
+    .jump__note,
+    .jump__disc-by,
+    .hop--beyond,
+    .notice__text small,
+    .ship-veh-state
+  ) {
+  opacity: 1;
+}
+/* What a small label adds to its row (a site's system, "out"): told apart by its colour, no longer by its size. */
+html.cockpit .row .k small {
+  color: var(--hud-text);
 }

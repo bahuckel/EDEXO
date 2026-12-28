@@ -31,6 +31,7 @@
 #include "giants.h"
 #include "grow.h"
 #include "hudlayer.h"
+#include "light.h"
 #include "log.h"
 #include "overlay.h"
 #include "panel_vs.h"    // kPanelVs (fxc, build.mjs)
@@ -88,7 +89,7 @@ struct Picture {
   UINT w = 0, h = 0;
   uint64_t version = 0;
   bool bgra = false;    // the pixels are B,G,R,A (the live feed) rather than R,G,B,A (a file)
-  bool premul = false;  // colour already multiplied by alpha (the live feed: Chromium's frames)
+  bool premul = false;  // colour already multiplied by alpha (the live feed: Chromium's frames, through MultiplyAsLight)
 };
 Picture g_pic[kMaxSlots];  // a file's picture is slot 1's
 volatile LONG g_liveWanted = 0;  // the settings say `image = live`: the pipe reader runs
@@ -327,6 +328,7 @@ DWORD WINAPI PipeReader(void*) {
       }
       px.resize(bytes);
       if (!ReadAll(h, px.data(), bytes)) break;
+      if (flags & kFlagPremul) MultiplyAsLight(px.data(), static_cast<size_t>(w) * hh);
       // Only while the settings still say `live`: a frame read after a switch to a file must not cover the file's
       // picture (the worker swaps under the same lock).
       AcquireSRWLockExclusive(&g_lock);
@@ -680,7 +682,8 @@ bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
     DropTexture(k);
     return false;
   }
-  const DXGI_FORMAT fmt = pic.bgra ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
+  // _SRGB: its levels are averaged, and it is read, as light (light.h).
+  const DXGI_FORMAT fmt = pic.bgra ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
   t.premul = pic.premul;
   bool ok = false;
   if (t.tex && t.mips && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {

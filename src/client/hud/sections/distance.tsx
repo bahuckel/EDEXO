@@ -142,7 +142,7 @@ function Distance({ d, waiting = false }: { d: HudSnapshot; waiting?: boolean })
             {e.footfallMult === 5 ? (
               <>
                 {" "}
-                <span style={{ opacity: 0.85 }}>(first footfall 5×)</span>
+                <span className="row__aside">(first footfall 5×)</span>
               </>
             ) : null}
           </>
