@@ -126,10 +126,29 @@ function row(f) {
   return li;
 }
 
+/** The line in Settings, Game, for the switches there. @param {string} text */
+function sayGame(text) {
+  const m = el("gameDllMsg");
+  if (!m) return;
+  m.textContent = text;
+  m.hidden = !text;
+}
+
+/** Settings, Game: its switches need the DLL; said while it is not in the game, with the way there. @param {Status | null} st */
+function gameState(st) {
+  const line = el("gameDllState");
+  const go = el("gameDllInstall");
+  if (!line || !go) return;
+  const missing = !!st && !st.folders.some(fine);
+  line.hidden = !missing;
+  line.textContent = !missing ? "" : st.bundled ? "These need EDEXO's DLL in the game, and it is not there yet." : "These need EDEXO's DLL, which only its Windows builds have.";
+  go.hidden = !missing || !st.bundled;
+}
+
 /** While an update waits for the game, the box looks again now and then. */
 let again = 0;
 
-async function refresh() {
+export async function refresh() {
   clearTimeout(again);
   const list = el("hudDllRows");
   const status = el("hudDllStatus");
@@ -142,6 +161,7 @@ async function refresh() {
   } catch {
     st = null;
   }
+  gameState(st);
   list.replaceChildren();
   const sum = el("hudDllSum");
   if (sum) sum.textContent = st?.bundled ? summary(st.folders) : "";
@@ -190,14 +210,14 @@ export function start() {
     const box = /** @type {HTMLInputElement | null} */ (el(id));
     box?.addEventListener("change", async () => {
       const r = await post(path, { on: box.checked });
-      say(r.ok ? "" : r.message ?? `${name} could not be changed.`, !r.ok);
+      sayGame(r.ok ? "" : r.message ?? `${name} could not be changed.`);
       void refresh();
     });
   }
   const strength = /** @type {HTMLSelectElement | null} */ (el("hudDllAaStrength"));
   strength?.addEventListener("change", async () => {
     const r = await post("/api/hud-dll/antialiasing", { strength: strength.value });
-    say(r.ok ? "" : r.message ?? "The antialiasing's strength could not be changed.", !r.ok);
+    sayGame(r.ok ? "" : r.message ?? "The antialiasing's strength could not be changed.");
     void refresh();
   });
   el("hudDllShowDll")?.addEventListener("click", () => void post("/api/hud-dll/open", { dir: "dll" }));

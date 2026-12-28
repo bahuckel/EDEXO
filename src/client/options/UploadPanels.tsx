@@ -55,8 +55,8 @@ export const ONLINE_SERVICES: readonly OnlineServiceText[] = [
         <p>
           <strong>Send</strong> — jumps, body scans, surface and FSS signals, discovery scans, organic scans and codex
           entries, your plotted route, and the market of a station when you open it: the messages EDDN gets, without the
-          ones EDEXO-API does not use, under a random install code. With the gas giant scanner on (launcher, Overlay → In
-          the cockpit → Extras) also each gas giant it has read, once: its scan, the seven colours the game paints it in,
+          ones EDEXO-API does not use, under a random install code. With the gas giant scanner on (launcher,
+          Settings → Game) also each gas giant it has read, once: its scan, the seven colours the game paints it in,
           and whether it is green, those read before included. EDDN does not get these.
         </p>
         {ONLY_LIVE}

@@ -1,5 +1,6 @@
 // edexo_hud.dll: watch the game's device and find the cockpit panels it draws. Every call goes on to the original;
-// the picture (overlay.cpp), the texture fix (texfix.cpp) and the gas giant scanner (giants.cpp) do their work from here.
+// the picture (overlay.cpp), the texture fix (texfix.cpp), the gas giant scanner (giants.cpp) and the game's HUD colour
+// (guicolour.cpp) do their work from here.
 //
 // How the cockpit panels are found (the method of the MIT projects arturbac/edworld and the EDVR unofficial patch,
 // written here from their description, not copied):
@@ -26,6 +27,7 @@
 #include "ext.h"
 #include "fileout.h"
 #include "giants.h"
+#include "guicolour.h"
 #include "texfix.h"
 #include "geometry.h"
 #include "hudlayer.h"
@@ -126,6 +128,7 @@ void ForgetOld() {
     TexFixForgetDevice();
     GiantsForgetDevice();
     AaForgetDevice();
+    ColourForgetDevice();
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     Fault("forgetting the device before");
   }
@@ -171,6 +174,10 @@ using SetTargetsUavs_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID
                                                   ID3D11DepthStencilView*, UINT, UINT,
                                                   ID3D11UnorderedAccessView* const*, const UINT*);
 using SetViewports_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, const D3D11_VIEWPORT*);
+// The game's HUD colour (guicolour.h): the constants it hands over.
+using Map_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, D3D11_MAP, UINT,
+                                          D3D11_MAPPED_SUBRESOURCE*);
+using Unmap_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT);
 
 // Vtable slots (d3d11.h order: IUnknown 0-2, ID3D11DeviceChild 3-6 for the context).
 constexpr int kSlotCreateInputLayout = 11;
@@ -180,6 +187,8 @@ constexpr int kSlotPSSetShader = 9;
 constexpr int kSlotVSSetShader = 11;
 constexpr int kSlotDrawIndexed = 12;
 constexpr int kSlotDraw = 13;
+constexpr int kSlotMap = 14;
+constexpr int kSlotUnmap = 15;
 constexpr int kSlotDrawIndexedInstanced = 20;
 constexpr int kSlotDrawInstanced = 21;
 constexpr int kSlotOMSetRenderTargets = 33;
@@ -372,6 +381,7 @@ void Summary() {
     OverlayLogStats(false);
     TexFixLogStats(false);
     AaLogStats(false);
+    ColourLogStats(false);
     g_combos->clear();
     g_draws = g_panelDraws = g_panelFrames = 0;
     return;
@@ -398,6 +408,7 @@ void Summary() {
   OverlayLogStats(true);
   TexFixLogStats(true);
   AaLogStats(true);
+  ColourLogStats(true);
   g_combos->clear();
   g_draws = g_panelDraws = g_panelFrames = 0;
 }
@@ -694,7 +705,10 @@ void STDMETHODCALLTYPE H_CopyResource(ID3D11DeviceContext* ctx, ID3D11Resource* 
 
 void STDMETHODCALLTYPE H_UpdateSubresource(ID3D11DeviceContext* ctx, ID3D11Resource* dst, UINT sub,
                                            const D3D11_BOX* box, const void* data, UINT row, UINT depth) {
-  if (Tw(ctx)) TexFixWritten(dst);
+  if (Tw(ctx)) {
+    TexFixWritten(dst);
+    if (g_colourLive && data && !box && sub == 0) data = ColourUpdate(dst, data);
+  }
   Orig<Update_t>(ctx, kSlotUpdateSubresource)(ctx, dst, sub, box, data, row, depth);
 }
 
@@ -706,6 +720,19 @@ void STDMETHODCALLTYPE H_GenerateMips(ID3D11DeviceContext* ctx, ID3D11ShaderReso
     if (r) r->Release();
   }
   Orig<GenerateMips_t>(ctx, kSlotGenerateMips)(ctx, v);
+}
+
+// ---- the game's HUD colour's hooks ------------------------------------------------------------------------------------
+HRESULT STDMETHODCALLTYPE H_Map(ID3D11DeviceContext* ctx, ID3D11Resource* res, UINT sub, D3D11_MAP how, UINT flags,
+                                D3D11_MAPPED_SUBRESOURCE* out) {
+  const HRESULT hr = Orig<Map_t>(ctx, kSlotMap)(ctx, res, sub, how, flags, out);
+  if (g_colourLive && how == D3D11_MAP_WRITE_DISCARD && SUCCEEDED(hr) && res && out && Tw(ctx)) ColourMapped(res, out->pData);
+  return hr;
+}
+
+void STDMETHODCALLTYPE H_Unmap(ID3D11DeviceContext* ctx, ID3D11Resource* res, UINT sub) {
+  if (Tw(ctx)) ColourUnmapping(res);
+  Orig<Unmap_t>(ctx, kSlotUnmap)(ctx, res, sub);
 }
 
 // ---- the antialiasing's hooks -----------------------------------------------------------------------------------------
@@ -812,6 +839,8 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
       {kSlotOMSetRenderTargets, reinterpret_cast<void*>(&H_OMSetRenderTargets)},
       {kSlotOMSetRenderTargetsAndUavs, reinterpret_cast<void*>(&H_OMSetRenderTargetsAndUavs)},
       {kSlotRSSetViewports, reinterpret_cast<void*>(&H_RSSetViewports)},
+      {kSlotMap, reinterpret_cast<void*>(&H_Map)},
+      {kSlotUnmap, reinterpret_cast<void*>(&H_Unmap)},
   };
   ExtHooks(devHooks, ctxHooks);
   AcquireSRWLockExclusive(&g_vsLock);
@@ -822,7 +851,7 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
                             "Device (CreateInputLayout, CreateVertexShader; texture fix: CreatePixelShader)");
   void** ctxCopy = LiveCopy(immediate, kContextSlots, ctxHooks.data(), static_cast<int>(ctxHooks.size()),
                             "Context (VSSetShader, Draw x4; texture fix: PSSetShader, indirect draws, copies, updates, "
-                            "mips; antialiasing: targets, viewports)");
+                            "mips; antialiasing: targets, viewports; HUD colour: maps)");
   if (!devCopy || !ctxCopy) {
     Log("  not watched (a table could not be copied)");
     return;

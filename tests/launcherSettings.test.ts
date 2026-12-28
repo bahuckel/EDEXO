@@ -79,6 +79,119 @@ describe("the Settings button", () => {
   });
 });
 
+describe("Settings, Game", () => {
+  const colour = { hex: null, own: false, edhm: null, pending: false, live: false, support: "default" };
+  const state = (over: Record<string, unknown> = {}) => ({
+    tweaks: { drawDistance: null, sky: "off", planets: "off" },
+    found: true,
+    running: false,
+    preset: "Custom",
+    draw: "off",
+    nextStart: false,
+    kept: [],
+    copies: [],
+    ...over,
+  });
+  /** The dialog opened on that state; what it sends, and what the server answers to it. */
+  const open = async (s: unknown, answers: Record<string, unknown> = {}) => {
+    const sent: [string, unknown][] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") sent.push([url, JSON.parse(String(init.body))]);
+      const now = init?.method === "POST" ? (answers[url] ?? answers["*"] ?? s) : url === "/api/game-settings" ? s : url === "/api/game-hud-colour" ? colour : null;
+      return { ok: now !== null, status: now === null ? 404 : 200, json: async () => now };
+    });
+    (await load("gameSettings")).start!();
+    el("btnGame").click();
+    expect(el("gameModal").classList.contains("on")).toBe(true);
+    await vi.waitFor(() => expect(el("gameCopies").children.length).toBeGreaterThan(0));
+    return sent;
+  };
+  const pick = (id: string, value: string) => {
+    const s = el<HTMLSelectElement>(id);
+    s.value = value;
+    expect(s.value).toBe(value); // the page has that choice
+    s.dispatchEvent(new Event("change"));
+  };
+
+  it("shows what is set, and sends each choice alone", async () => {
+    const sent = await open(state({ tweaks: { drawDistance: 8, sky: "most", planets: "sharper" } }));
+    expect(["gameDraw", "gameSky", "gamePlanets"].map((i) => el<HTMLSelectElement>(i).value)).toEqual(["8", "most", "sharper"]);
+    pick("gameDraw", "12");
+    pick("gameDraw", "");
+    pick("gameSky", "more");
+    pick("gamePlanets", "faster");
+    await vi.waitFor(() => expect(sent).toHaveLength(4));
+    expect(sent.map(([, body]) => body)).toEqual([{ drawDistance: 12 }, { drawDistance: null }, { sky: "more" }, { planets: "faster" }]);
+  });
+
+  it.each([
+    ["waits for the game", { draw: "waiting", running: true }, "when you close the game"],
+    ["cannot tell", { draw: "waiting", running: null }, "cannot tell whether the game is closed"],
+    ["another preset", { preset: "High" }, 'on its "High" preset'],
+    ["no preset of his own", { draw: "missing" }, "change one setting in the game's graphics menu"],
+    ["the sky, later", { nextStart: true }, "at the game's next start"],
+    ["his own value", { kept: ["Planets/Ultra/WorkPerFrame"] }, "stay as they are: Planets Ultra WorkPerFrame"],
+    ["no game here", { found: false }, "settings folder was not found"],
+  ])("says when a choice does not show yet: %s", async (_name, over, line) => {
+    await open(state({ tweaks: { drawDistance: 12, sky: "more", planets: "off" }, ...over }));
+    await vi.waitFor(() => expect(el("gameNote").textContent).toContain(line));
+  });
+
+  it("puts one folder of a copy back on the second click, and says why not", async () => {
+    const s = state({
+      copies: [
+        { id: "2026-01-02_100000", at: "2026-01-02T10:00:00Z", differs: [] },
+        { id: "2026-01-01_100000", at: "2026-01-01T10:00:00Z", differs: ["Bindings", "Graphics"] },
+      ],
+    });
+    const sent = await open(s, { "/api/game-settings/put-back": { ...s, ok: false, message: "Close the game first." } });
+    const buttons = [...el("gameCopies").querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Key binds", "Graphics"]);
+    buttons[0]!.click();
+    expect(sent).toEqual([]);
+    buttons[0]!.click();
+    await vi.waitFor(() => expect(el("gameCopyMsg").textContent).toBe("Close the game first."));
+    expect(sent).toEqual([["/api/game-settings/put-back", { id: "2026-01-01_100000", folder: "Bindings" }]]);
+  });
+
+  it("shows a colour in the running game while it is being picked, and the last one always", async () => {
+    const sent = await open(state(), { "*": { ...colour, ok: true, hex: "#112233", live: true } });
+    (await load("gameHudColour")).start!();
+    const p = el<HTMLInputElement>("gameHudHex");
+    for (const hex of ["#000011", "#001122", "#112233"]) {
+      p.value = hex;
+      p.dispatchEvent(new Event("input"));
+    }
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#112233", preview: true }]));
+    expect(sent.length).toBeLessThan(3); // one at a time: what came in between is skipped
+    p.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#112233" }]));
+    await vi.waitFor(() => expect(el("gameHudNote").textContent).toBe("The game shows it now."));
+    // the palette left without a choice: the one chosen before goes out again
+    p.value = "#ffffff";
+    p.dispatchEvent(new Event("input"));
+    p.dispatchEvent(new Event("blur"));
+    await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#112233" }]));
+  });
+
+  it("greys the scanner's switch out where the app's window is not there, and says when it is not saved", async () => {
+    await open(state());
+    await vi.waitFor(() => expect(el<HTMLInputElement>("ckGiants").disabled).toBe(true));
+    vi.stubGlobal("edexoElectron", { getCockpitHud: async () => ({ unavailable: true }), setCockpitHud: async () => ({ ok: false, error: "the file is held" }) });
+    (await load("hudCockpitTab")).start!();
+    el("btnGame").click();
+    await vi.waitFor(() => expect(el<HTMLInputElement>("ckGiants").disabled).toBe(false));
+    el("ckGiants").click();
+    await vi.waitFor(() => expect(el("gameDllMsg").textContent).toBe("Not saved: the file is held"));
+    expect(el("gameDllMsg").hidden).toBe(false);
+  });
+
+  it("holds the four things that were under Overlay's Extras, which keeps only what is tested", () => {
+    for (const id of ["ckGiants", "hudDllTexFix", "hudDllAa", "hudDllAaStrength", "gameHudSwatches"]) expect(el(id).closest("#gameModal")).not.toBeNull();
+    for (const id of ["hudAim", "hudPitchReader", "hudDistanceReader", "hudColour"]) expect(el(id).closest('[data-group="experimental"]')).not.toBeNull();
+  });
+});
+
 describe("EDEXO's DLL in the game", () => {
   type Auto = { state: string; at: string | null; note: string } | null;
   const folder = (state: string, auto: Auto = null) => ({ dir: "D:\\game", state, way: "alone", note: "", auto });

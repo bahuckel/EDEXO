@@ -45,6 +45,7 @@ import type { createStatusReader } from "./appStatus.js";
 import type { createSpeciesDataWatcher } from "./speciesDataWatcher.js";
 import type { createGamePresence } from "./gamePresence.js";
 import type { HudDllAutoUpdate } from "./hudDllAutoUpdate.js";
+import type { GameSettings } from "./gameSettings.js";
 import type { createBackupService } from "./backupService.js";
 import type { createHttpServer } from "./httpServer.js";
 import type { StatisticsDTO } from "../shared/statisticsWindows.js";
@@ -153,6 +154,7 @@ export type BootContext = {
   scheduleWarmUp: () => void;
   gamePresence: ReturnType<typeof createGamePresence>;
   hudDllAuto: HudDllAutoUpdate;
+  gameSettings: GameSettings;
   backupService: ReturnType<typeof createBackupService>;
 
   // The HTTP server (edexoBootServer.ts).

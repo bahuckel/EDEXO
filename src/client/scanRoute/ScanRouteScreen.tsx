@@ -622,7 +622,7 @@ export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
                   <p className="dim">{NETLOG_NOTE[ship.netlog.state]}</p>
                   {ship.fix?.from !== "hud" ? (
                     <p className="dim">
-                      In supercruise, the launcher's option "Read the target's distance off the HUD" (Overlay → Extras) moves the ship along to the target.
+                      In supercruise, the launcher's option "Read the target's distance off the HUD" (Overlay → Experimental) moves the ship along to the target.
                     </p>
                   ) : null}
                 </div>

@@ -202,7 +202,7 @@ function ReaderLine({ s, view, colour }: { s: ReaderState; view: View; colour: H
   if (s.kind === "off") return null;
   const text =
     colour === "unsupported" && !(s.kind === "read" && s.pitchDeg != null)
-      ? "Pitch reader: these HUD colours cannot be read (launcher › Overlay › Extras › HUD colours)"
+      ? "Pitch reader: these HUD colours cannot be read (launcher › Overlay › Experimental › HUD colours)"
       : s.kind === "starting"
       ? "Pitch reader: starting"
       : s.kind === "failed"

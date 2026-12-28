@@ -1,0 +1,201 @@
+// @ts-check
+/*
+  Settings, Game: what EDEXO changes in the game itself, in one dialog. This module opens it, sets the graphics beyond the
+  game's own menu, and lists the copies of the game's settings (server/gameSettings.ts). The HUD colour is
+  gameHudColour.js's, the DLL's switches are hudDllInstall.js's and the scanner's is hudCockpitTab.js's; all are asked
+  again when the dialog opens.
+*/
+import { sendJson } from "../http";
+import { refresh as refreshColour } from "./gameHudColour.js";
+import { load as loadCockpit } from "./hudCockpitTab.js";
+import { refresh as refreshDll } from "./hudDllInstall.js";
+
+/** @typedef {"Bindings" | "Graphics" | "Player" | "Audio"} Folder */
+/** @typedef {{ id: string, at: string, differs: Folder[] }} Copy */
+/** @typedef {{ drawDistance: number | null, sky: string, planets: string }} Tweaks */
+/** @typedef {{ ok?: boolean, message?: string, tweaks: Tweaks, found: boolean, running: boolean | null, preset: string | null, draw: "off" | "in" | "waiting" | "missing", nextStart: boolean, kept: string[], copies: Copy[] }} Status */
+
+/** @type {Record<Folder, string>} */
+const FOLDERS = { Bindings: "Key binds", Graphics: "Graphics", Player: "Gameplay", Audio: "Audio" };
+
+/** @param {string} id */
+const el = (id) => document.getElementById(id);
+/** @param {string} id */
+const select = (id) => /** @type {HTMLSelectElement | null} */ (el(id));
+
+/** While the draw distance waits for the game to close, the dialog looks again now and then. */
+let again = 0;
+
+/** @param {Status} s @returns {string[]} */
+function notes(s) {
+  if (!s.found) return ["The game's settings folder was not found: start the game once on this PC."];
+  /** @type {string[]} */
+  const lines = [];
+  const { drawDistance, sky, planets } = s.tweaks;
+  if (drawDistance && s.preset && s.preset !== "Custom")
+    lines.push(`The game is on its "${s.preset}" preset, which has a draw distance of its own: choose Custom in its graphics menu.`);
+  if (s.draw === "waiting")
+    lines.push(
+      s.running
+        ? "The draw distance changes when you close the game, and shows from its next start."
+        : "EDEXO cannot tell whether the game is closed, so the draw distance waits.",
+    );
+  if (s.draw === "missing") lines.push("The draw distance needs the Custom preset: change one setting in the game's graphics menu and apply it, once.");
+  if (s.nextStart) lines.push("The sky and the planets change at the game's next start.");
+  if (s.kept.length && (sky !== "off" || planets !== "off"))
+    lines.push(`Values of your own in GraphicsConfigurationOverride.xml stay as they are: ${s.kept.map((k) => k.replaceAll("/", " ")).join(", ")}.`);
+  return lines;
+}
+
+/** @param {string} at */
+const when = (at) => new Date(at).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+/** @param {string} text */
+function sayCopy(text) {
+  const m = el("gameCopyMsg");
+  if (m) m.textContent = text;
+}
+
+/** One folder of a copy, put back on the second click. @param {Copy} c @param {Folder} f */
+function backButton(c, f) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn-mini";
+  b.textContent = FOLDERS[f];
+  b.title = `Put the ${FOLDERS[f].toLowerCase()} of this copy back. How they are now is copied first.`;
+  let sure = 0;
+  b.addEventListener("click", async () => {
+    if (!sure) {
+      b.textContent = "Put back?";
+      sure = window.setTimeout(() => {
+        sure = 0;
+        b.textContent = FOLDERS[f];
+      }, 4_000);
+      return;
+    }
+    clearTimeout(sure);
+    b.disabled = true;
+    await act("/api/game-settings/put-back", { id: c.id, folder: f });
+    if (f === "Graphics") void refreshColour();
+  });
+  return b;
+}
+
+/** @param {Copy[]} copies */
+function renderCopies(copies) {
+  const list = el("gameCopies");
+  if (!list) return;
+  list.replaceChildren(
+    ...copies.map((c) => {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = when(c.at);
+      const meta = document.createElement("em");
+      meta.textContent = c.differs.length ? "Different now. Put back:" : "The same as now";
+      const acts = document.createElement("span");
+      acts.className = "backup-actions";
+      acts.append(...c.differs.map((f) => backButton(c, f)));
+      li.append(name, acts, meta);
+      return li;
+    }),
+  );
+  if (!copies.length) {
+    const li = document.createElement("li");
+    li.textContent = "No copy yet.";
+    list.append(li);
+  }
+}
+
+/** @param {Status | null} s @param {string} [failed] why a change was not made */
+function render(s, failed = "") {
+  const note = el("gameNote");
+  const draw = select("gameDraw");
+  const sky = select("gameSky");
+  const planets = select("gamePlanets");
+  for (const x of [draw, sky, planets]) if (x) x.disabled = !s?.found;
+  if (!s) {
+    if (note) note.textContent = "Set from the EDEXO app on the PC the game runs on.";
+    return;
+  }
+  if (draw) draw.value = s.tweaks.drawDistance ? String(s.tweaks.drawDistance) : "";
+  if (sky) sky.value = s.tweaks.sky;
+  if (planets) planets.value = s.tweaks.planets;
+  if (note) note.textContent = failed || notes(s).join(" ");
+  renderCopies(s.copies);
+  clearTimeout(again);
+  if (s.draw === "waiting" && s.running && el("gameModal")?.classList.contains("on")) again = window.setTimeout(() => void load(), 5_000);
+}
+
+async function load() {
+  /** @type {Status | null} */
+  let s = null;
+  try {
+    const r = await fetch("/api/game-settings");
+    s = r.ok ? await r.json() : null;
+  } catch (e) {
+    s = null;
+  }
+  render(s);
+}
+
+/** @param {string} path @param {object} [body] */
+async function act(path, body = {}) {
+  try {
+    const r = await sendJson(path, body);
+    const s = /** @type {Status} */ (await r.json());
+    if (!s.tweaks) return sayCopy(s.message ?? "That did not work.");
+    render(s);
+    sayCopy(s.message ?? "");
+  } catch (e) {
+    sayCopy("EDEXO's server did not answer; nothing was changed.");
+  }
+}
+
+/** @param {Partial<Tweaks>} change */
+async function set(change) {
+  try {
+    const r = await sendJson("/api/game-settings", change);
+    const s = /** @type {Status} */ (await r.json());
+    if (s.tweaks) return render(s, s.ok === false ? s.message : "");
+    const note = el("gameNote");
+    if (note) note.textContent = s.message ?? "That could not be changed.";
+  } catch (e) {
+    const note = el("gameNote");
+    if (note) note.textContent = "EDEXO's server did not answer; nothing was changed.";
+  }
+}
+
+export function start() {
+  const button = el("btnGame");
+  const dialog = el("gameModal");
+  if (!button || !dialog) return;
+  const show = (/** @type {boolean} */ on) => {
+    dialog.classList.toggle("on", on);
+    if (!on) return void clearTimeout(again);
+    sayCopy("");
+    void load();
+    void refreshColour();
+    void refreshDll();
+    void loadCockpit();
+  };
+  button.addEventListener("click", () => show(true));
+  el("gameClose")?.addEventListener("click", () => show(false));
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) show(false);
+  });
+  const draw = select("gameDraw");
+  draw?.addEventListener("change", () => void set({ drawDistance: draw.value ? Number(draw.value) : null }));
+  const sky = select("gameSky");
+  sky?.addEventListener("change", () => void set({ sky: sky.value }));
+  const planets = select("gamePlanets");
+  planets?.addEventListener("change", () => void set({ planets: planets.value }));
+  el("gameCopyNow")?.addEventListener("click", () => void act("/api/game-settings/copy"));
+  el("gameCopyOpen")?.addEventListener("click", () => void sendJson("/api/game-settings/open", {}).catch(() => sayCopy("The folder could not be opened.")));
+  // Where the DLL is installed: the Overlay's cockpit tab.
+  el("gameDllInstall")?.addEventListener("click", () => {
+    show(false);
+    el("settingsClose")?.click();
+    el("btnOverlayMenu")?.click();
+    el("ovTabD3d")?.click();
+  });
+}

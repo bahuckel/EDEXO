@@ -1712,6 +1712,35 @@ input[type="checkbox"] {
   padding: 4px 8px;
   font-size: 0.64rem;
 }
+.game-copies {
+  max-height: 168px;
+}
+.game-dll-install {
+  margin-top: 8px;
+}
+#gameModal .modal-actions {
+  margin-top: 18px;
+}
+/* The colour in use, said by its name too: the swatches' cut corners leave little of a frame. */
+#gameHudSwatches .hud-scheme:has([aria-pressed="true"]) {
+  color: var(--hud-hi);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.game-copies li .backup-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.game-copies-run {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.game-copies-run .hud-hint {
+  margin: 0;
+}
 /* The HUD profile in use and what takes which, over the two tabs: it is about both. */
 .hud-prof {
   margin: 0 0 12px;

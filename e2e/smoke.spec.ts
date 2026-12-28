@@ -1746,6 +1746,42 @@ test("launcher: Import Spansh export lives in Settings, Exomastery, behind the f
   expect(errors).toEqual([]);
 });
 
+test("launcher: Settings, Game changes the game's own files, keeps the choice, and takes it out again", async ({ page, request }) => {
+  const errors = watchErrors(page);
+  const override = path.join(tmpdir(), "edexo-e2e-elite-options", "Graphics", "GraphicsConfigurationOverride.xml");
+  const read = () => (existsSync(override) ? readFileSync(override, "utf8") : "");
+  try {
+    await page.addInitScript(() => localStorage.setItem("edexo.launcher.wizardDone", "1"));
+    await page.goto("/launcher.html");
+    const open = async () => {
+      await page.locator("#btnSettings").click();
+      await page.locator("#btnGame").click();
+      await expect(page.locator("#gameModal")).toHaveClass(/on/);
+      await expect(page.locator("#gameSky")).toBeEnabled();
+    };
+    await open();
+    await page.selectOption("#gameSky", "most");
+    await expect.poll(read).toContain("<StarInstanceCount>32000</StarInstanceCount>");
+    await page.locator("#gameCopyNow").click();
+    await expect(page.locator("#gameCopyMsg")).toHaveText("Copied.");
+    await expect(page.locator("#gameCopies li").first()).toContainText("The same as now");
+    await page.locator('#gameHudSwatches button[aria-label="Blue"]').click();
+    await expect.poll(read).toContain("<GUIColour>");
+    await page.locator("#gameModal .modal").screenshot({ path: `${OUT}/launcher-game.png` });
+    await page.reload();
+    await open();
+    await expect(page.locator("#gameSky")).toHaveValue("most");
+    await expect(page.locator("#gameCopies li").first().locator("button")).toHaveText(["Graphics"]); // the colour came after it
+    await page.selectOption("#gameSky", "off");
+    await page.locator('#gameHudSwatches button[aria-label="Game\'s orange"]').click();
+    await expect.poll(read).not.toMatch(/StarInstanceCount|GUIColour/);
+  } finally {
+    await request.post("/api/game-settings", { data: { sky: "off" } });
+    await request.post("/api/game-hud-colour", { data: { hex: null } });
+  }
+  expect(errors).toEqual([]);
+});
+
 test("launcher: Backups backs up into the chosen folder and lists it for restore", async ({ page, request }) => {
   const errors = watchErrors(page);
   // Never the default (the commander's Documents): a temporary folder, set before anything runs.

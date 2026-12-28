@@ -10,7 +10,7 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { linuxCheckForThisMachine } from "../linuxProbes.js";
 import { perfCount } from "../perf.js";
 import { readEdhmColours } from "../edhmColours.js";
-import { effectiveHudMatrix, gameHudColourStatus, setGameHudColour } from "../gameHudColour.js";
+import { effectiveHudMatrix, gameHudColourStatus, previewGameHudColour, setGameHudColour } from "../gameHudColour.js";
 import { hudColourSupport } from "../../shared/hudColourMatrix.js";
 import { localOnly } from "../lanAuth.js";
 import { systemAbout } from "../systemAbout.js";
@@ -91,7 +91,8 @@ export function registerSystemInfoRoutes(
     res.json({ ...view, hudMatrix: eff.matrix, hudColour: hudColourSupport(eff.matrix), hudColourManaged: eff.managed });
   });
 
-  // The game's own HUD colour from EDEXO's palette (gameHudColour.ts, owner 2026-12-20): status, and set or back to Off.
+  // The game's own HUD colour from EDEXO's palette (gameHudColour.ts): status, and set or back to Off. `preview`: only in
+  // the running game, while the colour is still being picked.
   app.get("/api/game-hud-colour", localOnly, (_req, res) => {
     const journalDir = opts.getSnapshot().journalDir;
     res.json(gameHudColourStatus(eliteDisplaySettingsPath(journalDir), journalDir));
@@ -100,8 +101,12 @@ export function registerSystemInfoRoutes(
     const raw = (req.body as { hex?: unknown })?.hex;
     if (raw !== null && (typeof raw !== "string" || !/^#[0-9a-f]{6}$/i.test(raw)))
       return void res.status(400).json({ ok: false, message: "hex: #RRGGBB, or null for the game's own colours." });
-    const journalDir = opts.getSnapshot().journalDir;
     try {
+      if (raw && (req.body as { preview?: unknown }).preview === true) {
+        previewGameHudColour(raw);
+        return void res.json({ ok: true });
+      }
+      const journalDir = opts.getSnapshot().journalDir;
       res.json(setGameHudColour(eliteDisplaySettingsPath(journalDir), journalDir, raw));
     } catch (e) {
       res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });

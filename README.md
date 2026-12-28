@@ -445,12 +445,12 @@ a backup first: beside EDHM (one block in its `d3dx.ini`), behind ED-UP, the ED 
 `d3d11_edexo.dll`, named in its settings), or, without either, as the game's `d3d11.dll`; it never replaces another
 mod's DLL, and **Uninstall** puts back what was there. Once it is in, an EDEXO update brings its
 newer DLL along by itself: while the game is closed, or as soon as you close it. Folders it may not write get the
-steps to do it by hand. The same DLL carries a **System map fix** (on by default, under **Extras**) for the faint
+steps to do it by hand. The same DLL carries a **System map fix** (on by default, in the launcher's **Settings → Game**) for the faint
 streaks beside the bodies on the system map since the game's 4.5 update, and EDEXO's own **Antialiasing** (off by
 default, there too): it puts several frames together before the game draws its HUD, so thin lines stop breaking up and
 crawling while the HUD stays sharp, in three strengths. It stays off beside ED-UP or EDAA, which have their own, and is not made for VR.
 
-And a **gas giant scanner** (off by default, under **Extras** too, works with the cockpit HUD off): as the game draws
+And a **gas giant scanner** (off by default, there too, works with the cockpit HUD off): as the game draws
 a gas giant, in the FSS, on the system map or in flight, the DLL copies the colours it is painted with. EDEXO finds
 the exact body among all you scanned, by the number the game itself draws it with, and a green one is confirmed at once,
 named **(d3d11)** wherever a codex find says (codex), with a notice. One that is not green ends the guess. Click a gas
@@ -463,12 +463,23 @@ their own, and there the guess stays. Nothing in the game is changed.
 ### Launcher and options
 
 - The main screen has what you start (Compare, Colonize, Trader, the Overlay); everything set once is behind
-  **Settings**: journal folder, key binds, screenshots, backups, network, exomastery, the tray.
+  **Settings**: journal folder, key binds, the game, screenshots, backups, network, exomastery, the tray.
 - **Options** in the app has a page for each subject: **Look** (colours, and the header's picture of the ground you are on), **Notices**, **Exobiology**, **Online data** (one table of
   the services with a Receive and a Send box each), **Phone and screens** (a QR code that opens EDEXO on your phone),
   **Journals and install** and **Developer**.
 - **Open Compare** and **Open Colonize**, each in the app window or your browser, with a view for a phone or
   tablet and a **Streamer view** for OBS; **Open Trader** opens the Trader window.
+- **Game** (in Settings): what EDEXO changes in Elite Dangerous itself, each off until you choose it, except the system
+  map fix, and each put back when you switch it off.
+  - **The game's HUD colour**: red, blue, yellow, the colour of EDEXO's own HUD, or any other. With EDEXO's DLL in the
+    game it changes while you play, also while you move about in the palette; without it, from the game's next start.
+    With EDHM active it stays off.
+  - **More than the graphics menu offers**: a farther **draw distance** for rocks and plants (2 to 12 times; needs the
+    Custom preset), a **sky** with more stars and nebulas, and planets that are **sharp sooner**, or finer too. They
+    show from the game's next start. Values you put into `GraphicsConfigurationOverride.xml` yourself are left alone.
+  - **Antialiasing**, the **system map fix** and the **gas giant scanner**, all through the DLL.
+  - **Safe copies** of the game's key binds, graphics, gameplay options and audio, made by themselves when they have
+    changed (the first and the newest 14 are kept); each part can be put back on its own while the game is closed.
 - **Screenshots**: a key of your own takes the game's screenshot (EDEXO presses the game's F10, or Alt+F10 for high
   resolution, so it is the game's own picture) and saves it as JPG, PNG, WebP (lossless or at a quality you set) or
   BMP, named by system, body, date and time; **Convert** does the same for shots you already have, one or a whole

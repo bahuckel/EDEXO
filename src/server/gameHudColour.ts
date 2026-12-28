@@ -1,22 +1,27 @@
 /**
- * The game's own HUD colour, written into Elite's GraphicsConfigurationOverride.xml (owner 2026-12-20: "Only replacing
- * orange with red/blue/yellow/custom HEX color from a palette"; earlier the same day: an option so that changing our
- * HUD colour changes the game's, and "when EDHM is installed ours get less priority").
+ * The game's own HUD colour: its orange in another one, everything else moved with it (shared/gameHudColour.ts).
  *
- * - Only the file's GUIColour block is ever touched; the rest of the file stays as it is.
- * - The block the file had before EDEXO first wrote (the commander's own colour, or none) is kept in EDEXO's data folder
- *   with a copy of the whole file, and put back when the colour is set back to the game's orange.
- * - EDHM active in a game folder (its 3DMigoto d3d11.dll and d3dx.ini, hudDllInstall.ts): nothing is written, and a
- *   block of ours is taken out again; EDHM colours the HUD itself.
- * - The game reads the file when it starts: until its next start the HUD still shows the colour it started with, so the
- *   screen readers keep undoing that one (effectiveHudMatrix), told by the newest journal's creation time.
+ * Two ways at once:
+ * - The game's GraphicsConfigurationOverride.xml, which it reads when it starts. Only the file's GUIColour block is ever
+ *   touched; the rest stays as it is. The block the file had before EDEXO first wrote (the commander's own colour, or
+ *   none) is kept in EDEXO's data folder with a copy of the whole file, and put back when the colour is taken off.
+ * - EDEXO's DLL, when it is in the game (native/edexo-hud/src/guicolour.h): it follows game_colour.ini while the game
+ *   runs, and tells in game_colour.seen, every ten seconds at least, whether it found the game's colour and which one is
+ *   on the screen. Without it, or in a game where it finds none, the colour shows from the game's next start.
+ *
+ * EDHM active in a game folder (its 3DMigoto d3d11.dll and d3dx.ini, hudDllInstall.ts): nothing is written, and a block
+ * of ours is taken out again; EDHM colours the HUD itself.
+ *
+ * The screen readers undo the colour that is on the screen (effectiveHudMatrix): the one the DLL tells, else the file's,
+ * or the one the running game started with (known by the newest journal's creation time).
  */
-import { copyFileSync, existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { filenameUtcMs } from "./journalWatcher.js";
-import { hudDllFolderStatus, hudDllGameFolders } from "./hudDllInstall.js";
+import { dllSettingsFile, hudDllFolderStatus, hudDllGameFolders } from "./hudDllInstall.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
+import { overrideIsSound } from "../shared/gameTweaks.js";
 import { colourSupport, guiColourBlock, matrixForColour, readGuiColourBlock, withGuiColour } from "../shared/gameHudColour.js";
 import { isIdentityHudMatrix, parseHudColourMatrix, type HudColourMatrix, type HudColourSupport } from "../shared/hudColourMatrix.js";
 
@@ -43,8 +48,10 @@ export interface GameHudColourStatus {
   own: boolean;
   /** EDHM's game folder when EDHM is active: the colour is left to it. */
   edhm: string | null;
-  /** Written after the game last started: shows at its next start. */
+  /** Written after the game last started, and not on the screen: shows at its next start. */
   pending: boolean;
+  /** EDEXO's DLL is in the running game and changes the colour there: a new one shows at once. */
+  live: boolean;
   /** Whether EDEXO's screen readers can read the HUD in the colour set (hudColourMatrix.ts). */
   support: HudColourSupport;
 }
@@ -76,6 +83,65 @@ const readText = (f: string) => {
     return "";
   }
 };
+
+/** For a colour taken off: in the file it is the game's own again, or the commander's. */
+const PLAIN: HudColourMatrix = [
+  [1, 0, 0],
+  [0, 1, 0],
+  [0, 0, 1],
+];
+
+/** The DLL writes its file again every ten seconds: an older one is from a game that has closed. */
+const SEEN_MS = 30_000;
+
+/**
+ * Why the override file must not be written now: it is there and cannot be read, or is damaged. Taken for an empty one,
+ * it would be replaced by a new one, and what the commander has in it would be gone. null: it can be written.
+ */
+export function overrideProblem(file: string): string | null {
+  try {
+    if (overrideIsSound(readFileSync(file, "utf8"))) return null;
+    return `${path.basename(file)} is damaged (its <GraphicsConfig> is not closed), so nothing was changed. Repair it, or delete it for the game's own values.`;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    return `${path.basename(file)} cannot be read right now, so nothing was changed.`;
+  }
+}
+
+/** What the DLL in the running game tells of the colour; null without one. */
+function readSeen(): { found: boolean; shown: HudColourMatrix | null } | null {
+  const file = dllSettingsFile("game_colour.seen");
+  if (!file) return null;
+  try {
+    if (Date.now() - statSync(file).mtimeMs > SEEN_MS) return null;
+    const text = readFileSync(file, "utf8");
+    const n = /^shown = (.*)$/m.exec(text)?.[1]?.trim().split(/\s+/).map(Number) ?? [];
+    const shown = n.length === 9 && n.every(Number.isFinite) ? ([n.slice(0, 3), n.slice(3, 6), n.slice(6)] as unknown as HudColourMatrix) : null;
+    return { found: /^found = 1\b/m.test(text) && !!shown, shown };
+  } catch {
+    return null;
+  }
+}
+
+/** The DLL's file: the colour it draws, or (`on` false) the one a game running now should be back at. */
+function tellDll(on: boolean, m: HudColourMatrix): void {
+  const file = dllSettingsFile("game_colour.ini");
+  if (!file || (!on && !existsSync(file))) return;
+  const text = [
+    "; edexo_hud.dll: the colour of the game's own HUD (EDEXO, Settings, Game). Followed while the game runs.",
+    "; back: taken off, for a game that was running then.",
+    `colour = ${on ? "1" : "back"}`,
+    `matrix = ${m.flat().join(" ")}`,
+    "",
+  ].join("\r\n");
+  if (readText(file) === text) return;
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileAtomic(file, text);
+  } catch {
+    /* the game's file has it: from the next start */
+  }
+}
 
 /** EDHM's game folder when EDHM is the active d3d11 mod there; null otherwise. */
 export function edhmActiveFolder(folders: () => string[] = hudDllGameFolders): string | null {
@@ -136,12 +202,14 @@ export function gameHudColourStatus(displaySettingsFile: string, journalDir: str
   const { file, s, cur, ours } = current(displaySettingsFile);
   const m = cur ? parseHudColourMatrix(cur) : null;
   const hex = ours ? s.hex : null;
+  const live = !edhm && !!readSeen()?.found;
   return {
     hex,
     file,
     own: !!cur && !ours && !!m && !isIdentityHudMatrix(m),
     edhm,
-    pending: pendingOf(s, lastGameStart(journalDir)),
+    pending: !live && pendingOf(s, lastGameStart(journalDir)),
+    live,
     support: hex ? colourSupport(hex) : "default",
   };
 }
@@ -149,6 +217,22 @@ export function gameHudColourStatus(displaySettingsFile: string, journalDir: str
 export interface GameHudColourResult extends GameHudColourStatus {
   ok: boolean;
   message: string;
+}
+
+/** `hex` in the running game only, through the DLL, while it is still being picked. */
+export function previewGameHudColour(hex: string, edhm = edhmActiveFolder()): void {
+  const m = matrixForColour(hex);
+  if (m && !edhm) tellDll(true, m);
+}
+
+/** For a copy of the game's settings: what in them is EDEXO's (gameSettings.ts). */
+export const hudColourBefore = (): unknown => readState();
+
+/** The files of a copy were put back: what EDEXO knew then goes with them, and the colour set now in again. */
+export function hudColourPutBack(displaySettingsFile: string, journalDir: string | null | undefined, then: unknown): void {
+  const hex = readState().hex;
+  writeState({ ...EMPTY, ...(then && typeof then === "object" ? (then as Partial<State>) : {}) });
+  setGameHudColour(displaySettingsFile, journalDir, hex);
 }
 
 /**
@@ -163,10 +247,19 @@ export function setGameHudColour(
   edhm = edhmActiveFolder(),
 ): GameHudColourResult {
   const { file, s, xml, cur, ours } = current(displaySettingsFile);
+  const problem = overrideProblem(file);
+  if (problem) return { ok: false, message: problem, ...gameHudColourStatus(displaySettingsFile, journalDir, edhm) };
   const started = lastGameStart(journalDir);
   // What the game shows now: kept while a write still waits for its next start.
   const loaded = pendingOf(s, started) ? s.before : cur;
-  const done = (ok: boolean, message: string): GameHudColourResult => ({ ok, message, ...gameHudColourStatus(displaySettingsFile, journalDir, edhm) });
+  const done = (ok: boolean, message: string): GameHudColourResult => {
+    // The DLL gets what is in the file now.
+    const f = current(displaySettingsFile);
+    tellDll(f.ours && !edhm, (f.cur && parseHudColourMatrix(f.cur)) || PLAIN);
+    return { ok, message, ...gameHudColourStatus(displaySettingsFile, journalDir, edhm) };
+  };
+  /** When a change shows. */
+  const shows = readSeen()?.found && !edhm ? "" : " It shows from the game's next start.";
 
   const restore = () => {
     if (ours) {
@@ -185,7 +278,7 @@ export function setGameHudColour(
   }
   if (hex == null) {
     restore();
-    return done(true, ours ? "Back to the game's own colours (or the one the file had before): shows at the next game start." : "Nothing of EDEXO's to take out.");
+    return done(true, ours ? `Back to the game's own colours (or the one the file had before).${shows}` : "Nothing of EDEXO's to take out.");
   }
   const m = matrixForColour(hex);
   if (!m) return done(false, "Not a #RRGGBB colour.");
@@ -207,19 +300,21 @@ export function setGameHudColour(
     originalSet: true,
     before: loaded,
   });
-  return done(true, next !== xml ? "Written: the game shows it from its next start." : "Already set.");
+  return done(true, next !== xml ? `Set.${shows}` : "Already set.");
 }
 
 /**
- * The matrix the game's HUD is drawn with right now, for the screen readers: the file's, except while a write of ours
- * waits for the game's next start (then the one it started with). `managed`: EDEXO set it, so the readers undo it
- * whatever the launcher's "HUD colours" choice says.
+ * The matrix the game's HUD is drawn with right now, for the screen readers: the one the DLL tells; without it the
+ * file's, except while a write of ours waits for the game's next start (then the one it started with). `managed`: EDEXO
+ * knows it, so the readers undo it whatever the launcher's "HUD colours" choice says.
  */
 export function effectiveHudMatrix(
   displaySettingsFile: string,
   journalDir: string | null | undefined,
   fileMatrix: HudColourMatrix | null,
 ): { matrix: HudColourMatrix | null; managed: boolean } {
+  const seen = readSeen();
+  if (seen?.found && seen.shown) return { matrix: isIdentityHudMatrix(seen.shown) ? null : seen.shown, managed: true };
   const s = readState();
   if (s.writtenAt == null) return { matrix: fileMatrix, managed: false };
   if (pendingOf(s, lastGameStart(journalDir))) return { matrix: s.before ? parseHudColourMatrix(s.before) : null, managed: true };

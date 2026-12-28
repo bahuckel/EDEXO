@@ -326,6 +326,8 @@ export async function load() {
         "#ckOn, #ckSlotMode, #ckFollow, #ckSlotAdd, #ckSlotRemove, #ckPosReset, .ck-arrow, .ck-pad-arrow, .ck-knob, input[id^=ck], select[id^=ck]",
       )
       .forEach((c) => (/** @type {HTMLInputElement} */ (c).disabled = !ee));
+  const giants = /** @type {HTMLInputElement | null} */ (el("ckGiants")); // in Settings, Game
+  if (giants) giants.disabled = !ee;
   if (!ee) return;
   try {
     const s = await ee.getCockpitHud();
@@ -340,22 +342,21 @@ export async function load() {
   }
 }
 
-/** @param {Record<string, unknown>} patch */
+/** @param {Record<string, unknown>} patch @returns {Promise<string>} what went wrong; empty when it is saved */
 async function send(patch) {
   const ee = bridge();
-  if (!ee) return;
+  if (!ee) return "";
+  let wrong = "";
   try {
     const r = await ee.setCockpitHud(patch);
-    if (r && r.ok && r.settings) {
-      showError("");
-      render({ ...r.settings, file: current ? current.file : null, fileFound: true });
-    } else if (r && r.error) {
-      showError("Not saved: " + r.error);
-    }
+    if (r && r.ok && r.settings) render({ ...r.settings, file: current ? current.file : null, fileFound: true });
+    else if (r && r.error) wrong = "Not saved: " + r.error;
   } catch (e) {
     caught("save the cockpit settings", e);
-    showError("Could not save the cockpit HUD's settings.");
+    wrong = "Could not save the cockpit HUD's settings.";
   }
+  showError(wrong);
+  return wrong;
 }
 
 /** By slot: when its changes go out, when the last one did, and whether it is still being answered. @type {Record<number, { timer?: ReturnType<typeof setTimeout>, at?: number, busy?: boolean }>} */
@@ -544,7 +545,14 @@ export function start() {
   const on = /** @type {HTMLInputElement | null} */ (el("ckOn"));
   if (on) on.addEventListener("change", () => void send({ enabled: on.checked }));
   const giants = /** @type {HTMLInputElement | null} */ (el("ckGiants"));
-  if (giants) giants.addEventListener("change", () => void send({ giants: giants.checked }));
+  if (giants)
+    giants.addEventListener("change", async () => {
+      const wrong = await send({ giants: giants.checked });
+      const line = el("gameDllMsg"); // this dialog's own (hudDllInstall.js writes there too)
+      if (!line) return;
+      line.textContent = wrong;
+      line.hidden = !wrong;
+    });
   const mode = /** @type {HTMLInputElement | null} */ (el("ckSlotMode"));
   if (mode)
     mode.addEventListener("change", function () {

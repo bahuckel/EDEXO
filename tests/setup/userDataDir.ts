@@ -31,3 +31,5 @@ if (!process.env.EDEXO_USER_DATA_DIR?.trim()) {
 */
 if (!process.env.EDEXO_DOCUMENTS_DIR?.trim()) process.env.EDEXO_DOCUMENTS_DIR = join(process.env.EDEXO_USER_DATA_DIR, "documents");
 if (!process.env.EDEXO_DOWNLOADS_DIR?.trim()) process.env.EDEXO_DOWNLOADS_DIR = join(process.env.EDEXO_USER_DATA_DIR, "downloads");
+// The DLL in a running game follows its settings files at once: a test's go elsewhere.
+if (!process.env.EDEXO_HUD_DLL_DIR?.trim()) process.env.EDEXO_HUD_DLL_DIR = join(process.env.EDEXO_USER_DATA_DIR, "hud-dll");

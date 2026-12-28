@@ -178,7 +178,7 @@ function writeTheme(t) {
   } catch (e) { caught("save " + LS_HUD_THEME, e); }
   renderSwatches();
   syncHudPrefs();
-  // The game's HUD colour follows when it is set to (gameHudColour.js, "Same as this HUD").
+  // The game's HUD colour follows when it is set to (gameHudColour.js, "Same as EDEXO's HUD").
   try { window.dispatchEvent(new CustomEvent("edexo:hud-theme", { detail: t })); } catch (e) { caught("hud-theme event", e); }
 }
 const hudSwatches = /** @type {HTMLElement} */ (document.getElementById("hudSwatches"));

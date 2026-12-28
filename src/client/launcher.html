@@ -184,7 +184,7 @@
             </span>
             <span class="btn-lines">
               <strong>Settings</strong>
-              <span class="subline" id="settingsSub">Journal folder, keys, screenshots, backups, network</span>
+              <span class="subline" id="settingsSub">Journal folder, keys, the game, screenshots, backups</span>
             </span>
           </button>
         </div>
@@ -222,6 +222,15 @@
               <span class="btn-lines">
                 <strong>Key binds</strong>
                 <span class="subline">Keys that work in the game</span>
+              </span>
+            </button>
+            <button type="button" class="btn secondary" id="btnGame">
+              <span class="glyph" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 3.5 20 19l-8-3.6L4 19z" /></svg>
+              </span>
+              <span class="btn-lines">
+                <strong>Game</strong>
+                <span class="subline">HUD colour, draw distance, antialiasing</span>
               </span>
             </button>
             <button type="button" class="btn secondary" id="btnScreenshots">
@@ -358,6 +367,102 @@
     </div>
 
     <!-- Screenshots (plan-1.4.8 item 14; launcher/screenshots.js). -->
+    <!--
+      What EDEXO changes in the game itself: its HUD's colour (gameHudColour.js), the graphics beyond its menu and the
+      copies of its settings (gameSettings.js), and what the DLL does beside the cockpit HUD (hudDllInstall.js).
+    -->
+    <div class="modal-bg" id="gameModal">
+      <div class="modal modal--shots">
+        <div class="modal-in">
+          <h3>Game</h3>
+          <p class="hud-hint">What EDEXO changes in Elite Dangerous itself. Switch one off and the game's own comes back.</p>
+          <div class="shots-cols">
+            <div>
+              <div class="modal-section">
+                <h4>The game's HUD colour</h4>
+                <div class="hud-set-row hud-set-row--stack">
+                  <span class="hud-hint" title="The game's own HUD: its orange drawn in another colour, and every other colour moved with it. Without EDEXO's DLL in the game it changes at the game's next start (GraphicsConfigurationOverride.xml: only that one block of the file is changed, and what it had before is put back on Game's orange). With EDHM active, EDHM colours the HUD and this stays off.">Changes while you play, with EDEXO's DLL in the game.</span>
+                  <div class="hud-swatches" id="gameHudSwatches" role="radiogroup" aria-label="The game's HUD colour"></div>
+                </div>
+                <div class="hud-set-row">
+                  <label for="gameHudHex" title="A colour of your own for the game's HUD. While you move about in the palette, the game shows it.">Custom <input type="color" id="gameHudHex" value="#ff3b2f" /></label>
+                  <input type="text" id="gameHudHexText" maxlength="7" placeholder="#RRGGBB" aria-label="The game's HUD colour as #RRGGBB" title="Type a colour as #RRGGBB and press Enter or Use." />
+                  <button type="button" class="btn secondary" id="gameHudHexUse" title="Use the colour typed for the game's HUD.">Use</button>
+                </div>
+                <p class="hud-hint" id="gameHudNote" role="status" aria-live="polite"></p>
+              </div>
+              <div class="modal-section">
+                <h4>More than the graphics menu offers</h4>
+                <div class="hud-set-row">
+                  <label for="gameDraw" title="How far away rocks, plants and other things on the ground are drawn, times the menu's Ultra. Before the game's 4.5, 12 showed plants up to about 1 km away, and more did nothing. It costs frame rate, more with every step: go up one at a time. Needs the Custom preset in the game's graphics menu. The game sets it back when you apply that menu or it gets a new version; EDEXO puts it in again while the game is closed.">Draw distance on planets</label>
+                  <select id="gameDraw">
+                    <option value="">The game's own</option>
+                    <option value="2">2 times</option>
+                    <option value="4">4 times</option>
+                    <option value="8">8 times</option>
+                    <option value="12">12 times (the farthest)</option>
+                  </select>
+                </div>
+                <div class="hud-set-row">
+                  <label for="gameSky" title="More stars: 12,000 (the game's own at its best: 4,000), 64 nebulas (30), and a sky twice as sharp. Most stars: 32,000 and 128 nebulas. The sky is painted once for each system, so it costs little while you fly, but up to about 600 MB of video memory, and arriving can take a little longer.">Sky</label>
+                  <select id="gameSky">
+                    <option value="off">The game's own</option>
+                    <option value="more">More stars, sharper</option>
+                    <option value="most">Most stars, sharper</option>
+                  </select>
+                </div>
+                <div class="hud-set-row">
+                  <label for="gamePlanets" title="Sharp sooner: a planet's picture is painted in bigger steps, so it is blurred for less long as you come near. Sharp sooner, and finer: its picture is also 4,096 texels wide (the game's own at its best: 2,560), for graphics cards with 8 GB or more. If a planet stays blurred or cut off, go back a step.">Planets from space</label>
+                  <select id="gamePlanets">
+                    <option value="off">The game's own</option>
+                    <option value="faster">Sharp sooner</option>
+                    <option value="sharper">Sharp sooner, and finer</option>
+                  </select>
+                </div>
+                <p class="hud-hint" id="gameNote" role="status" aria-live="polite"></p>
+              </div>
+            </div>
+            <div>
+              <div class="modal-section">
+                <h4>In the picture, with EDEXO's DLL</h4>
+                <div class="hud-set-row">
+                  <label title="EDEXO's own antialiasing, off by default. The game smooths each frame by itself, so thin lines (station masts, wires, the cockpit's frame) still break up and crawl. This one puts several frames together before the game draws its HUD, which stays as sharp as it is. Best with the game's own antialiasing off. A picture in very fast motion gains little, and ships passing close can look a little soft. Not for VR. Applies within a second."><input type="checkbox" id="hudDllAa" /> Antialiasing: steady thin lines and edges</label>
+                  <select id="hudDllAaStrength" aria-label="Antialiasing strength" title="How much it smooths. Light: the edges only, the crispest picture; very thin wires still break up. Normal: thin wires stay whole, in a turn too. Strong: the least shimmer, but the whole picture is a little softer. Applies within a second, so you can compare them in the game.">
+                    <option value="light">Light</option>
+                    <option value="normal">Normal</option>
+                    <option value="strong">Strong</option>
+                  </select>
+                </div>
+                <p class="hud-hint" id="hudDllAaNote" hidden></p>
+                <div class="hud-set-row">
+                  <label title="The faint streaks beside the bodies on the system map, since the game's 4.5 update. Applies within a second."><input type="checkbox" id="hudDllTexFix" /> System map fix: no streaks beside the bodies</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="As the game draws a gas giant (FSS, system map, in flight), the DLL copies the colours it is painted with. EDEXO works out which of your scanned bodies it is, shows its colours in the body's details on the System map, and marks a green one as confirmed (d3d11). Nothing in the game is changed. The colours stay on this PC unless sending to EDEXO-API is on in Options."><input type="checkbox" id="ckGiants" /> Gas giant scanner: tells you when one is green</label>
+                </div>
+                <p class="hud-hint">These apply while you play, and work with the cockpit HUD off.</p>
+                <p class="hud-warn" id="gameDllState" hidden></p>
+                <button type="button" class="btn-mini game-dll-install" id="gameDllInstall" hidden>Install it</button>
+                <p class="hud-warn" id="gameDllMsg" role="status" aria-live="polite" hidden></p>
+              </div>
+              <div class="modal-section">
+                <h4>Safe copies of the game's settings</h4>
+                <p class="hud-hint">Key binds, graphics, gameplay options and audio, copied by themselves when they have changed: the first and the newest 14 are kept. Put one back while the game is closed.</p>
+                <ul class="backup-list game-copies" id="gameCopies"></ul>
+                <div class="game-copies-run">
+                  <button type="button" class="btn-mini" id="gameCopyNow">Copy now</button>
+                  <button type="button" class="btn-mini" id="gameCopyOpen">Open folder</button>
+                  <span class="hud-hint" id="gameCopyMsg" role="status" aria-live="polite"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn secondary" id="gameClose"><span class="btn-lines"><strong>Close</strong></span></button>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="modal-bg" id="screenshotsModal">
       <div class="modal modal--shots">
         <div class="modal-in">
@@ -803,55 +908,25 @@
                   <label title="Lines already bought and materials delivered in full leave the HUD. Tick this to keep them, last in each list and in green."><input type="checkbox" id="hudCzFinished" /> Show finished lines (green, at the bottom)</label>
                 </div>
               </details>
-              <details class="hud-group" data-group="extras">
-                <summary title="The game's own HUD colour, the system map fix, the antialiasing, the gas giant scanner, and what is still being tested">Extras</summary>
-                <div class="hud-set-row ov-cockpit-only">
-                  <label title="As the game draws a gas giant (FSS, system map, in flight), the DLL copies the colours it is painted with. EDEXO works out which of your scanned bodies it is, shows its colours in the body's details on the System map, and marks a green one as confirmed (d3d11). Nothing in the game is changed. The colours stay on this PC unless sending to EDEXO-API is on in Options."><input type="checkbox" id="ckGiants" /> Gas giant scanner: tells you when one is green</label>
-                </div>
-                <div class="hud-set-row ov-cockpit-only">
-                  <label title="The faint streaks beside the bodies on the system map, since the game's 4.5 update. Applies within a second."><input type="checkbox" id="hudDllTexFix" /> System map fix: no streaks beside the bodies</label>
-                </div>
-                <div class="hud-set-row ov-cockpit-only">
-                  <label title="EDEXO's own antialiasing, off by default. The game smooths each frame by itself, so thin lines (station masts, wires, the cockpit's frame) still break up and crawl. This one puts several frames together before the game draws its HUD, which stays as sharp as it is. Best with the game's own antialiasing off. A picture in very fast motion gains little, and ships passing close can look a little soft. Not for VR. Applies within a second."><input type="checkbox" id="hudDllAa" /> Antialiasing: steady thin lines and edges (new)</label>
-                </div>
-                <div class="hud-set-row ov-cockpit-only">
-                  <label for="hudDllAaStrength" title="How much it smooths. Light: the edges only, the crispest picture; very thin wires still break up. Normal: thin wires stay whole, in a turn too. Strong: the least shimmer, but the whole picture is a little softer. Applies within a second, so you can compare them in the game.">Antialiasing strength</label>
-                  <select id="hudDllAaStrength">
-                    <option value="light">Light</option>
-                    <option value="normal">Normal</option>
-                    <option value="strong">Strong</option>
-                  </select>
-                </div>
-                <p class="hud-hint ov-cockpit-only" id="hudDllAaNote" hidden></p>
-                <p class="hud-hint ov-cockpit-only">These need EDEXO's DLL in the game and work with the cockpit HUD off.</p>
-                <div class="hud-set-row hud-set-row--stack">
-                  <span title="The game's own HUD: its orange drawn in another colour, through the game's colour setting (GraphicsConfigurationOverride.xml). Only that one block of the file is changed; what it had before is kept and put back on Game's orange. The game shows it from its next start. With EDHM active, EDHM colours the HUD and this stays off.">Game HUD colour</span>
-                  <div class="hud-swatches" id="gameHudSwatches" role="radiogroup" aria-label="The game's HUD colour"></div>
-                </div>
+              <details class="hud-group ov-win-only" data-group="experimental">
+                <summary title="What is still being tested: the screen marker and the readers of the game's HUD">Experimental</summary>
                 <div class="hud-set-row">
-                  <label for="gameHudHex" title="A colour of your own for the game's HUD.">Custom <input type="color" id="gameHudHex" value="#ff3b2f" /></label>
-                  <input type="text" id="gameHudHexText" maxlength="7" placeholder="#RRGGBB" aria-label="The game's HUD colour as #RRGGBB" title="Type a colour as #RRGGBB and press Enter or Use." />
-                  <button type="button" class="btn secondary" id="gameHudHexUse" title="Use the colour typed for the game's HUD.">Use</button>
-                </div>
-                <p class="hud-hint" id="gameHudNote" role="status" aria-live="polite"></p>
-                <h4 class="ov-win-only">Experimental</h4>
-                <div class="hud-set-row ov-win-only">
                   <label title="Experimental, off by default. A dot in a circle on the screen for each plant your composition scanner named, where it is from the ship's nose; point at one and it opens into a hexagon with its name, distance and how it was placed. Over the whole game screen, clicks go through. Not yet accurate enough to rely on: the dot can sit a few degrees off the plant."><input type="checkbox" id="hudAim" /> Screen marker over the game (composition scans)</label>
                 </div>
-                <div class="hud-set-row ov-win-only">
+                <div class="hud-set-row">
                   <label title="Experimental, off by default. With the screen marker on: reads the ship's pitch and heading off the HUD (the pitch boxes beside its centre, the heading tape at its top) four times a second while you are in the ship near a planet, so the marker follows the nose live. Gear up and landing gear down are both read. Needs the game in borderless (not fullscreen); it learns a recoloured HUD's colour (EDHM's too) from the screen. A frame it cannot read keeps the last good reading; with none, the marker keeps its own estimate."><input type="checkbox" id="hudPitchReader" /> Read the pitch off the HUD (screen marker)</label>
                 </div>
-                <div class="hud-set-row ov-win-only">
+                <div class="hud-set-row">
                   <label title="Experimental, off by default. While the Scan route tab shows, in supercruise with a body of this system targeted, reads the distance to it off the HUD (the line under the target's name, &quot;1,957Ls&quot;, &quot;13.1Mm&quot;) four times a second, so the Scan route moves your ship along the line from the last body to the target. At any other time it does not look at the screen. Works without the screen marker. Needs the game in borderless (not fullscreen); a recoloured HUD is set under HUD colours below. A frame it cannot read keeps the ship where it was."><input type="checkbox" id="hudDistanceReader" /> Read the target's distance off the HUD (Scan route)</label>
                 </div>
-                <div class="hud-set-row ov-win-only">
+                <div class="hud-set-row">
                   <label for="hudColour" title="Experimental. The HUD colours the pitch reader expects. Elite default: the game's own orange HUD, or one EDHM recolours (the reader finds the pitch boxes by their outline and learns their colours from the screen). Custom GUIColour: you recoloured the HUD in GraphicsConfigurationOverride.xml; the reader undoes that matrix (colours the game cuts off at full brightness, such as purple, cyan or white, cannot be read). The distance reader needs nothing here: it learns your HUD's colour from the screen, EDHM's themes included.">HUD colours (pitch reader)</label>
                   <select id="hudColour" aria-label="HUD colours the pitch reader expects">
                     <option value="default">Elite default</option>
                     <option value="xml">Custom GUIColour (GraphicsConfigurationOverride.xml)</option>
                   </select>
                 </div>
-                <p class="hud-hint ov-win-only">Off by default and still being tested. The readers look at the game's screen on this PC only: nothing is kept or sent.</p>
+                <p class="hud-hint">Off by default and still being tested. The readers look at the game's screen on this PC only: nothing is kept or sent.</p>
               </details>
             </div>
           </div>

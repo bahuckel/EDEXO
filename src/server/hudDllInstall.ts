@@ -283,12 +283,15 @@ export function hudDllStatus(root: string, auto: (f: HudDllFolderDTO) => HudDllA
 /*
   What the DLL does beside the HUD is switched by a line `<key> = 1 / 0` in a file of its own folder (log.cpp), read
   within a second of a change: the system map fix (texfix.cpp) and the antialiasing (aa.cpp; with its strength in a
-  second one). Only that line is written:
+  second one). The game's HUD colour has a file there too (gameHudColour.ts). Only that line is written:
   the DLL makes the fix's file with its defaults when it is not there, and one with only this line keeps the defaults for
   the rest.
 */
-const dllSettingsFile = (name: string, env: NodeJS.ProcessEnv): string | null =>
-  env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "ED Exo Compare", "hud-dll", name) : null;
+export function dllSettingsFile(name: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  // Another folder than the game's DLL has, for tests and trials: a running game follows these files at once.
+  if (env.EDEXO_HUD_DLL_DIR) return path.join(env.EDEXO_HUD_DLL_DIR, name);
+  return env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "ED Exo Compare", "hud-dll", name) : null;
+}
 
 export const textureFixFile = (env: NodeJS.ProcessEnv = process.env) => dllSettingsFile("texture_fix.ini", env);
 export const antialiasingFile = (env: NodeJS.ProcessEnv = process.env) => dllSettingsFile("antialiasing.ini", env);

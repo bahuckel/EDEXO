@@ -64,6 +64,7 @@ import type { WatchFeedPage, WatchFeedQuery } from "./eddn/watchFeed.js";
 import type { GalacticRecordsStatusDTO } from "./galacticRecords.js";
 import type { AppView } from "./appViews.js";
 import type { HudDllAutoDTO, HudDllFolderDTO } from "./hudDllInstall.js";
+import type { GameSettings } from "./gameSettings.js";
 
 export type { AppView } from "./appViews.js";
 
@@ -184,6 +185,8 @@ export interface HttpServerOptions {
   markWhatsNewSeen?: () => void;
   /** For GET /api/hud-dll: what the DLL's update by itself has to tell about a game folder (hudDllAutoUpdate.ts). */
   hudDllAuto?: (folder: HudDllFolderDTO) => HudDllAutoDTO | null;
+  /** The game's graphics beyond its menu, and the copies of its settings (gameSettings.ts). */
+  gameSettings?: GameSettings;
   /** GET /api/app/diagnostics — Options' Copy diagnostics, plain text with nothing private (diagnostics.ts). */
   getDiagnostics?: () => Promise<string>;
   /**

@@ -851,6 +851,7 @@ int Count(const std::string& s, const std::string& what) {
 }
 
 #include "giants_test.h"
+#include "guicolour_test.h"
 #include "settings_test.h"
 #ifdef EDEXO_HUD_EXT
 #include "selftest_ext.h"
@@ -1076,6 +1077,7 @@ void TexFixTest(HMODULE hud, const std::wstring& dir) {
   readBoth(&left, &right);
   Check(left == 0x030000FFu, "texture fix off: the game's own picture read");
   if (vs && psRead && rs) GiantsTest({dev, ctx, vs, psRead, rs}, dir);
+  if (vs && rs) ColourTest({dev, ctx, vs, rs}, dir);
   if (point) point->Release();
   if (ost) ost->Release();
   if (ortv) ortv->Release();
@@ -1115,6 +1117,8 @@ int wmain(int argc, wchar_t** argv) {
   const std::wstring dir = argv[1];
   DeleteFileW((dir + L"\\surface-2200x1800.png").c_str());
   DeleteFileW((dir + L"\\texture_fix.ini").c_str());  // made again with the defaults
+  DeleteFileW((dir + L"\\game_colour.ini").c_str());
+  DeleteFileW((dir + L"\\game_colour.seen").c_str());
   DeleteFileW((dir + L"\\surface-2200x1800-opaque.png").c_str());
   const char ini[] = "overlay = 1\r\nsurface = 2200x1800\r\nrect = 0.25 0.25 0.5 0.5\r\nimage = test.bmp\r\n";
   WriteFileBytes(dir + L"\\edexo_hud.ini", ini, sizeof(ini) - 1);
@@ -1439,6 +1443,7 @@ int wmain(int argc, wchar_t** argv) {
                 std::string::npos,
         "log: the settings read, the picture's alpha counted once, its copy made for floor 8, floor 0 and island 8");
   SettingsLogTest(log);
+  ColourLogTest(log);
 #ifdef EDEXO_HUD_EXT
   ExtLogTest(log);
 #endif

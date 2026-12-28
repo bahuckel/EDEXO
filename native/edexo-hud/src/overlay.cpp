@@ -30,6 +30,7 @@
 #include "geometry.h"
 #include "giants.h"
 #include "grow.h"
+#include "guicolour.h"
 #include "hudlayer.h"
 #include "light.h"
 #include "log.h"
@@ -485,6 +486,7 @@ DWORD WINAPI Worker(void*) {
     }
     TexFixCheckFile(dir);  // texture_fix.ini (texfix.h)
     AaCheckFile(dir);      // antialiasing.ini (aa.h)
+    if (ColourCheckFile(dir)) settingsAt = GetTickCount64();  // game_colour.ini (guicolour.h)
     GiantsWorker(dir, giants);
     ExtWorker(dir, wic);   // an extra part's own (ext.h); nothing in a plain build
     for (;;) {
@@ -515,6 +517,7 @@ DWORD WINAPI Worker(void*) {
     for (int ms = 0; ms < 300; ms += 20) {
       Sleep(20);
       if (FileTime(ini, &t) && CompareFileTime(&t, &iniTime) != 0) break;
+      if (ColourFileMoved(dir)) break;
     }
   }
 }

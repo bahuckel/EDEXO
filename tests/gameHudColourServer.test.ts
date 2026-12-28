@@ -1,13 +1,13 @@
 /**
- * The game's HUD colour written into GraphicsConfigurationOverride.xml (server/gameHudColour.ts, owner 2026-12-20):
- * only the GUIColour block, the commander's own block kept and put back, EDHM first, and the readers told which colour
- * the game shows until its next start.
+ * The game's HUD colour written into GraphicsConfigurationOverride.xml (server/gameHudColour.ts): only the GUIColour
+ * block, the commander's own block kept and put back, EDHM first, and the readers told which colour the game shows; and
+ * the DLL's file, by which a running game changes it at once.
  */
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { effectiveHudMatrix, gameHudColourStatus, setGameHudColour } from "../src/server/gameHudColour";
+import { effectiveHudMatrix, gameHudColourStatus, previewGameHudColour, setGameHudColour } from "../src/server/gameHudColour";
 import { GAME_HUD_PRESETS, matrixForColour } from "../src/shared/gameHudColour";
 import { parseHudColourMatrix } from "../src/shared/hudColourMatrix";
 
@@ -16,6 +16,7 @@ let display: string;
 let override: string;
 let journals: string;
 const savedEnv = process.env.EDEXO_USER_DATA_DIR;
+const savedDll = process.env.EDEXO_HUD_DLL_DIR;
 
 const OWN = [
   '<?xml version="1.0" encoding="UTF-8" ?>',
@@ -35,6 +36,7 @@ const OWN = [
 beforeEach(() => {
   dir = mkdtempSync(path.join(os.tmpdir(), "edexo-gamehud-"));
   process.env.EDEXO_USER_DATA_DIR = path.join(dir, "data");
+  process.env.EDEXO_HUD_DLL_DIR = path.join(dir, "dll");
   display = path.join(dir, "DisplaySettings.xml");
   override = path.join(dir, "GraphicsConfigurationOverride.xml");
   journals = path.join(dir, "journals");
@@ -45,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   if (savedEnv === undefined) delete process.env.EDEXO_USER_DATA_DIR;
   else process.env.EDEXO_USER_DATA_DIR = savedEnv;
+  process.env.EDEXO_HUD_DLL_DIR = savedDll;
 });
 
 describe("setGameHudColour", () => {
@@ -112,5 +115,51 @@ describe("effectiveHudMatrix (what the screen readers undo)", () => {
     writeFileSync(override, OWN);
     const m = parseHudColourMatrix(OWN);
     expect(effectiveHudMatrix(display, journals, m)).toEqual({ matrix: m, managed: false });
+  });
+});
+
+describe("in the running game, through EDEXO's DLL", () => {
+  const ini = () => path.join(dir, "dll", "game_colour.ini");
+  const seen = () => path.join(dir, "dll", "game_colour.seen");
+  /** As the DLL writes it. */
+  const tells = (shown: string, found = 1) => writeFileSync(seen(), `; edexo_hud.dll\r\nfound = ${found}\r\ngame = 1 0 0 0 1 0 0 0 1\r\nshown = ${shown}\r\n`);
+
+  it("gives the DLL the file's matrix, and the one from before when it is taken off", () => {
+    writeFileSync(override, OWN);
+    setGameHudColour(display, journals, null, Date.now(), null);
+    expect(existsSync(ini())).toBe(false); // never used: nothing of ours there
+    setGameHudColour(display, journals, GAME_HUD_PRESETS.blue, Date.now(), null);
+    expect(readFileSync(ini(), "utf8")).toContain(`\r\ncolour = 1\r\nmatrix = ${matrixForColour(GAME_HUD_PRESETS.blue)!.flat().join(" ")}\r\n`);
+    setGameHudColour(display, journals, null, Date.now(), null);
+    expect(readFileSync(ini(), "utf8")).toContain("\r\ncolour = back\r\nmatrix = 0 0.47 1 0 0.37 0 1 0 0\r\n");
+  });
+
+  it("shows a colour being picked without touching the game's file", () => {
+    writeFileSync(override, OWN);
+    previewGameHudColour("#00ff88", null);
+    expect(readFileSync(ini(), "utf8")).toContain("colour = 1");
+    expect(readFileSync(override, "utf8")).toBe(OWN);
+    previewGameHudColour("#3d9cff", "X:/game");
+    expect(readFileSync(ini(), "utf8")).toContain(matrixForColour("#00ff88")!.flat().join(" "));
+  });
+
+  it("knows from the DLL what is on the screen, and that nothing waits for the next start", () => {
+    writeFileSync(override, '<?xml version="1.0" encoding="UTF-8" ?>\r\n<GraphicsConfig />\r\n');
+    const later = Date.now() + 60_000;
+    expect(setGameHudColour(display, journals, GAME_HUD_PRESETS.red, later, null)).toMatchObject({ pending: true, live: false, message: expect.stringContaining("next start") });
+    const red = matrixForColour(GAME_HUD_PRESETS.red)!;
+    tells(red.flat().join(" "));
+    expect(gameHudColourStatus(display, journals, null)).toMatchObject({ pending: false, live: true });
+    expect(effectiveHudMatrix(display, journals, null)).toEqual({ matrix: red, managed: true });
+    expect(setGameHudColour(display, journals, GAME_HUD_PRESETS.blue, later, null).message).toBe("Set.");
+    tells("1 0 0 0 1 0 0 0 1");
+    expect(effectiveHudMatrix(display, journals, red)).toEqual({ matrix: null, managed: true });
+    // found nothing, or left behind by a game that has closed: as without the DLL
+    tells("", 0);
+    expect(gameHudColourStatus(display, journals, null)).toMatchObject({ pending: true, live: false });
+    tells(red.flat().join(" "));
+    utimesSync(seen(), new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    expect(gameHudColourStatus(display, journals, null).live).toBe(false);
+    expect(effectiveHudMatrix(display, journals, red).matrix).toBeNull();
   });
 });

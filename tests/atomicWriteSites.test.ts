@@ -35,6 +35,7 @@ const RAW: Record<string, string> = {
   "src/server/boxelMetalFile.ts": "one line beside the download; only its update check reads it",
   "src/server/releaseFile.ts": "a download streamed to .part, checked, then renamed",
   "src/server/speciesTables.ts": "a download written file by file (atomically) into a new folder, checked, then the folder renamed into place",
+  "src/server/gameSettingsCopies.ts": "a copy of the game's settings written file by file (atomically) into a new folder, then the folder renamed into place",
   "src/server/backupZip.ts": "the backup zip, streamed",
   "src/server/backup.ts": "a restore moves files into place",
   "src/server/commanderMigration.ts": "a one-time move of files into a commander folder",
