@@ -127,43 +127,34 @@ export const unique = <T extends { n: NeutronStar }>(list: T[]): T[] => {
   const seen = new Set<number>();
   return list.filter((c) => !seen.has(c.n.i) && seen.add(c.n.i));
 };
+/** How a leg's search in parts goes: its weight, and the steps after which a part goes on from the nearest state so far. */
+export interface PartsPace {
+  weight: number;
+  steps: number;
+}
 /**
- * Weighted A*: a route a few jumps from the best, found in milliseconds instead of minutes. Measured 2026-10-13: 1.6
- * ran out of its 60,000 expansions in sparse space (a supercharge gains far less than 4R there), 5 fell back to the
- * plain plot, 2 found the best routes where it finished but not across sparse space, 3 always finished but once
- * took scooping on the way over neutron refuels (20 jumps for 11). So 2 first, 3 after.
- *
- * The greedier pass got 120,000 steps in 1.4.7 (owner, 2026-12-13: "Double neutron step limit"). With a range that
- * follows the fuel and no drive law every fuel level is its own state, and on the owner's route (Dryoea Flyao PO-E
- * c26-228 to Vegnae RS-U d2-445, 91 ly ×4) both passes ran out at 60,000: the plain plot, 247 jumps. At 120,000: 96
- * jumps, 81 supercharged, no unsafe leg, 4.5 s (research-13122026/neutron-route). The search is
- * deterministic, so a plan that finished under 60,000 finds the same route; only plans that failed change, and a leg
- * with no route at all takes longer before the plain plot (the 1.4.7 search is 2-3× faster than 1.4.6's).
+ * Weighted A* in parts (neutronLegParts.ts). The quick one counts the drive's law pessimistically and always gives a
+ * route in under a second or two; the exact one often saves some jumps and scoops, and gets a share of the time. Over a
+ * whole leg at once the search ran out of steps on long routes of short-ranged ships (Sol to Beagle Point, 43 ly x4: the
+ * plain plot's 1,580 jumps, in parts 600), or finished only at a weight that cost jumps.
+ */
+export const QUICK_PARTS: PartsPace = { weight: 1.2, steps: 3000 };
+export const EXACT_PARTS: PartsPace = { weight: 1.2, steps: 1000 };
+/** The search over the whole leg for a way cheaper than the quick one, and its share of the leg's time. */
+export const WHOLE_LEG = { weight: 1.2, share: 0.2 };
+/** The share of the leg's time after which the exact parts stop; the rest makes the route found shorter. */
+export const EXACT_SHARE = 0.6;
+/**
+ * The whole leg at once, where a part could not get on: closer to the best first; where that runs out in sparse space,
+ * greedier, with many more steps (a range that follows the fuel makes every fuel level a state of its own).
  */
 export const PASSES: readonly { weight: number; expansions: number }[] = [
-  // Closer to the best (Sol → Colonia 121 jumps, takes neutron refuels over scooping on the way) …
   { weight: 2, expansions: 20_000 },
-  // … and, where that runs out in sparse space, greedier.
   { weight: 3, expansions: 120_000 },
 ];
-/**
- * Then towards the fewest jumps (owner, 2026-10-28: "should be the fastest route, A* or similar"): the first route
- * was 117 jumps Sol to Colonia (60 ly x4) where plain A* finds 104, in four minutes. Passes at lower weights look for
- * a cheaper route, skipping any state that cannot beat the best so far, each in its share of a time budget; the
- * best found wins. Which weight finds it differs from route to route, and a lower one is not always slower
- * (measured 2026-10-28, docs/perf/_neutron-optimal.mts: Colonia 60 ly x4 106 jumps at 1.2 in 0.3 s, 105 at 1.1;
- * Colonia 93 ly x6 48 at 1.1 in 0.2 s, where 1.2 ran 30 s; Sagittarius A* 135 at 1.3), so each gets its turn.
- * Plain A* (1) did not finish in 30 s on any of the six test routes.
- */
-export const REFINE_WEIGHTS: readonly number[] = [1.5, 1.3, 1.2, 1.1];
-/*
-  On the drive's law, the first passes before the fallback stop sooner (plan 1.3.5): on the test routes the exact pass
-  finds its route within 8,800 steps (Beagle Point keeping 25 %, Caspian ×6), on the owner's ×4 ship it never does and
-  ran its 20,000 (0.8 s), then the pessimistic weight-2 pass its 20,000 (0.9 s) before weight 3 found the route.
-*/
-export const LAW_FIRST_EXPANSIONS = 12_000;
-/** The time for the refining passes of a whole plan (shared out between its legs). */
+/** The time for a whole plan after its first route (shared out between its legs). */
 export const REFINE_MS = 3000;
+/** Steps a stretch may take: its time ends it, not these. */
 export const REFINE_EXPANSIONS = 500_000;
 export const REFUEL_COST = 0.15;
 /** A refuel to half a tank costs this much less than to full: the lighter ship's range is worth a little. */

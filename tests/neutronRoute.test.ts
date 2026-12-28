@@ -305,11 +305,8 @@ describe("neutron route", () => {
     expect(optimiseOrder(pts).map((p) => p.name)).toEqual(["start", "near", "far", "end"]);
   });
 
-  /*
-    Owner, 2026-10-28: "should be the fastest route, A* or similar". The fast first pass (weighted A*) is a few jumps
-    off the fewest; the refining passes look for fewer in the time they get, and never hand back more.
-  */
-  it("refines the first route towards the fewest jumps, never to more", async () => {
+  // The time after the first route goes to a shorter one (tests/neutronLegParts.test.ts), never to a longer.
+  it("finds the fewest jumps at once, and no more with time to look on", async () => {
     const field = (seed: number) => {
       let s = seed >>> 0;
       const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
@@ -330,12 +327,10 @@ describe("neutron route", () => {
     const to = { x: 4000, y: 0, z: 0 };
     const jumps = (leg: { nodes: { jumps: number }[] } | null) => leg!.nodes.reduce((a, n) => a + n.jumps, 0);
     for (const seed of [1, 5, 8]) {
-      const first = jumps(await planLeg(field(seed), from, to, ship, 6, 0));
-      const refined = jumps(await planLeg(field(seed), from, to, ship, 6, 5000));
-      expect(refined).toBeLessThan(first);
+      // 26 is the fewest any search has found in these fields.
+      expect(jumps(await planLeg(field(seed), from, to, ship, 6, 0))).toBe(26);
+      expect(jumps(await planLeg(field(seed), from, to, ship, 6, 500))).toBe(26);
     }
-    // Seed 5: 26 refined (25 before the supercharge margin, 2026-10-30).
-    expect(jumps(await planLeg(field(5), from, to, ship, 6, 5000))).toBe(26);
   });
 });
 
