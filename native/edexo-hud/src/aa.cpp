@@ -45,8 +45,9 @@ volatile LONG g_strength = kNormal;
 constexpr int kSlotRSSetViewports = 44;
 using SetViewports_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, const D3D11_VIEWPORT*);
 
-// The camera in the game's per-frame constants (vertex shader b1): rows 269 to 274.
-constexpr UINT kCameraRow = 269, kCameraRows = 6;
+// The camera in the game's per-frame constants (vertex shader b1): rows 269 to 274. Two are kept of a frame: the solid
+// things' and the sky's.
+constexpr UINT kCameraRow = 269, kCameraRows = 6, kCameras = 2;
 constexpr UINT kMinWidth = 640;   // a reflection is 256 wide
 constexpr UINT kMinDraws = 16;    // a map draws 2 to 11 times into the four targets, a cockpit 65 and more
 constexpr UINT kPhases = 16;      // after so many frames the shifts begin again
@@ -72,6 +73,7 @@ struct Scene {
   UINT draws = 0;
   bool shifted = false;  // this frame is drawn aside
   bool camera = false;   // and its camera is copied
+  bool sky = false;      // and the sky's
   float x = 0, y = 0;    // by how much, in pixels
   ULONGLONG at = 0;
 };
@@ -200,12 +202,12 @@ bool Make(ID3D11Device* dev) {
            SUCCEEDED(dev->CreateRasterizerState(&rd, &r_rs)) && SUCCEEDED(dev->CreateBlendState(&bd, &r_bs)) &&
            SUCCEEDED(dev->CreateDepthStencilState(&dd, &r_dss));
   D3D11_BUFFER_DESC cam{};
-  cam.ByteWidth = kCameraRows * 16;
+  cam.ByteWidth = kCameras * kCameraRows * 16;
   cam.BindFlags = D3D11_BIND_SHADER_RESOURCE;
   D3D11_SHADER_RESOURCE_VIEW_DESC v{};
   v.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
   v.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
-  v.Buffer.NumElements = kCameraRows;
+  v.Buffer.NumElements = kCameras * kCameraRows;
   for (Camera& one : r_cam)
     r_made = r_made && SUCCEEDED(dev->CreateBuffer(&cam, nullptr, &one.buf)) &&
              SUCCEEDED(dev->CreateShaderResourceView(one.buf, &v, &one.srv));
@@ -609,8 +611,9 @@ void Targets(UINT n, ID3D11RenderTargetView* const* rtv, ID3D11DepthStencilView*
   }
 }
 
-// The camera of the draw at hand: from the constants its vertex shader reads, on the GPU.
-bool CopyCamera(ID3D11DeviceContext* c) {
+// The camera of the draw at hand: from the constants its vertex shader reads, on the GPU. The sky's is the solid things'
+// until it has its own.
+bool CopyCamera(ID3D11DeviceContext* c, bool sky) {
   ID3D11Buffer* b = nullptr;
   UINT first = 0, rows = 0;  // a part of a larger buffer may be bound
   ID3D11DeviceContext1* c1 = nullptr;
@@ -634,7 +637,8 @@ bool CopyCamera(ID3D11DeviceContext* c) {
   if (ok) {
     const D3D11_BOX box{from, 0, 0, from + kCameraRows * 16, 1, 1};
     g_overlayBusy = true;
-    c->CopySubresourceRegion(r_cam[r_now].buf, 0, 0, 0, 0, b, 0, &box);
+    if (!sky) c->CopySubresourceRegion(r_cam[r_now].buf, 0, 0, 0, 0, b, 0, &box);
+    c->CopySubresourceRegion(r_cam[r_now].buf, 0, kCameraRows * 16, 0, 0, b, 0, &box);
     g_overlayBusy = false;
   }
   b->Release();
@@ -646,7 +650,12 @@ void BeforeDraw(ID3D11DeviceContext* c, bool indexed, bool fullScreen) {
   if (r_past) return End(c);
   if (r_inFour && indexed) {
     ++r_scene.draws;
-    if (r_scene.shifted && !r_scene.camera) r_scene.camera = CopyCamera(c);
+    // What is near comes first, and on foot that is the gun in the hands, which may have a lens of its own: a later one is
+    // the world's. So the 1st, 2nd, 4th, 8th ... draw's, each in the place of the one before.
+    if (r_scene.shifted && (!r_scene.camera || !(r_scene.draws & (r_scene.draws - 1))))
+      r_scene.camera = CopyCamera(c, false) || r_scene.camera;
+  } else if (r_inScene && !r_inFour && !indexed && !fullScreen && r_scene.shifted && r_scene.camera && !r_scene.sky) {
+    r_scene.sky = CopyCamera(c, true);  // the stars: the first thing drawn without indices once all that is solid is there
   }
   const bool aside = r_inScene && r_scene.shifted && r_viewWhole && !fullScreen;
   if (aside != r_aside) SetView(c, aside);

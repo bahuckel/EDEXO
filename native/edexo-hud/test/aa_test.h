@@ -25,6 +25,26 @@ const char* kScenePs =
     "}\n";
 const char* kGlowPs =
     "float4 main(float4 pos : SV_Position, nointerpolation float3 c : COLOR) : SV_Target { return float4(c * 0.2, 1); }\n";
+const char* kStarVs =  // as the game draws its stars: a quad each, all in one go, far away
+    "cbuffer O : register(b0) { float4 mid; float4 half_; float4 colour; float4 turn; };\n"
+    "cbuffer F : register(b1) { float4 frame[335]; };\n"
+    "struct Out { float4 pos : SV_Position; nointerpolation float3 c : COLOR; };\n"
+    "float Roll(uint n) {\n"
+    "  n = n * 747796405 + 2891336453;\n"
+    "  n = ((n >> ((n >> 28) + 4)) ^ n) * 277803737;\n"
+    "  return (((n >> 22) ^ n) >> 8) / 16777216.0;\n"
+    "}\n"
+    "Out main(uint id : SV_VertexID, uint i : SV_InstanceID) {\n"
+    "  static const uint corner[6] = { 0, 2, 1, 1, 2, 3 };\n"
+    "  uint k = corner[id % 6];\n"
+    "  float3 p = float3(Roll(i * 4) * 3 - 1.5, Roll(i * 4 + 1) * 1.2 - 0.1, 1) * 9000;\n"
+    "  Out o;\n"
+    "  o.pos = p.x * frame[269] + p.y * frame[270] + p.z * frame[271] + frame[272];\n"
+    "  o.pos.xy += (float2(k & 1, k >> 1) * 2 - 1) * (0.8 + 0.8 * Roll(i * 4 + 2)) / float2(640, 360) * o.pos.w;\n"
+    "  float glare = Roll(i * 4 + 3);\n"
+    "  o.c = colour.rgb * (1 + 14 * glare * glare) * float3(0.4, 0.6, 1);\n"
+    "  return o;\n"
+    "}\n";
 const char* kFullVs =
     "float4 main(uint id : SV_VertexID) : SV_Position {\n"
     "  float2 p = float2((id << 1) & 2, id & 2);\n"
@@ -55,12 +75,17 @@ struct SceneRig {
     float light = 1;      // of everything in it
     bool elsewhere = false;  // the camera is not where the game has it
     bool part = false;    // the constants are a part of a larger buffer
+    // On foot: a sky of stars, and a gun in the hands. The game draws what is near first, and the gun is not marked.
+    // kWall: the same thing as near as that, but it stands there.
+    enum Gun { kNoGun, kSameLens, kOwnLens, kOwnSpace, kWall } gun = kNoGun;
+    enum Stars { kNoStars, kStars, kOddStars } stars = kNoStars;  // odd: with a lens of their own, not drawn as the game does it
+    double sway = 0;      // the gun's own way in the hands
   };
 
   ID3D11Device* dev = nullptr;
   ID3D11DeviceContext* ctx = nullptr;
   ID3D11DeviceContext1* ctx1 = nullptr;
-  ID3D11VertexShader *vs = nullptr, *vsElsewhere = nullptr, *full = nullptr, *hudVs = nullptr;
+  ID3D11VertexShader *vs = nullptr, *vsElsewhere = nullptr, *star = nullptr, *full = nullptr, *hudVs = nullptr;
   ID3D11PixelShader *ps = nullptr, *glow = nullptr, *hudPs = nullptr, *bloomPs = nullptr;
   ID3D11Texture2D *four[4] = {}, *depth = nullptr, *copy = nullptr, *quarter = nullptr, *staging = nullptr;
   ID3D11RenderTargetView *rtv[4] = {}, *quarterRtv = nullptr;
@@ -94,6 +119,7 @@ struct SceneRig {
     std::string b2 = kSceneVs;
     b2.replace(b2.find("register(b1)"), 12, "register(b2)");
     vertex(b2.c_str(), &vsElsewhere);
+    vertex(kStarVs, &star);
     vertex(kFullVs, &full);
     vertex(kHudQuadVs, &hudVs);
     pixel(kScenePs, &ps);
@@ -170,21 +196,21 @@ struct SceneRig {
   ~SceneRig() {
     if (ctx) ctx->ClearState();
     for (IUnknown* o : std::initializer_list<IUnknown*>{
-             ctx1, vs, vsElsewhere, large, full, hudVs, ps, glow, hudPs, bloomPs, four[0], four[1], four[2], four[3], depth, copy, quarter, staging,
+             ctx1, vs, vsElsewhere, star, large, full, hudVs, ps, glow, hudPs, bloomPs, four[0], four[1], four[2], four[3], depth, copy, quarter, staging,
              rtv[0], rtv[1], rtv[2], rtv[3], quarterRtv, dsv, sceneSrv, object, frame, ib, solid, none, read, add, rs, ctx, dev})
       if (o) o->Release();
   }
   bool Ready() const {
-    return dev && ctx1 && vs && vsElsewhere && large && full && hudVs && ps && glow && hudPs && bloomPs && rtv[3] && quarterRtv && dsv && sceneSrv &&
+    return dev && ctx1 && vs && vsElsewhere && star && large && full && hudVs && ps && glow && hudPs && bloomPs && rtv[3] && quarterRtv && dsv && sceneSrv &&
            staging && copy && object && frame && ib && solid && none && read && add && rs;
   }
 
   // The camera as the game keeps it: x right, y up, z ahead; a reversed depth without a far end, near 0.025.
-  void SetCamera(const View& v) {
+  void SetCamera(const View& v, double lens = 0.5) {
     const double cy = std::cos(v.yaw), sy = std::sin(v.yaw), cp = std::cos(v.pitch), sp = std::sin(v.pitch);
     const double right[3] = {cy, 0, -sy}, ahead[3] = {sy * cp, sp, cy * cp};
     const double up[3] = {-sy * sp, cp, -cy * sp};
-    const double tall = 1.0 / std::tan(0.5), wide = tall * kH / kW;
+    const double tall = 1.0 / std::tan(lens), wide = tall * kH / kW;
     std::vector<float> f(335 * 4, 0.0f);
     for (int i = 0; i < 3; ++i) {
       float* row = f.data() + (269 + i) * 4;
@@ -209,6 +235,23 @@ struct SceneRig {
                          static_cast<float>(std::cos(turn)), static_cast<float>(std::sin(turn)), 0, 0};
     ctx->UpdateSubresource(object, 0, nullptr, c, 0, 0);
     ctx->DrawIndexedInstanced(36, 1, 0, 0, 0);
+  }
+
+  // A gun held in front of the pilot, thin things and small ones on it.
+  void Gun(const View& v, const Look& look) {
+    const View held = look.gun == Look::kOwnSpace ? View{} : look.gun == Look::kWall ? View{v.x, v.y, v.z, 0.1, 0.05} : v;
+    if (look.gun != Look::kWall) SetCamera(held, look.gun == Look::kSameLens ? 0.5 : 0.38);
+    const double cy = std::cos(held.yaw), sy = std::sin(held.yaw), cp = std::cos(held.pitch), sp = std::sin(held.pitch);
+    const auto part = [&](double a, double b, double d, double hx, double hy, float r, float g, float bl, double turn) {
+      a += look.sway;
+      Box(held.x + a * cy - b * sy * sp + d * sy * cp, held.y + b * cp + d * sp, held.z - a * sy - b * cy * sp + d * cy * cp, hx, hy,
+          0.001, r, g, bl, turn);
+    };
+    part(0.2, -0.1, 0.7, 0.09, 0.12, 0.7f, 0.35f, 0.05f, 0.3);
+    for (int i = 0; i < 6; ++i) part(0.13 + i * 0.025, -0.1 + i * 0.012, 0.65, 0.0015 + 0.0006 * i, 0.09, 0.02f, 0.02f, 0.02f, 0.3);
+    for (int i = 0; i < 8; ++i) part(0.12 + (i % 4) * 0.04, -0.16 + (i / 4) * 0.09, 0.64, 0.004, 0.004, 2, 2, 2.4f, 0.1 * i);
+    part(0.06, -0.02, 0.66, 0.002, 0.07, 1.5f, 0.1f, 0.05f, -0.7);
+    SetCamera(v);
   }
 
   void Draw(const View& v, const Look& look) {
@@ -236,6 +279,7 @@ struct SceneRig {
     ctx->VSSetShader(look.elsewhere ? vsElsewhere : vs, nullptr, 0);
     ctx->PSSetShader(ps, nullptr, 0);
     ctx->OMSetDepthStencilState(solid, 0x05);
+    if (look.gun) Gun(v, look);
     Box(0, -3, 60, 60, 0.5, 60, 0.05f, 0.06f, 0.08f);
     if (!look.map) {
       // a station's worth of thin things: masts, wires across them, lamps, a slanted truss
@@ -262,6 +306,17 @@ struct SceneRig {
     ctx->OMSetDepthStencilState(read, 4);
     ctx->PSSetShader(glow, nullptr, 0);
     if (!look.map) Box(2, 1, 22, 1.2, 0.03, 0.03, 0, 4, 6, 0.4);
+    if (look.stars) {
+      const float bright[16] = {0, 0, 0, 0, 0, 0, 0, 0, 20 * light, 20 * light, 20 * light, 1};
+      ctx->UpdateSubresource(object, 0, nullptr, bright, 0, 0);
+      ctx->VSSetShader(star, nullptr, 0);
+      if (look.stars == Look::kStars) {
+        ctx->DrawInstanced(6, 700, 0, 0);
+      } else {
+        SetCamera(v, 0.62);
+        ctx->DrawIndexedInstanced(6, 700, 0, 0, 0);
+      }
+    }
 
     if (look.copies) {
       const StateMap before = look.state ? StateOf(ctx) : StateMap{};
@@ -416,8 +471,8 @@ double Crisp(const SceneRig::Picture& p) {
 // The same way through the scene three times: (`ship` gives the cockpit's own) as the game draws it, smoothed, and truly smooth.
 template <typename Path>
 Judged Judge(SceneRig& rig, const std::wstring& dir, const char* name, int warm, int frames, Path path,
-             const SceneRig::View* ship = nullptr, std::initializer_list<Strength> strengths = {kNormal}, Judged* each = nullptr) {
-  SceneRig::Look look;
+             const SceneRig::View* ship = nullptr, std::initializer_list<Strength> strengths = {kNormal}, Judged* each = nullptr,
+             SceneRig::Look look = {}) {
   look.ship = ship;
   using Pictures = std::vector<SceneRig::Picture>;
   Pictures raw, smooth, truth;
@@ -506,6 +561,24 @@ void AaTest(HMODULE hud, const std::wstring& dir) {
   }, &ship);
   Check(about.smooth < about.raw * 0.65 && about.crawl < about.rawCrawl * 0.5,
         "antialiasing: looking about in the cockpit: near it, crawls less than half");
+
+  // On foot, turning: neither the gun in the hands nor the stars behind it leave a row of copies. The gun has a lens of
+  // its own and comes first; then the stars have one, and are drawn in another way than the game's.
+  Look walk;
+  walk.copies = false;
+  walk.gun = Look::kOwnLens;
+  walk.stars = Look::kStars;
+  Judge(rig, dir, "on foot", 40, 3, [&](int i) {
+    return View{0.3, 0.2, 0, -0.1 + 3 * kPixel * i, 0.05 + 0.6 * kPixel * i};
+  }, nullptr, {kNormal, kStrong}, each, walk);
+  Check(each[1].left < 0.001 && each[2].left < 0.001, "antialiasing: on foot nothing trails, not the gun and not the stars");
+  Check(each[1].smooth < each[1].raw * 0.75, "antialiasing: and it is near the smooth picture");
+  walk.gun = Look::kSameLens;
+  walk.stars = Look::kOddStars;
+  Judge(rig, dir, "stars of another lens", 40, 3, [&](int i) {
+    return View{0.3, 0.2, 0, -0.1 + 3 * kPixel * i, 0.55 + 0.6 * kPixel * i};
+  }, nullptr, {kNormal, kStrong}, each, walk);
+  Check(each[1].left < 0.001 && each[2].left < 0.001, "antialiasing: nor do stars it looks for in the wrong place");
 
   // The HUD's corner is drawn after it: the same to the last bit. The rest of the state is as the game had it.
   AaSwitch(dir, true);

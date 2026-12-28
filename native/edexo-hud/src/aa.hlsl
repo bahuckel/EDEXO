@@ -8,8 +8,10 @@ Texture2D<float4> t_scene : register(t0);
 Texture2D<float> t_depth : register(t1);     // reversed: near / distance, 0 at infinity
 Texture2D<uint2> t_marks : register(t2);     // the game's stencil
 Texture2D<float4> t_past : register(t3);     // the smoothed scene, and how many frames are in it
-Texture2D<float3> t_pastSwing : register(t4);  // its samples' swing, and how near what is there was (below 0: the cockpit)
-Buffer<float4> t_cam : register(t5);         // the game's camera: 3 columns, the near plane, forward, the position
+// its samples' swing, how near what is there was (-1: the cockpit, -2: held in the hands), and whether anything solid was there lately
+Texture2D<float4> t_pastSwing : register(t4);
+// The game's camera: 3 columns, the near plane, forward, the position. The solid things', then the sky's.
+Buffer<float4> t_cam : register(t5);
 Buffer<float4> t_pastCam : register(t6);
 SamplerState s_linear : register(s0);
 
@@ -29,12 +31,17 @@ cbuffer Aa : register(b13) {
 
 static const float kWhite = 5;     // the game's exposure shows about five times the scene's mean as nearly white
 static const uint kCockpit = 0x80;  // the stencil bit of what moves with the camera: the cockpit, the SRV
+static const uint kSky = 6;         // the row the sky's camera begins at
+static const float kHeld = 1.2;    // on foot nothing says so: what is nearer than this (metres) may be held in the hands
 
 struct Screen {
   float4 pos : SV_Position;
   nointerpolation float3 toX : X;  // this frame's (x, y, 1) on the screen, to the last frame's x, y and w
   nointerpolation float3 toY : Y;
   nointerpolation float3 toW : W;
+  nointerpolation float3 skyToX : SKYX;  // the same for the sky
+  nointerpolation float3 skyToY : SKYY;
+  nointerpolation float3 skyToW : SKYW;
   nointerpolation float3 step : STEP;  // the camera's own way since, for something at distance 1 / depth
   nointerpolation float3 light : LIGHT;  // the scene's brightness; whether the last frame counts; the brightness' log
 };
@@ -44,8 +51,8 @@ float Brightest(float3 c) { return max(c.r, max(c.g, c.b)); }
 float3 Sane(float3 c) { return min(max(c, 0), 64000); }  // max(NaN, 0) is 0
 
 // Rows for clip x, y and w from a position relative to the camera.
-float3x3 ToClip(Buffer<float4> cam) {
-  const float4 a = cam[0], b = cam[1], c = cam[2];
+float3x3 ToClip(Buffer<float4> cam, uint first) {
+  const float4 a = cam[first], b = cam[first + 1], c = cam[first + 2];
   return float3x3(a.x, b.x, c.x, a.y, b.y, c.y, a.w, b.w, c.w);
 }
 
@@ -59,16 +66,20 @@ Screen VsAa(uint id : SV_VertexID) {
   const float2 p = float2((id << 1) & 2, id & 2);
   o.pos = float4(p * float2(2, -2) + float2(-1, 1), 0, 1);
 
-  const float3x3 now = ToClip(t_cam), past = ToClip(t_pastCam);
-  const float3x3 turn = mul(past, Inverse(now));
+  const float3x3 now = ToClip(t_cam, 0), past = ToClip(t_pastCam, 0);
+  const float3x3 turn = mul(past, Inverse(now)), skyTurn = mul(ToClip(t_pastCam, kSky), Inverse(ToClip(t_cam, kSky)));
   o.toX = turn[0];
   o.toY = turn[1];
   o.toW = turn[2];
+  o.skyToX = skyTurn[0];
+  o.skyToY = skyTurn[1];
+  o.skyToW = skyTurn[2];
   const float nearNow = t_cam[3].z;
   o.step = mul(past, t_cam[5].xyz - t_pastCam[5].xyz) / nearNow;
   // Another camera (a cut, a map, another lens), or none that can be read: this frame starts anew.
   const bool same = !g_fresh && nearNow > 0 && nearNow == t_pastCam[3].z && dot(now[2], past[2]) > 0.9 &&
-                    all(abs(o.step) < 1e9) && all(abs(turn[0]) + abs(turn[1]) + abs(turn[2]) < 1e6);
+                    all(abs(o.step) < 1e9) && all(abs(turn[0]) + abs(turn[1]) + abs(turn[2]) < 1e6) &&
+                    all(abs(skyTurn[0]) + abs(skyTurn[1]) + abs(skyTurn[2]) < 1e6);
 
   // How bright the scene is: the mean of 256 points, followed slowly, at once where it is another by far. Kept in the
   // picture's first pixel, as a logarithm: a very dark scene's own value is too small for its half floats to move.
@@ -115,7 +126,7 @@ float3 Past(float2 at) {
 
 struct Out {
   float4 smooth : SV_Target0;  // kept for the next frame
-  float4 swing : SV_Target1;   // likewise: how the samples here go up and down, how far, and how near this is
+  float4 swing : SV_Target1;   // likewise: how the samples here go up and down, how far, how near this is, whether solid
   float4 scene : SV_Target2;   // the game's scene
 };
 
@@ -156,19 +167,26 @@ Out PsAa(Screen i) {
 
   // Where that was in the last frame.
   const float2 seen = (float2(nearestAt) + 0.5 - g_shift) / g_size;
-  const bool cockpit = t_marks.Load(int3(nearestAt, 0)).g & kCockpit;
+  bool cockpit = t_marks.Load(int3(nearestAt, 0)).g & kCockpit;
   const float3 at = float3(seen * float2(2, -2) + float2(-1, 1), 1);
-  const float3 turned = float3(dot(i.toX, at), dot(i.toY, at), dot(i.toW, at));
+  const float3 turned = nearest > 0 ? float3(dot(i.toX, at), dot(i.toY, at), dot(i.toW, at))
+                                    : float3(dot(i.skyToX, at), dot(i.skyToY, at), dot(i.skyToW, at));
   const float3 was = turned + (cockpit ? 0 : i.step * nearest);
   float2 way = OnScreen(was) - seen * g_size;
   bool there = i.light.y > 0 && was.z > 0;
-  if (cockpit && there) {
+  bool held = false;
+  if (there && (cockpit || nearest * kHeld > t_cam[3].z)) {
     // The cockpit goes with the ship: it is where it was, unless the pilot looks about in it, then it turns past like
-    // the world. The one that fits what is here better; where both do, it does not matter.
+    // the world. The one that fits what is here better; where both do, it does not matter. The same for what is in the
+    // hands, or a wall as near as that.
     const float3 here = sum / 9;
     const float3 a = here - ToYcc(Squeeze(t_past.SampleLevel(s_linear, i.pos.xy / g_size, 0).rgb, unit));
     const float3 b = here - ToYcc(Squeeze(t_past.SampleLevel(s_linear, (i.pos.xy + way) / g_size, 0).rgb, unit));
-    if (dot(b, b) * 1.5 >= dot(a, a)) way = 0;
+    if (dot(b, b) * 1.5 >= dot(a, a)) {
+      way = 0;
+      held = !cockpit;
+      cockpit = true;
+    }
   }
   const float2 from = i.pos.xy + way;
   there = there && all(from > 0) && all(from < g_size);
@@ -177,6 +195,7 @@ Out PsAa(Screen i) {
   float3 colour = Sane(t_scene.Load(int3(p, 0)).rgb), shown = colour;
   float age = 0;
   float2 swing = 0;
+  float solid = nearest > 0;
   if (there) {
     const float3 pastPlain = Past(from);
     const float3 past = ToYcc(Squeeze(pastPlain, unit));
@@ -189,12 +208,17 @@ Out PsAa(Screen i) {
     const float then = t_pastSwing.Load(int3(clamp(int2(from), 0, last), 0)).z;
     const float3 its = turned + i.step * then * was.z;  // where that came from, had it been here now
     float apart = 0;
-    if (cockpit || then < 0) apart = speed;
+    if (then < -1.5 && !held) apart = 1;
+    else if (cockpit || then < 0) apart = speed;
     else if (then * was.z > nearest) apart = its.z > 0 ? length(OnScreen(its) - OnScreen(was)) : 1;
     const float same = saturate(1 - apart);
-    const float2 before = t_pastSwing.SampleLevel(s_linear, from / g_size, 0).xy * same;
-    swing = lerp(before, float2(off, abs(off)), 0.2);
-    const float slack = max(0, swing.y - 1.5 * abs(swing.x)) * g_lines * same * saturate(1 - speed * g_slow);
+    const float3 before = t_pastSwing.SampleLevel(s_linear, from / g_size, 0).xyw * same;
+    swing = lerp(before.xy, float2(off, abs(off)), 0.2);
+    solid = max(solid, before.z * 0.9);
+    float slack = max(0, swing.y - 1.5 * abs(swing.x)) * g_lines * same * saturate(1 - speed * g_slow);
+    // Not for what a hand holds, which has a way of its own, nor for the open sky of a picture that moves: the stars leave
+    // no depth, a thin line does. Were either looked for in the wrong place, it would leave a row of copies behind it.
+    slack *= held ? 0 : lerp(1, saturate(solid * 4), saturate(speed * 2));
 
     const float3 mean = sum / 9;
     const float3 spread = sqrt(max(squares / 9 - mean * mean, 0));
@@ -227,7 +251,7 @@ Out PsAa(Screen i) {
     shown = Sane(Unsqueeze(max(FromYcc(crisp), 0), unit, brightest));
   }
   o.smooth = float4(colour, all(p == 0) ? i.light.z : min(age + 1, 64));
-  o.swing = float4(swing, cockpit ? -1 : nearest, 0);
+  o.swing = float4(swing, held ? -2 : cockpit ? -1 : nearest, solid);
   o.scene = float4(shown, 1);
   return o;
 }
