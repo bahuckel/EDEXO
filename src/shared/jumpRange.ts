@@ -127,3 +127,25 @@ export function fullJumpRange(st: JumpRangeState): number | null {
     .slice(0, Math.max(1, Math.round(TOP_SHARE * st.long.length)));
   return top.reduce((a, b) => a + b, 0) / top.length;
 }
+
+/**
+ * What each jump after a trip's first covers of the full range, on average: the game jumps from star to star, and no
+ * star stands exactly where a full jump ends. Counted at the full range, EDEXO said a jump less than the game's plot
+ * (GitHub issue 4). Fitted on half of the owner's 576 plotted routes of two jumps and more (flown to the end) and
+ * tried on the other half: right on 87.8 % of those (83.3 % at the full range), too few on 31 of 288 (45).
+ */
+export const NEXT_JUMP_SHARE = 0.96;
+
+/** How far `jumps` normal jumps go in the game (ly): the first the full range, each other {@link NEXT_JUMP_SHARE} of it. */
+export function jumpsCoverLy(jumps: number, rangeLy: number): number {
+  return jumps < 1 ? 0 : rangeLy * (1 + (jumps - 1) * NEXT_JUMP_SHARE);
+}
+
+/** The normal jumps the game takes for `ly`: the least whose {@link jumpsCoverLy} is that far. */
+export function jumpsForLy(ly: number, rangeLy: number): number {
+  if (ly <= 0) return 0;
+  return 1 + Math.max(0, Math.ceil((ly / rangeLy - 1) / NEXT_JUMP_SHARE - 1e-9));
+}
+
+/** A jump range as the game writes it: to the hundredth. A tenth said more than the ship has (43.06 as 43.1). */
+export const rangeText = (ly: number): string => ly.toFixed(2);

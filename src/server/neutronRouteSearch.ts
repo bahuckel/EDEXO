@@ -26,6 +26,7 @@ import {
   MAX_SCOOP_LS,
 } from "./neutronRouteModel.js";
 import { FSD_WARN } from "../shared/fsdWear.js";
+import { jumpsForLy } from "../shared/jumpRange.js";
 import {
   Heap,
   type Kept,
@@ -355,7 +356,7 @@ export async function planNeutronRoute(
   for (let w = 1; w < waypoints.length; w++) {
     signal?.throwIfAborted();
     const to = waypoints[w]!;
-    plainJumps += Math.ceil(dist(from.pos, to) / r - 1e-9);
+    plainJumps += jumpsForLy(dist(from.pos, to), r);
     const scoopThere = neutronAt(to)?.scoopLs;
     const goesOn = w < waypoints.length - 1 && !(scoopThere != null && scoopThere <= MAX_SCOOP_LS);
     const end: LegEnd = goesOn ? { ...to, arriveWith: fuelModel.perU } : to;

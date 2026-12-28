@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { SavedSpanshRouteDTO, SpanshRouteAnswer, SpanshRouteDTO, SpanshRouteStopDTO } from "@shared/dto/spanshRoute";
 import type { RouteSystemValuesDTO } from "@shared/dto/routeSystem";
 import { fmtCrShort } from "@shared/format";
+import { rangeText } from "@shared/jumpRange";
 import { CopySystemButton } from "../CopySystemButton";
 import { useRouteValues } from "../routeValues";
 import { G3D_HELP, MenuHead, MenuRow } from "./G3dMenu";
@@ -554,7 +555,7 @@ export function SpanshRouteDrawer({
                     </tbody>
                   </table>
                   <p className="g3d-panel__note">
-                    EDEXO at {compare.rangeLy ? `${compare.rangeLy.toFixed(1)} ly` : "your ship's range"} with your ship&apos;s tank
+                    EDEXO at {compare.rangeLy ? `${rangeText(compare.rangeLy)} ly` : "your ship's range"} with your ship&apos;s tank
                     {route.rangeLy ? `; Spansh at ${route.rangeLy} ly` : ""}. The Neutron tab plans and flies EDEXO&apos;s in full.
                   </p>
                   {compare.marks.length ? (

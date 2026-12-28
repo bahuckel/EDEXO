@@ -123,6 +123,14 @@ describe("the fuel model with a known drive", () => {
     // The planner gets the law for this ship's range (as the drawer sends it, to a tenth), not for one typed in.
     expect(lawFor(s, 85.5)!.rangeLy(64)).toBeCloseTo(89.342, 2);
     expect(lawFor(s, 60)).toBeNull();
+    // Typed a little under the ship's own: kept to, on every tank and in the fuel; a little over: the ship's own.
+    const own = neutronShip(s).rangeLy!;
+    const law = lawFor(s, own)!;
+    const under = lawFor(s, own - 0.09)!;
+    expect(under.rangeLy(128)).toBeCloseTo(own - 0.09, 6);
+    expect(under.rangeLy(64) / law.rangeLy(64)).toBeCloseTo((own - 0.09) / own, 9);
+    expect(under.fuelT(under.rangeLy(128), 128)).toBeCloseTo(law.fuelT(own, 128), 6);
+    expect(lawFor(s, own + 0.09)!.rangeLy(128)).toBeCloseTo(own, 9);
   });
 });
 

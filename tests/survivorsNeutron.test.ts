@@ -48,9 +48,9 @@ describe("the neutron planner's fuel", () => {
   });
 
   it("burns a jump of fuel for each jump after a hop's supercharge", async () => {
-    // A supercharge reaches 196 ly at range 50: stars 296 ly apart take a supercharge and two jumps, three in all.
-    const idx = line(50, 50 + 296 * 3, 296);
-    const r = await planNeutronRoute(idx, [A, { name: "B", x: 50 + 296 * 3, y: 0, z: 0 }], { rangeLy: 50, jumpsPerTank: 20, jumpsNow: 20 });
+    // A supercharge reaches 196 ly at range 50: stars 290 ly apart take a supercharge and two jumps, three in all.
+    const idx = line(50, 50 + 290 * 3, 290);
+    const r = await planNeutronRoute(idx, [A, { name: "B", x: 50 + 290 * 3, y: 0, z: 0 }], { rangeLy: 50, jumpsPerTank: 20, jumpsNow: 20 });
     const between = r.hops.filter((h) => h.jumps === 3);
     expect(between.length).toBeGreaterThan(1);
     for (let i = 1; i < r.hops.length; i++) {

@@ -387,20 +387,20 @@ describe("the galaxy file", () => {
 
 describe("the neutron planner's gap hint", () => {
   it("names the injections, one per normal jump, that take one jump off a stretch", () => {
-    // 3 jumps for 110 ly at 50 ly: 2 jumps reach 100, 10 ly short — one Basic (+12.5 ly) does it.
+    // 3 jumps for 110 ly at 50 ly: 2 jumps go 98 from star to star, 12 ly short — one Basic (+12.5 ly) does it.
     expect(injectionsToSaveJump(110, 3, 50)).toEqual([
       { tier: "basic", count: 1 },
       { tier: "standard", count: 1 },
       { tier: "premium", count: 1 },
     ]);
-    // 145 ly: 45 short — Basic 4 (needs at most 2), Standard 2, Premium 1.
+    // 145 ly: 47 short — Basic 4 (needs at most 2), Standard 2, Premium 1.
     expect(injectionsToSaveJump(145, 3, 50)).toEqual([
       { tier: "standard", count: 2 },
       { tier: "premium", count: 1 },
     ]);
     // A single jump, or jumps that already fit with one fewer: nothing to say.
     expect(injectionsToSaveJump(40, 1, 50)).toEqual([]);
-    expect(injectionsToSaveJump(100, 3, 50)).toEqual([]);
+    expect(injectionsToSaveJump(98, 3, 50)).toEqual([]);
   });
 
   it("on a route: after a supercharge only the normal jumps count", () => {

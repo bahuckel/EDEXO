@@ -17,6 +17,7 @@
  */
 
 import { guardianItem, guardianLabView, MAT_CAP, type GuardianLabDTO } from "./guardianTech.js";
+import { jumpsCoverLy } from "./jumpRange.js";
 
 /*
   The Laboratory (owner, 2026-10-13: "add … AFM Refill materials collection as well, same tab as jumponium, rename it
@@ -575,11 +576,12 @@ export interface InjectionSave {
  * Where an FSD injection takes a jump off a stretch of `jumps` normal jumps covering `ly` at `rangeLy` (owner,
  * 2026-10-13: "add the neutron gap injection hint"). An injection boosts one normal jump by its bonus and does not
  * stack with a neutron supercharge, so it only helps the normal jumps. One jump fewer means `jumps - 1` jumps must
- * cover the stretch: (jumps − 1)·R + k·bonus·R ≥ ly, with k at most jumps − 1. Empty when no tier can do it.
+ * cover the stretch, as far as jumps from star to star go (jumpRange.ts `jumpsCoverLy`), plus k·bonus·R, with k at
+ * most jumps − 1. Empty when no tier can do it.
  */
 export function injectionsToSaveJump(ly: number, jumps: number, rangeLy: number): InjectionSave[] {
   if (!(rangeLy > 0) || jumps < 2 || !(ly > 0)) return [];
-  const excess = ly - (jumps - 1) * rangeLy;
+  const excess = ly - jumpsCoverLy(jumps - 1, rangeLy);
   if (excess <= 0) return [];
   const out: InjectionSave[] = [];
   for (const i of INJECTIONS) {

@@ -46,7 +46,7 @@ describe("neutron route", () => {
       jumpsPerTank: 100,
       jumpsNow: 100,
     });
-    expect(r.plainJumps).toBe(41);
+    expect(r.plainJumps).toBe(42); // 2,050 ly at 51.1: 40.1 full jumps, two more from star to star
     // 1 normal jump to the first, 9 supercharges along, 1 to the end.
     expect(r.boosted).toBe(10);
     expect(r.jumps).toBe(11);
@@ -278,7 +278,7 @@ describe("neutron route", () => {
       jumpsNow: 100,
     });
     expect(r.boosted).toBe(0);
-    expect(r.jumps).toBe(20);
+    expect(r.jumps).toBe(21); // 20 full jumps, one more from star to star
   });
 
   it("chains the stops in order, and wears the FSD a supercharge at a time", async () => {

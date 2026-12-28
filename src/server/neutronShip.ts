@@ -52,12 +52,17 @@ export function driveLaw(store: GameStateStore): DriveLaw | null {
 
 /**
  * The law for a plan with `rangeLy`: only when it is this ship's (within 0.1 ly). A range typed in for another ship
- * goes by jumps of fuel, as before.
+ * goes by jumps of fuel. One typed a little under the ship's own is kept to: the law with every jump that much shorter
+ * (GitHub issue 4: a corrected range was planned at the ship's own all the same). Never past the ship's own.
  */
 export function lawFor(store: GameStateStore | null, rangeLy: number | null | undefined): DriveLaw | null {
   if (!store || rangeLy == null) return null;
   const own = ladenRangeLy(store, fsdFuelModel(store.fsdFuel));
-  return own != null && Math.abs(own - rangeLy) <= 0.1 ? driveLaw(store) : null;
+  if (own == null || !(own > 0) || Math.abs(own - rangeLy) > 0.1) return null;
+  const law = driveLaw(store);
+  const share = rangeLy / own;
+  if (!law || share >= 1) return law;
+  return { ...law, fuelT: (ly, t) => law.fuelT(ly / share, t), rangeLy: (t) => law.rangeLy(t) * share };
 }
 
 /** Entries in `rangeByFuel`: the tank in twentieths. */

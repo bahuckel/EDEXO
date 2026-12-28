@@ -4,6 +4,7 @@
  */
 import type { NeutronStar } from "./neutronIndex.js";
 import { INJECTIONS, type InjectionSave } from "../shared/jumponium.js";
+import { jumpsForLy } from "../shared/jumpRange.js";
 
 export type Pt = { x: number; y: number; z: number };
 
@@ -223,6 +224,10 @@ export function superchargeReach(r: number, boost: number): number {
   return boost * r * (1 - SUPERCHARGE_MARGIN);
 }
 
+/**
+ * The jumps a hop of `d` ly takes at range `r`. Normal jumps as the game plots them, star to star (`jumpsForLy`); the
+ * one after a supercharge may be a full one: the supercharge's margin already leaves room for the star between.
+ */
 export function jumpsFrom(
   fromNeutron: boolean,
   d: number,
@@ -230,10 +235,10 @@ export function jumpsFrom(
   boost: number,
 ): { jumps: number; boosted: number } {
   if (d <= 0) return { jumps: 0, boosted: 0 };
-  if (!fromNeutron) return { jumps: Math.ceil(d / r - 1e-9), boosted: 0 };
+  if (!fromNeutron) return { jumps: jumpsForLy(d, r), boosted: 0 };
   const reach = superchargeReach(r, boost);
   if (d <= reach) return { jumps: 1, boosted: 1 };
-  return { jumps: 1 + Math.ceil((d - reach) / r - 1e-9), boosted: 1 };
+  return { jumps: 1 + jumpsForLy(d - reach, r), boosted: 1 };
 }
 
 /** A hop the game cannot fly in the jumps the plan gives it ({@link hopJumpProblems}). */

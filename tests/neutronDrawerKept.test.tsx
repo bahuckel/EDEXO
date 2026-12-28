@@ -130,7 +130,7 @@ const button = (text: string) =>
 describe("Neutron drawer", () => {
   it("keeps the stops and the route through another drawer, and draws its line again", async () => {
     await mount();
-    expect(rangeField().value).toBe("60.0");
+    expect(rangeField().value).toBe("60.00");
     act(() => host.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!.click());
     type(host.querySelector<HTMLInputElement>('input[role="combobox"]')!, "Colonia");
     await settle(300);
@@ -155,12 +155,30 @@ describe("Neutron drawer", () => {
   it("follows the ship's range after a refit, until it is typed over", async () => {
     ship = { rangeLy: 55, jumpsPerTank: 7 };
     await mount();
-    expect(rangeField().value).toBe("55.0"); // was 60.0 from the ship: follows
+    expect(rangeField().value).toBe("55.00"); // was 60.00 from the ship: follows
     type(rangeField(), "50");
     unmount();
     ship = { rangeLy: 52, jumpsPerTank: 7 };
     await mount();
     expect(rangeField().value).toBe("50"); // typed: kept
+  });
+
+  // GitHub issue 4: 43.0589 ly was filled in, and planned with, as 43.1.
+  it("plans with the ship's range to the last digit, never rounded up, and with a typed one as typed", async () => {
+    const asked = () =>
+      vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/api/neutron/plan")).map(([, o]) => (JSON.parse(String(o!.body)) as { rangeLy: number }).rangeLy);
+    type(await mount().then(rangeField), ""); // empty: takes the ship's again
+    unmount();
+    ship = { rangeLy: 43.0589, jumpsPerTank: 6 };
+    await mount();
+    expect(rangeField().value).toBe("43.06");
+    act(() => button("Plan").click());
+    await settle();
+    type(rangeField(), "43.0");
+    act(() => button("Plan").click());
+    await settle();
+    expect(asked()).toEqual([43.0589, 43]);
+    type(rangeField(), "");
   });
 
   it("shows a plan that came back after its drawer was closed for another (2026-10-29)", async () => {

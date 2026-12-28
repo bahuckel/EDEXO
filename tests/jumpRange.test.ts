@@ -9,6 +9,9 @@ import {
   hydrateJumpRangeOthers,
   jumpRangeJump,
   jumpRangeLoadout,
+  jumpsCoverLy,
+  jumpsForLy,
+  rangeText,
 } from "../src/shared/jumpRange.js";
 
 const fly = (st: ReturnType<typeof emptyJumpRange>, ...d: number[]) =>
@@ -93,5 +96,28 @@ describe("the full jump range as flown", () => {
     const st = { ...emptyJumpRange(), shipId: 1, others };
     jumpRangeLoadout(st, 7, 66); // back to 7, refitted: 55 × 66 / 60
     expect(fullJumpRange(st)).toBeCloseTo((55 * 66) / 60, 6);
+  });
+});
+
+describe("the jumps the game takes for a distance (GitHub issue 4)", () => {
+  it("counts the first jump full, and each one after it a little short of full: the game jumps from star to star", () => {
+    expect([0, 1, 50, 50.1, 98, 98.1, 146, 146.1].map((ly) => jumpsForLy(ly, 50))).toEqual([0, 1, 1, 2, 2, 3, 3, 4]);
+    // 22 full jumps' worth of distance: a jump more than the full range said.
+    expect(jumpsForLy(22 * 43.0589, 43.0589)).toBe(23);
+  });
+
+  it("goes as far as its jumps cover, never further, and never fewer than full jumps would take", () => {
+    for (const range of [8.4, 43.0589, 87.31])
+      for (let n = 1; n <= 60; n++) {
+        const far = jumpsCoverLy(n, range);
+        expect(jumpsForLy(far, range)).toBe(n);
+        expect(jumpsForLy(far + 0.01, range)).toBe(n + 1);
+        expect(jumpsForLy(far, range)).toBeGreaterThanOrEqual(Math.ceil(far / range - 1e-9));
+      }
+    expect(jumpsCoverLy(0, 50)).toBe(0);
+  });
+
+  it("writes a range to the hundredth, as the game does", () => {
+    expect([43.0589, 87.3, 60].map(rangeText)).toEqual(["43.06", "87.30", "60.00"]);
   });
 });
