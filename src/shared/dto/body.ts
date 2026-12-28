@@ -211,7 +211,7 @@ export interface BodyComputed {
   /** Total CR band if you sell one sample per bio slot from current candidates (updates with DSS / on-foot). */
   exoPayoutRange: ExoPayoutRangeDTO | null;
   /** What is known of the first footfall here where there is no payout range to say it (AutoScanned only, no price). */
-  footfallFacts?: Pick<ExoPayoutRangeDTO, "journalWasFootfalled" | "commanderFirstFootfall">;
+  footfallFacts?: Pick<ExoPayoutRangeDTO, "journalWasFootfalled" | "commanderFirstFootfall" | "noFootfallSystemKind">;
   /**
    * Live organic / feeder checks vs genus JSON — errors (red) and warnings (yellow).
    * Dismiss state is client-only (localStorage).

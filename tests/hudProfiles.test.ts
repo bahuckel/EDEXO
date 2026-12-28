@@ -208,6 +208,37 @@ describe("a HUD profile for each ship and vehicle", () => {
     expect(profile()).toBe("Default");
   });
 
+  it("keeps all capitals to the profile they were ticked in, also beside one kept before there was such a tick", async () => {
+    const tick = (id: string, on?: boolean) => {
+      const box = el<HTMLInputElement>(id);
+      if (on !== undefined) {
+        box.checked = on;
+        box.dispatchEvent(new Event("change"));
+      }
+      return box.checked;
+    };
+    const caps = () => [tick("hudCaps"), tick("ckLookCaps")];
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    await enter("lander01"); // Default, and the Caspian's is kept
+    const kept = JSON.parse(localStorage.getItem("edexoHudProfiles")!) as { profiles: { settings: { electron: { prefs: { caps?: boolean } }; d3d11: { look: { caps?: boolean } } } | null }[] };
+    for (const { settings } of kept.profiles) {
+      delete settings?.electron.prefs.caps;
+      delete settings?.d3d11.look.caps;
+    }
+    localStorage.setItem("edexoHudProfiles", JSON.stringify(kept));
+    await openLauncher();
+    await enter("lander01");
+    tick("hudCaps", true);
+    tick("ckLookCaps", true);
+    await enter("explorer_nx");
+    expect(profile()).toBe("Caspian Explorer");
+    expect(caps()).toEqual([false, false]);
+    await enter("lander01");
+    expect(caps()).toEqual([true, true]);
+  });
+
   it("changes nothing where nothing differs, so that no HUD blinks", async () => {
     await openLauncher();
     await enter("explorer_nx");

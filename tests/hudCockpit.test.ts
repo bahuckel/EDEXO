@@ -539,12 +539,12 @@ describe("the cockpit feed", () => {
     writeFileSync(ini, "overlay = 1\nimage = live\n");
     cockpit.check();
     const before = readFileSync(ini, "utf8");
-    const r = cockpit.setSettings({ look: { theme: { preset: "blue", text: "#FFFFFF" }, scale: 1.2, opacity: 0.6, compact: true, hudType: "elite", credit: "bottom", tilt: 30 } }) as unknown as {
+    const r = cockpit.setSettings({ look: { theme: { preset: "blue", text: "#FFFFFF" }, scale: 1.2, opacity: 0.6, compact: true, caps: true, hudType: "elite", credit: "bottom", tilt: 30 } }) as unknown as {
       ok: boolean;
       settings: { look: unknown };
     };
     expect(r.ok).toBe(true);
-    const want = { theme: { preset: "blue", text: "#ffffff" }, opacity: 0.6, compact: true, hudType: "elite", credit: "bottom" };
+    const want = { theme: { preset: "blue", text: "#ffffff" }, opacity: 0.6, compact: true, caps: true, hudType: "elite", credit: "bottom" };
     expect(r.settings.look).toEqual(want);
     expect((cockpit.getSettings() as unknown as { look: unknown }).look).toEqual(want);
     // not the DLL's business: its file is not written
@@ -686,7 +686,7 @@ describe("the cockpit feed", () => {
     expect(cleanCockpitLook(null)).toBeNull();
     expect(cleanCockpitLook({ detail: 1.5 })).toEqual({ detail: 1.5 });
     expect(cleanCockpitLook({ detail: 7 })).toEqual({});
-    expect(cleanCockpitLook({ opacity: -1, hudType: "weird", credit: 3, compact: "yes", theme: { preset: "a b", accent: "red" } })).toEqual({
+    expect(cleanCockpitLook({ opacity: -1, hudType: "weird", credit: 3, compact: "yes", caps: "yes", theme: { preset: "a b", accent: "red" } })).toEqual({
       opacity: 0,
       theme: {},
     });

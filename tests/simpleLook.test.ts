@@ -1,5 +1,7 @@
 /**
- * Compare's Simple look (plan-1.4.8 item 18, owner 2026-12-17): a card per body with its predictions; the switch.
+ * @vitest-environment jsdom
+ *
+ * Compare's Simple look: a card per body with its predictions; the switch.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -47,7 +49,7 @@ describe("Simple look", () => {
     );
     expect(html.match(/class="simple-card"/g)).toHaveLength(2);
     expect(html).toContain(">3 h</button>");
-    expect(html).toContain("Rocky · thin methane · 0.13 g · 77 K");
+    expect(html).toContain("Rocky · thin methane · 0.13\u00a0g · 77\u00a0K · 4,974\u00a0Ls");
     expect(html).toContain("2 bio");
     expect(html).toContain("Bullaris");
     expect(html).toContain("Cobalt");
@@ -56,6 +58,48 @@ describe("Simple look", () => {
     expect(html).toContain("3.2M");
     expect(html).not.toContain("Setisis");
     expect(html).toContain("No prediction yet");
+  });
+
+  const draw = (b: BodyComputed) => {
+    const page = new DOMParser().parseFromString(renderToStaticMarkup(createElement(SimpleLook, { bodies: [b], onOpenBody: () => {} })), "text/html");
+    const text = (e: Element | null | undefined) => e?.textContent?.trim() ?? null;
+    return {
+      footfall: text(page.querySelector(".simple-card__footfall")),
+      rows: [...page.querySelectorAll(".simple-card__genus")].map((g) => [
+        text(g.querySelector(".simple-card__genus-name")),
+        ...[...g.querySelectorAll(".simple-card__species > li")].map((li) => [...li.children].map(text).join("|") + (li.className ? " (faint)" : "")),
+      ]),
+    };
+  };
+
+  it("the first-footfall status stands beside the name, in the Advanced look's words; none where nothing is known", () => {
+    const said = (facts: object, range?: object) => draw({ ...body("a", "1", []), footfallFacts: facts, exoPayoutRange: range ?? null } as unknown as BodyComputed).footfall;
+    const free = { journalWasFootfalled: false, commanderFirstFootfall: false };
+    expect(said(free)).toBe("Footfall OPEN");
+    expect(said({ ...free, journalWasFootfalled: null })).toBe("Footfall OPEN ?");
+    expect(said({ ...free, commanderFirstFootfall: true })).toBe("Footfall ⬢ YOURS");
+    expect(said({ ...free, journalWasFootfalled: true })).toBe("Footfall OTHER CMDR");
+    // The payout range goes first: it has the kind of system too.
+    expect(said(free, { journalWasFootfalled: true, commanderFirstFootfall: false, noFootfallSystemKind: "bubble" })).toBe("Footfall BUBBLE");
+    expect(draw(body("a", "1", [])).footfall).toBeNull();
+  });
+
+  it("a genus once, its kinds beside it without the genus in their names; a poor chance is faint", () => {
+    const { rows } = draw(
+      body("a", "1", [
+        match("Brain Trees", "Brain Tree Roseum", 93, 1_593_700),
+        match("Brain Trees", "Brain Tree Aureum", 7, 1_593_700),
+        match("Anemone", "Luteolum Anemone", 60, 1_499_900),
+        match("Crystalline Shards", "Crystalline Shards", 50, 1_628_800),
+        match("Stratum", "Stratum Paleas", 40, 1_362_000, { predictedColour: "Lime" }),
+      ]),
+    );
+    expect(rows).toEqual([
+      ["Brain Trees", "Roseum|93 %|1.6M", "Aureum|7 %|1.6M (faint)"],
+      ["Anemone", "Luteolum|60 %|1.5M"],
+      ["Crystalline Shards", "|50 %|1.6M"],
+      ["Stratum", "Paleas · Lime|40 %|1.4M"],
+    ]);
   });
 
   it("says which look is on and names the key", () => {

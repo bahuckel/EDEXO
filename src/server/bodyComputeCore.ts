@@ -237,7 +237,12 @@ function cachedBody(
 
 /** What the journal and his own landing say of the first footfall. */
 function footfallOf(b: BodyExoState, store: GameStateStore): NonNullable<BodyComputed["footfallFacts"]> {
-  return { journalWasFootfalled: store.bodyDetailedFootfallState.get(b.key) ?? null, commanderFirstFootfall: store.firstFootfallBodies.has(b.key) };
+  const kind = store.noFirstFootfallInSystem(b.systemAddress) ? store.systemKind(b.systemAddress) : null;
+  return {
+    journalWasFootfalled: store.bodyDetailedFootfallState.get(b.key) ?? null,
+    commanderFirstFootfall: store.firstFootfallBodies.has(b.key),
+    ...(kind && kind !== "empty" ? { noFootfallSystemKind: kind } : {}),
+  };
 }
 
 /**
@@ -542,10 +547,7 @@ export function computeBodyUncached(
           payout.found,
         )
       : null;
-  if (exoPayoutRange && store.noFirstFootfallInSystem(b.systemAddress)) {
-    const kind = store.systemKind(b.systemAddress);
-    if (kind && kind !== "empty") exoPayoutRange.noFootfallSystemKind = kind;
-  }
+  if (exoPayoutRange && footfall.noFootfallSystemKind) exoPayoutRange.noFootfallSystemKind = footfall.noFootfallSystemKind;
 
   // Evidence for the next gate fix: a species the commander confirmed here that we never offered.
   // Writes once per (body, species) and never throws.

@@ -208,7 +208,7 @@ function zoomThatFits(wanted, h, current) {
  * one set for every slot, in the shape of the launcher's HUD settings (theme.ts serverPref reads it over them), kept
  * only what is valid. Not in the DLL's file: the launcher keeps it and hands it over at start and on each change.
  * @typedef {{ theme?: { preset?: string, accent?: string, text?: string }, opacity?: number,
- *   compact?: boolean, hudType?: string, credit?: string, detail?: number }} CockpitLook
+ *   compact?: boolean, caps?: boolean, hudType?: string, credit?: string, detail?: number }} CockpitLook
  * @param {unknown} o
  * @returns {CockpitLook | null}
  */
@@ -234,6 +234,7 @@ function cleanCockpitLook(o) {
   const opacity = num(v.opacity, 0, 1);
   if (opacity !== undefined) out.opacity = opacity;
   if (typeof v.compact === "boolean") out.compact = v.compact;
+  if (typeof v.caps === "boolean") out.caps = v.caps;
   if (v.hudType === "original" || v.hudType === "title" || v.hudType === "elite") out.hudType = v.hudType;
   if (v.credit === "off" || v.credit === "top" || v.credit === "bottom") out.credit = v.credit;
   if (typeof v.detail === "number" && DETAILS.includes(v.detail)) out.detail = v.detail;

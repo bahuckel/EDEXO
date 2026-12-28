@@ -124,11 +124,11 @@ describe("what a body's card says", () => {
     expect(card({ ...unwalked, matches: [plant({ codexNew: true })], state: { biologicalSignals: 3 } })).toEqual([
       "11 e",
       "36.3 M|×5",
-      "3 bio|CX",
+      "3 BIO|CX",
     ]);
     // The first codex entry of the region stands in place of CX; a body too heavy to walk on says so.
     const heavy = { mergedScan: { SurfaceGravity: 30 }, matches: [plant({ codexNew: true, codexFirst: true })] };
-    expect(card(heavy)).toEqual(["11 e", "7.25 M", "2 bio|FCX|!G!"]);
+    expect(card(heavy)).toEqual(["11 e", "7.25 M", "2 BIO|FCX|!G!"]);
   });
 
   it("the distance beside the name when the tabs are in that order", () => {
@@ -136,7 +136,7 @@ describe("what a body's card says", () => {
   });
 
   it("no price line without a candidate; an AutoScanned-only body asks for the FSS", () => {
-    expect(card({ state: { biologicalSignals: null } })).toEqual(["11 e", "? bio"]);
+    expect(card({ state: { biologicalSignals: null } })).toEqual(["11 e", "? BIO"]);
     expect(card({ state: { autoScanOnly: true } })).toEqual(["11 e", "FSS required", "AutoScan only"]);
   });
 });

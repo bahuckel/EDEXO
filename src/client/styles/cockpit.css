@@ -427,6 +427,10 @@ p.payout-further {
   color: var(--ok);
   border-color: rgba(79, 208, 255, 0.45);
 }
+.fact--tone-unknown {
+  color: var(--warn);
+  border-color: rgba(255, 210, 63, 0.45);
+}
 .fact--tone-other {
   color: var(--danger);
   border-color: rgba(255, 90, 60, 0.45);

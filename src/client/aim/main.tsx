@@ -46,6 +46,7 @@ function useMinimap(): {
   distance: boolean;
   readDistance: boolean;
   look: "default" | "xml";
+  caps: boolean;
 } {
   const [glide, setGlide] = useState<GlideState | null>(null);
   const [reader, setReader] = useState(false);
@@ -53,6 +54,7 @@ function useMinimap(): {
   const [readDistance, setReadDistance] = useState(false);
   // The launcher's HUD colours choice for the pitch reader (default, or the XML's matrix).
   const [look, setLook] = useState<"default" | "xml">("default");
+  const [caps, setCaps] = useState(false);
   useEffect(() => {
     let ws: WebSocket | null = null;
     let retry = 1000;
@@ -71,7 +73,7 @@ function useMinimap(): {
             payload?: {
               exoMinimap?: MiniMap;
               journalBoot?: boolean;
-              hudPrefs?: { pitchReader?: unknown; distanceReader?: unknown; hudColour?: unknown } | null;
+              hudPrefs?: { pitchReader?: unknown; distanceReader?: unknown; hudColour?: unknown; caps?: unknown } | null;
               hudReadDistance?: boolean;
             };
           };
@@ -84,6 +86,7 @@ function useMinimap(): {
             setReader(msg.payload.hudPrefs?.pitchReader === true);
             setDistance(msg.payload.hudPrefs?.distanceReader === true);
             setLook(msg.payload.hudPrefs?.hudColour === "xml" ? "xml" : "default");
+            setCaps(msg.payload.hudPrefs?.caps === true);
           }
           if (msg.type === "state" && msg.payload && "hudReadDistance" in msg.payload) setReadDistance(msg.payload.hudReadDistance === true);
         } catch {
@@ -102,7 +105,7 @@ function useMinimap(): {
       ws?.close();
     };
   }, []);
-  return { glide, reader, distance, readDistance, look };
+  return { glide, reader, distance, readDistance, look, caps };
 }
 
 /** Re-render four times a second while the marks glide between Status.json writes (glide.ts). */
@@ -373,7 +376,7 @@ function Aim() {
   // The reader's line shows from the first frame near a planet, before any plant is scanned.
   if (!marks.length && reader.kind === "off") return null;
   return (
-    <svg className={"aim" + (own && !fresh ? " is-held" : "")} width={view.width} height={view.height} aria-hidden="true">
+    <svg className={"aim" + (own && !fresh ? " is-held" : "") + (live.caps ? " aim--caps" : "")} width={view.width} height={view.height} aria-hidden="true">
       {marks.map((s, i) => (
         <Marker key={i} s={s} open={s === open} />
       ))}

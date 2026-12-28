@@ -338,6 +338,11 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
 .hud-compact .hud-explain {
   display: none;
 }
+/* All capitals (theme.ts `hud-caps`): every letter, also where a line keeps its own case. */
+.hud-caps body,
+.hud-caps body * {
+  text-transform: uppercase !important;
+}
 .hud-note {
   margin: 0.36rem 0 0;
   font-size: 0.62rem;

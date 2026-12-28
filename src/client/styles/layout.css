@@ -130,6 +130,10 @@
 .tab-meta > :first-child {
   margin-right: auto;
 }
+/* As bold as the CX beside it (species-rows.css). */
+.tab-bio {
+  font-weight: 800;
+}
 .tab.on :is(.tab-label, .tab-price, .tab-x5) {
   color: inherit;
 }

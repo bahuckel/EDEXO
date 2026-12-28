@@ -36,6 +36,14 @@ const inOrder = (v) =>
     x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
   );
 
+/** "All capitals" is newer than the first profiles: off in one kept without it, not as the profile before has it. @param {any} s */
+const withCaps = (s) =>
+  s && {
+    ...s,
+    ...(s.electron ? { electron: { ...s.electron, prefs: { caps: false, ...s.electron.prefs } } } : {}),
+    ...(s.d3d11 ? { d3d11: { ...s.d3d11, look: { caps: false, ...s.d3d11.look } } } : {}),
+  };
+
 /** @returns {Store} */
 function read() {
   /** @type {any} */
@@ -48,7 +56,7 @@ function read() {
   /** @type {Profile[]} */
   const profiles = (Array.isArray(v?.profiles) ? v.profiles : [])
     .filter((/** @type {any} */ p) => p && typeof p.id === "string" && typeof p.name === "string")
-    .map((/** @type {any} */ p) => ({ id: p.id, name: p.name, settings: p.settings ?? null }));
+    .map((/** @type {any} */ p) => ({ id: p.id, name: p.name, settings: withCaps(p.settings) ?? null }));
   if (!profiles.some((p) => p.id === DEFAULT)) profiles.unshift({ id: DEFAULT, name: "Default", settings: null });
   const known = (/** @type {unknown} */ id) => profiles.some((p) => p.id === id);
   return {

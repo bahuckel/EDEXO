@@ -29,6 +29,7 @@ export function sanitizeHudPrefs(raw: unknown): HudPrefsDTO | null {
   if (typeof r.region === "boolean") out.region = r.region;
   if (typeof r.audio === "boolean") out.audio = r.audio;
   if (typeof r.compact === "boolean") out.compact = r.compact;
+  if (typeof r.caps === "boolean") out.caps = r.caps;
   if (typeof r.relevant === "boolean") out.relevant = r.relevant;
   if (r.hudType === "original" || r.hudType === "title" || r.hudType === "elite") out.hudType = r.hudType;
   if (r.credit === "off" || r.credit === "top" || r.credit === "bottom") out.credit = r.credit;

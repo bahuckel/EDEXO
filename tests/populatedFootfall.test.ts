@@ -8,9 +8,10 @@
  * systems Frontier populated.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { computeAutoScanOnlyBody } from "../src/server/bodyComputeCore.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { setDeveloperPopulatedSystemsForTests } from "../src/server/developerPopulatedSystems.js";
-import type { JournalLine } from "../src/shared/types.js";
+import type { BodyExoState, JournalLine } from "../src/shared/types.js";
 
 const SA = 1733119984354;
 const line = (o: Record<string, unknown>): JournalLine =>
@@ -59,6 +60,16 @@ describe("system kind and the first-footfall bonus", () => {
     for (const l of [arrive({ Population: 198062 }), scan, disembark]) s.apply(l);
     expect(s.systemKind(SA)).toBe("colony");
     expect(s.firstFootfallBodies.has(BK)).toBe(false);
+  });
+
+  it("a body the ship only AutoScanned has no payout range, so its footfall facts carry the kind of system", () => {
+    const factsIn = (population: number) => {
+      const s = new GameStateStore();
+      for (const l of [arrive({ Population: population }), scan]) s.apply(l);
+      return computeAutoScanOnlyBody({ key: BK, systemAddress: SA, bodyId: 21, bodyName: "Test C 5", organicGenusLocks: [], confirmedVariants: [], genusHints: null, biologicalSignals: null } as unknown as BodyExoState, s).footfallFacts;
+    };
+    expect(factsIn(198062)).toEqual({ journalWasFootfalled: true, commanderFirstFootfall: false, noFootfallSystemKind: "colony" });
+    expect(factsIn(0)).toEqual({ journalWasFootfalled: false, commanderFirstFootfall: false });
   });
 
   it("2. no population but a controlling faction and no factions: colonising, no ×5", () => {

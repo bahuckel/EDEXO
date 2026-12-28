@@ -265,6 +265,8 @@ export interface HudPrefsDTO {
   audio?: boolean;
   /** Compact overlays: no explanatory lines, only the readings (guild tester, 2026-09-30). */
   compact?: boolean;
+  /** Every letter a capital, as on the game's own panels (default off). */
+  caps?: boolean;
   /** Only when relevant: HUD sections with nothing to show step aside (guild tester, 2026-09-30). */
   relevant?: boolean;
   /** HUD type (owner, 2026-10-04): Original (default), Title Background, Elite Style. */

@@ -667,6 +667,9 @@
                   <label for="hudScale" title="Every HUD's size: text, lines and the windows with them.">Size <output id="hudScaleOut">100 %</output></label>
                   <input type="range" id="hudScale" min="50" max="200" step="5" value="100" />
                 </div>
+                <div class="hud-set-row">
+                  <label title="Every letter a capital, as on the game's own panels."><input type="checkbox" id="hudCaps" /> All capitals</label>
+                </div>
                 <!-- The background, by style: the panel, or the Elite Style's shadow (hudSettings.js shows the one that counts). -->
                 <div class="hud-set-row" id="hudAlphaRow">
                   <label for="hudAlpha" title="How solid the panel behind the text is; the text and lines stay solid. 0 %: no background.">Background opacity <output id="hudAlphaOut">45 %</output></label>
@@ -1049,6 +1052,9 @@
                     <select id="ckLookPreset"></select>
                   </div>
                   <div class="hud-set-row">
+                    <label title="Every letter a capital, as on the game's own panels."><input type="checkbox" id="ckLookCaps" /> All capitals</label>
+                  </div>
+                  <div class="hud-set-row">
                     <label for="ckBrightness" title="The HUD's colours times this. The cockpit's own glow adds to it.">Brightness <output id="ckBrightnessOut"></output></label>
                     <input type="range" id="ckBrightness" min="0" max="2" step="0.05" />
                   </div>
@@ -1065,7 +1071,7 @@
                     <input type="range" id="ckShadow" min="0" max="1" step="0.01" />
                   </div>
                   <div class="hud-set-row">
-                    <button type="button" class="btn secondary" id="ckLookCopy" title="Copy the window HUD's style, colours, background opacity, compact and credit line into the cockpit HUD's Look.">Same as the HUD over the game</button>
+                    <button type="button" class="btn secondary" id="ckLookCopy" title="Copy the window HUD's style, colours, capitals, background opacity, compact and credit line into the cockpit HUD's Look.">Same as the HUD over the game</button>
                   </div>
                   <details class="hud-group hud-more" data-group="cockpit-style-more">
                     <summary title="Colours of your own, detail, compact, the credit line">More</summary>

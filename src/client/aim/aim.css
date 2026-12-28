@@ -20,6 +20,10 @@ body.aim-body {
   stroke-width: 3px;
   stroke-linejoin: round;
 }
+/* The HUD's "All capitals". */
+.aim--caps text {
+  text-transform: uppercase;
+}
 /* Glide between readings rather than snap (4 a second). */
 .aim-mark,
 .aim-edge {

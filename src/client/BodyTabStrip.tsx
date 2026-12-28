@@ -321,7 +321,7 @@ export const BodyTabStrip = memo(function BodyTabStrip({
                               </span>
                             ) : null}
                             <span className="tab-meta">
-                              <span>{bio ?? "?"} bio</span>
+                              <span className="tab-bio">{bio ?? "?"} BIO</span>
                               {fcx ? <span className="tab-fcx">FCX</span> : cx ? <span className="tab-cx">CX</span> : null}
                               {nb ? <span className="tab-n">N</span> : null}
                               {heavy ? (
