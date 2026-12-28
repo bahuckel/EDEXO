@@ -236,7 +236,9 @@ function createAppWindows({ electron, getRuntime, getMainWindow, getDiag, tabWin
       if (!win.isDestroyed()) win.webContents.send("edexo:window-minimised", win.isMinimized());
     };
     // A maximised window comes back with "maximize", not "restore"; "focus" for whatever else brings it back.
-    for (const event of ["minimize", "restore", "maximize", "show", "focus"]) win.on(event, tellMinimised);
+    for (const event of ["minimize", "restore", "maximize", "show", "focus"]) {
+      win.on(/** @type {"show"} */ (event), tellMinimised); // the typings take one name at a time
+    }
     win.webContents.on("did-finish-load", tellMinimised);
     void win.loadURL(`${base}/${spec.query}`);
     return { opened: true, focused: false };

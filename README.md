@@ -27,8 +27,8 @@ Windows; everything the app saves lives in `%LOCALAPPDATA%\ED Exo Compare\`.
 
 |                                                                                                                |                                                                       |
 | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| **[Portable — one file](https://github.com/bahuckel/EDEXO/releases/download/v1.4.10/EDExoCompare.exe)** | Download and run. Unpacks itself somewhere temporary each time.       |
-| **[Program folder — .zip](https://github.com/bahuckel/EDEXO/releases/tag/v1.4.10-zip)**                 | Extract and keep. Starts faster, and includes the two console builds. |
+| **[Portable — one file](https://github.com/bahuckel/EDEXO/releases/download/v1.4.11/EDExoCompare.exe)** | Download and run. Unpacks itself somewhere temporary each time.       |
+| **[Program folder — .zip](https://github.com/bahuckel/EDEXO/releases/tag/v1.4.11-zip)**                 | Extract and keep. Starts faster, and includes the two console builds. |
 
 Both are the same version and the same code — [all releases](https://github.com/bahuckel/EDEXO/releases).
 
@@ -51,13 +51,13 @@ saying what worked and what did not — distro, desktop, X11 or Wayland — is t
 
 |                                                                                                                                         |                                                                                          |
 | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| **[AppImage — launcher + HUD](https://github.com/bahuckel/EDEXO/releases/download/v1.4.10-zip/EDExoCompare-1.4.10-x86_64.AppImage)** | The same app as on Windows: launcher window, tray, HUD overlays. One file, x86_64.       |
-| **[Browser build — .tar.gz](https://github.com/bahuckel/EDEXO/releases/download/v1.4.10-zip/EDExoCompare-1.4.10-linux-x64.tar.gz)** | No Electron. The app and the HUD pages open in your browser. For anything the AppImage cannot run on. |
+| **[AppImage — launcher + HUD](https://github.com/bahuckel/EDEXO/releases/download/v1.4.11-zip/EDExoCompare-1.4.11-x86_64.AppImage)** | The same app as on Windows: launcher window, tray, HUD overlays. One file, x86_64.       |
+| **[Browser build — .tar.gz](https://github.com/bahuckel/EDEXO/releases/download/v1.4.11-zip/EDExoCompare-1.4.11-linux-x64.tar.gz)** | No Electron. The app and the HUD pages open in your browser. For anything the AppImage cannot run on. |
 
-**AppImage:** `chmod +x EDExoCompare-1.4.10-x86_64.AppImage`, then run it. From 1.4.7 it carries its own FUSE
+**AppImage:** `chmod +x EDExoCompare-1.4.11-x86_64.AppImage`, then run it. From 1.4.7 it carries its own FUSE
 library, so the old libfuse2 package is no longer needed; it uses the FUSE mount tool most desktops already have
 (package `fuse3`). If it says FUSE is missing, install `fuse3` with your distro's package manager, or run
-`./EDExoCompare-1.4.10-x86_64.AppImage --appimage-extract-and-run`.
+`./EDExoCompare-1.4.11-x86_64.AppImage --appimage-extract-and-run`.
 
 On start the launcher checks your desktop and lists anything the HUD needs that is missing, with the
 install command for your distro: XWayland on a Wayland session, a compositor on a bare window
@@ -69,13 +69,13 @@ and starts again by itself; tick it to try the graphics card again later. If it 
 once with the graphics card off:
 
 ```bash
-./EDExoCompare-1.4.10-x86_64.AppImage --disable-gpu --disable-gpu-sandbox
+./EDExoCompare-1.4.11-x86_64.AppImage --disable-gpu --disable-gpu-sandbox
 ```
 
 or set `EDEXO_SAFE_GRAPHICS=1` to keep it off. Without the graphics card the 3D galaxy map draws in
 software (slower); the Classic map is unaffected.
 
-**Browser build:** `tar xzf EDExoCompare-1.4.10-linux-x64.tar.gz`, then `./edexo-client.sh` in the
+**Browser build:** `tar xzf EDExoCompare-1.4.11-linux-x64.tar.gz`, then `./edexo-client.sh` in the
 folder it makes. Its `README.txt` has the rest.
 
 **Both:** the journals are found inside the game's Proton or Wine prefix — every Steam library
@@ -162,7 +162,8 @@ off until you turn it on.
   to visit, its star types, what your unsold exploration and exobiology data is worth (as Universal
   Cartographics pays it: the honk, +30 % for mapped bodies, the gas giant classes, an optional fleet
   carrier sale at -25 % or -15 % on your own, and the Pranav Antal bonus; a system the game left out of a sale
-  can be marked sold), and whether every body is FSS'd.
+  can be marked sold), and whether every body is FSS'd. Behind it is a 3D landscape of the place you are at, in the
+  real colours of its star, air and ground, with the plants that grow there; right-click it to copy or save it.
 - **Route line**: jumps before you must refuel and the light years left on the plot, with fuel
   costed by your drive's own law (learned from your jumps) and a bar for how long the tank lasts.
   The route strip shows one refuel pump: yellow on the last system the tank reaches when it is
@@ -363,7 +364,10 @@ there named it (✓).
   off the plane the heavy stars are dead: mass code d neutron stars 7 % in the disc, 42 % out there). Looking for
   a Wolf-Rayet lists the nearest **predicted Wolf-Rayets that Spansh does not have** (about 12,300 in the galaxy, nearly
   all of them real), each with its place and distance. Plot a route to one and EDEXO asks EDSM and Spansh whether
-  someone has logged it already.
+  someone has logged it already. **High helium** lists the boxels whose gas giants hold the most helium, measured in a
+  gas giant or expected from a main star's temperature, and says which. **Name** narrows any search to a boxel's letters
+  ("GG-G", or "GG-" for any third letter), a sector or both, and **Not fully explored only** leaves finished boxels out;
+  a boxel's card says what is left in the systems it knows ("8 of 12 bodies").
   **Known bodies** (while EDEXO-API offers it) lists the bodies other commanders have scanned that, by the newest
   scan's word, nobody has walked on yet, valued by EDEXO's own predictor at five times for the first footfall and
   ranked per jump; a body no scan said anything about is marked unknown. A genus filter keeps the bodies where it is
@@ -434,7 +438,8 @@ a slider per panel), over the game's HUD or behind it (a box per panel). Two joy
 moves it, one turns it. Their arrows go by 0.01 (an angle by a degree); drag the middle and it moves for as long as
 you hold it, faster the nearer to the edge. The panels fade out while one of the game's own panels, a map, the station
 menu or a scanner is open, and back in when you look ahead again (a box, on by default); a long list stops above the
-edge of the screen and says how many rows are left. At the end of both tabs, **Save or load these settings** keeps the
+edge of the screen and says how many rows are left. In a Rhino, whose cockpit shows them smaller, the panels are drawn a
+third larger by themselves. At the end of both tabs, **Save or load these settings** keeps the
 settings of the HUD windows and the cockpit HUD in one file. The tab finds the game folders and installs the DLL with
 a backup first: beside EDHM (one block in its `d3dx.ini`), behind ED-UP, the ED Unofficial Patch (as
 `d3d11_edexo.dll`, named in its settings), or, without either, as the game's `d3d11.dll`; it never replaces another
