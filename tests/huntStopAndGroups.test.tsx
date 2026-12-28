@@ -29,6 +29,14 @@ describe("stopping the HUD's hunt", () => {
     // The Visit setting is part of the hunt (owner 2026-12-04): a new one is a new hunt for the HUD.
     rememberHunt("star:group:wolf-rayet", null, 0.25);
     expect(lastGalaxyHunt()?.visitShare).toBe(0.25);
+    // So are the name, "Not fully explored only" and what comes first.
+    rememberHunt("helium:29.5", null, 0, { name: "GG-", open: true });
+    const hunt = lastGalaxyHunt();
+    expect(hunt).toEqual({ target: "helium:29.5", codes: null, visitShare: 0, more: { name: "GG-", open: true } });
+    rememberHunt("helium:29.5", null, 0, { name: "GG-", open: true, first: "near" });
+    expect(lastGalaxyHunt()).toBe(hunt);
+    rememberHunt("helium:29.5", null, 0, { name: "GG-", open: true, first: "high" });
+    expect(lastGalaxyHunt()?.more?.first).toBe("high");
     forgetHunt();
     expect(lastGalaxyHunt()).toBeNull();
   });

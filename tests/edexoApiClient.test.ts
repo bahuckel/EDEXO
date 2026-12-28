@@ -120,6 +120,9 @@ describe("EDEXO-API reader", () => {
     });
     expect(s.id64).toBe(8_480_706_851 + 4 * 2 ** 35);
     expect(s.body_count).toBe(7);
+    // The game's own count is told apart from the number of bodies listed.
+    expect(s.fss_count).toBe(7);
+    expect(edexoApiSystemAsSpansh(sys(5))).not.toHaveProperty("fss_count");
     expect(edexoApiSystemAsSpansh(sys(5, [b(1, null, 3, "Barycentre"), b(2, "1", 2, "Icy body")])).body_count).toBe(1);
     expect(s.bodies).toEqual([
       { name: "Eol Prou AB-C d1-4", type: "Star", subtype: "K (Yellow-Orange) Star", is_main_star: true },

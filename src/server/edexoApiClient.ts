@@ -263,6 +263,8 @@ export function edexoApiSystemAsSpansh(s: EdexoApiBoxelSystem): Record<string, u
     y: s.y,
     z: s.z,
     body_count: Math.max(s.fssBodies ?? 0, real.length),
+    // Not Spansh's: whether that number is the game's own (Spansh never says).
+    ...(s.fssBodies != null && s.fssBodies > 0 ? { fss_count: s.fssBodies } : {}),
     bodies: real.map((b) => ({
       name: b.name ? `${s.name} ${b.name}` : s.name,
       type: KIND[b.kind ?? 0] || null,

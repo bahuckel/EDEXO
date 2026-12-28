@@ -12,15 +12,11 @@ import { starTargetKeys } from "../shared/starGroups.js";
 import { predictedShareOf, predictedStarLabel } from "../shared/predictedStarWords.js";
 import { boxelTouchesBubble } from "../shared/bubble.js";
 import type { PredictedStarDTO } from "../shared/boxel.js";
-import type { BioIndex } from "./bioIndex.js";
-import { runSliced, SLICE } from "./sliced.js";
-import { lookupPrice, type PriceIndex } from "./priceList.js";
-import { regionForCoords, type RegionMapData } from "../shared/regionMap.js";
+import { runSliced } from "./sliced.js";
+import { regionForCoords } from "../shared/regionMap.js";
 import { gateForSpeciesId, type SpatialCatalogue, type SpatialGate, type SpatialPoint } from "../shared/spatialGates.js";
 import { nebulaNumbersIn } from "./nebulaNumbers.js";
-import { hFileKnown, hPredictedCount, SERIAL_FROM_KNOWN, serialBoxelSize } from "./huntStarPredictor.js";
-import type { SpeciesEntry } from "../shared/types.js";
-import { BOXEL_BIO_RATES } from "../shared/boxelBioRates.js";
+import { hFileKnown, hPredictedCount, serialBoxelSize } from "./huntStarPredictor.js";
 import { boxelCubeLy, MASS_CODE_LETTERS, type MassCode } from "../shared/boxelAdvice.js";
 import { twoOptOrder } from "./tourOrder.js";
 import {
@@ -29,8 +25,26 @@ import {
   featureCellFor,
   galaxyCodesFor,
   loadFeatureTable,
+  targetKeyOf,
   type ExpeditionTarget,
 } from "./expeditionTargets.js";
+import { knownSystemsOf } from "./expeditionKnown.js";
+import { heliumField } from "./expeditionHelium.js";
+import { boxelsNamed, codesNamed, sectorCellOf, type SearchArea } from "./expeditionNames.js";
+import {
+  clearGenusValues,
+  DEFAULT_JUMP_RANGE_LY,
+  dtoOf,
+  GALAXY_REACH_LY,
+  genusValueTable,
+  lookedUpSize,
+  recordedInBoxels,
+  recordedNear,
+  shareInGenus,
+  type ExpeditionDeps,
+} from "./expeditionRows.js";
+import type { BoxelNameFilter } from "../shared/boxelNameFilter.js";
+import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
 import type {
   CandidateStarDTO,
   ExpeditionBoxelDTO,
@@ -48,159 +62,30 @@ import {
   boxelsWithin,
   candidateParts,
   EXPEDITION_CODES,
-  evPerJump,
   GALAXY_CODES,
-  genusKey,
-  genusValues,
   loadEvTable,
   loadSectorNames,
   gridIdOf,
   RecordedCounter,
   systemPrefixOf,
-  type EvTable,
   type ExpeditionBoxel,
 } from "./expedition.js";
 import { barrenIn, barrenNumbersIn, loadBarrenTable } from "./boxelBarren.js";
-import { huntLookupFor, huntLookupRevision, knownTargetsIn, lookupSystems } from "./galaxyHuntLookups.js";
+import { boxelFinished, huntLookupFor, huntLookupRevision, knownTargetsIn, lookupSystems, systemStateOf } from "./galaxyHuntLookups.js";
+
+export { DEFAULT_JUMP_RANGE_LY, type ExpeditionDeps } from "./expeditionRows.js";
 
 type Xyz = { x: number; y: number; z: number };
 
 export const MAX_RADIUS_LY = 3000;
 export const DEFAULT_RADIUS_LY = 1000;
 export const MAX_FIELD_BOXELS = 500;
-/** Used when the journals have not shown a jump range yet. */
-export const DEFAULT_JUMP_RANGE_LY = 50;
 /** A route's corridor: boxels within this of the line from A to B. */
 export const DEFAULT_ROUTE_WIDTH_LY = 250;
 export const MAX_ROUTE_WIDTH_LY = 1000;
 const CACHE_MS = 10 * 60_000;
-/** A whole-galaxy hunt counts recorded systems this far from the ship: everywhere. */
-const GALAXY_REACH_LY = 1_000_000;
 /** Boxels scored between two yields of a sliced pass (a whole-galaxy hunt scores 105k). */
 const BOXELS_PER_STEP = 2048;
-
-export interface ExpeditionDeps {
-  root: string;
-  index: BioIndex | null;
-  prices: PriceIndex;
-  species: readonly SpeciesEntry[];
-  regionMap: RegionMapData | null;
-  catalogue: SpatialCatalogue | null;
-}
-
-/** How often each species is logged (EDAstro's codex counts over every mass code), by lower-case name. */
-let logCounts: Map<string, number> | null = null;
-function logCountsByName(): Map<string, number> {
-  if (logCounts) return logCounts;
-  logCounts = new Map();
-  for (const m of Object.values(BOXEL_BIO_RATES)) {
-    for (const [k, n] of Object.entries(m.all.hits)) {
-      if (!k.startsWith("sp:")) continue;
-      const name = k.slice(3).toLowerCase();
-      logCounts.set(name, (logCounts.get(name) ?? 0) + n);
-    }
-  }
-  return logCounts;
-}
-
-let valueMemo: { species: readonly SpeciesEntry[]; prices: PriceIndex; values: number[] } | null = null;
-function genusValueTable(table: EvTable, deps: ExpeditionDeps): number[] {
-  if (valueMemo?.species === deps.species && valueMemo.prices === deps.prices) return valueMemo.values;
-  const counts = logCountsByName();
-  const values = genusValues(
-    table.genera,
-    deps.species.map((e) => ({ genus: e.genus ?? "", name: e.displayName, price: lookupPrice(deps.prices, e.displayName, e.id) })),
-    (name) => counts.get(name.toLowerCase()) ?? 0,
-  );
-  valueMemo = { species: deps.species, prices: deps.prices, values };
-  return values;
-}
-
-/** A species' share of its genus by codex log counts (all mass codes), 0 when it has none logged. */
-function shareInGenus(entry: SpeciesEntry, species: readonly SpeciesEntry[]): number {
-  const counts = logCountsByName();
-  const g = genusKey(entry.genus ?? "");
-  const total = species.filter((e) => genusKey(e.genus ?? "") === g).reduce((a, e) => a + (counts.get(e.displayName.toLowerCase()) ?? 0), 0);
-  return total > 0 ? (counts.get(entry.displayName.toLowerCase()) ?? 0) / total : 0;
-}
-
-/**
- * A whole-galaxy hunt's recorded counts per index and codes (review R11): they reach everywhere, so they do not depend
- * on the ship's position, and the HUD's hunt line asks again on every jump. Only the distances are worked out again.
- */
-const galaxyRecorded = new WeakMap<BioIndex, Map<string, Promise<RecordedCounter>>>();
-
-/** Recorded systems per boxel near the field: the galaxy index, one sliced pass. */
-async function recordedNear(index: BioIndex | null, from: Xyz, radiusLy: number, codes: readonly MassCode[]): Promise<RecordedCounter> {
-  if (index && radiusLy >= GALAXY_REACH_LY) {
-    let byCodes = galaxyRecorded.get(index);
-    if (!byCodes) galaxyRecorded.set(index, (byCodes = new Map()));
-    const key = codes.join("");
-    let counted = byCodes.get(key);
-    if (!counted) {
-      // Counted round the galaxy's middle: with this reach every point is in, wherever the ship is.
-      counted = countRecorded(index, { x: 0, y: 0, z: 25_000 }, radiusLy, codes);
-      byCodes.set(key, counted);
-      counted.catch(() => byCodes!.delete(key));
-    }
-    return counted;
-  }
-  return countRecorded(index, from, radiusLy, codes);
-}
-
-async function countRecorded(index: BioIndex | null, from: Xyz, radiusLy: number, codes: readonly MassCode[]): Promise<RecordedCounter> {
-  const counter = new RecordedCounter(from, radiusLy, codes);
-  if (!index || !codes.length) return counter;
-  const n = index.systemCount;
-  const codeAt = index.massCodeAt?.bind(index);
-  const each = (i: number, x: number, y: number, z: number) => counter.add(x, y, z, codeAt ? MASS_CODE_LETTERS[codeAt(i)] : null);
-  function* pass(): Generator<void, void> {
-    if (!index!.forEachPointIn) {
-      index!.forEachPoint(each);
-      return;
-    }
-    for (let from0 = 0; from0 < n; from0 += SLICE) {
-      index!.forEachPointIn(from0, Math.min(n, from0 + SLICE), each);
-      yield;
-    }
-  }
-  await runSliced(pass());
-  return counter;
-}
-
-function dtoOf(
-  b: ExpeditionBoxel,
-  region: string | null,
-  s: ReturnType<typeof boxelEV>,
-  recorded: number,
-  jumpRangeLy: number,
-  visited = 0,
-  /** On a route: the extra distance of going by the boxel, which is what the jumps to reach it cost. */
-  detourLy?: number,
-): ExpeditionBoxelDTO {
-  const per = evPerJump(s, detourLy ?? b.distanceLy, jumpRangeLy);
-  const r1 = (v: number) => Math.round(v * 10) / 10;
-  return {
-    key: boxelKey(b),
-    code: b.code,
-    name: b.name,
-    mixed: b.mixed,
-    center: { x: r1(b.center.x), y: r1(b.center.y), z: r1(b.center.z) },
-    cubeLy: b.cubeLy,
-    distanceLy: Math.round(b.distanceLy),
-    ...(b.here ? { here: true as const } : {}),
-    region,
-    systems: Math.round(s.systems),
-    pBio: Math.round(s.pBio * 10000) / 10000,
-    recorded,
-    visited,
-    ...(s.barren > 0 ? { barren: s.barren } : {}),
-    ev: Math.round(s.ev),
-    jumps: per.jumps,
-    evPerJump: Math.round(per.evPerJump),
-    topGenera: s.topGenera.map((g) => ({ genus: g.genus, share: Math.round(g.share * 100) / 100 })),
-  };
-}
 
 /**
  * The catalogue cut down to the points that can decide a gate inside the field: within the radius plus the
@@ -287,6 +172,7 @@ type GalaxyBase = {
   rows: { d: ExpeditionBoxelDTO; own: number }[];
   passing: number;
   bubbleOut: number;
+  finishedOut: number;
   skipped: MassCode[];
   checked: number;
   /** The Spansh look-ups the scores used, by boxel key (its prefix, lookSig): one that lands or changes scores again. */
@@ -352,7 +238,7 @@ function rankGalaxy(
 
 export function clearExpeditionCache(): void {
   fieldCache.clear();
-  valueMemo = null;
+  clearGenusValues();
   // A species or price reload re-scores the hunt at once, not up to 10 minutes later (review 2026-12-11 H2).
   galaxyBases = new WeakMap();
 }
@@ -391,6 +277,12 @@ export async function expeditionField(
      * predictor does not count are counted whole.
      */
     visitShare?: number;
+    /** Only the boxels this name can mean; with a sector in it, all of that sector's, wherever the ship is. */
+    name?: BoxelNameFilter | null;
+    /** Leave out the boxels a look-up shows finished (galaxyHuntLookups.ts `boxelFinished`). */
+    open?: boolean;
+    /** A helium search's order: the nearest first, or the highest. */
+    first?: "near" | "high";
   },
   deps: ExpeditionDeps,
 ): Promise<ExpeditionFieldDTO> {
@@ -399,21 +291,29 @@ export async function expeditionField(
   const entry = q.speciesId ? (deps.species.find((e) => e.id === q.speciesId) ?? null) : null;
   const limit = Math.max(1, Math.min(MAX_FIELD_BOXELS, q.limit ?? MAX_FIELD_BOXELS));
   const target: ExpeditionTarget = q.target ?? { kind: "exobio" };
-  const features = target.kind === "exobio" ? null : loadFeatureTable(deps.root);
-  const galaxy = q.galaxy === true;
+  const features = target.kind === "exobio" || target.kind === "helium" ? null : loadFeatureTable(deps.root);
+  const name = q.name ?? null;
+  const names = loadSectorNames(deps.root);
+  const sector = name?.sector ? sectorCellOf(names, name.sector) : null;
+  // A sector's name says where to look: not round the ship, nor over the galaxy.
+  const galaxy = q.galaxy === true && !sector;
   const visitShare = target.kind === "star" ? visitShareOf(q.visitShare) : 0;
   const askedGalaxyCodes = (q.codes ?? []).filter((c) => GALAXY_CODES.includes(c));
-  const codes = galaxy
-    ? askedGalaxyCodes.length
-      ? askedGalaxyCodes
-      : features
-        ? galaxyCodesFor(target, features, GALAXY_CODES)
-        : [...GALAXY_CODES]
-    : q.codes?.length
-      ? q.codes
-      : [...EXPEDITION_CODES];
-  const targetKey = target.kind === "body" ? `body:${target.body}` : target.kind === "star" ? `star:${target.star}` : target.kind === "value" ? `value:${target.minM}` : "exobio";
-  const to = galaxy ? null : (q.to ?? null);
+  const codes = ((): MassCode[] => {
+    if (name) {
+      if (name.code) return [name.code];
+      if (!galaxy) return codesNamed(name, q.codes?.length ? q.codes : EXPEDITION_CODES);
+      if (askedGalaxyCodes.length) return codesNamed(name, askedGalaxyCodes);
+      // The sizes the name can stand for, and of those where the target is commonest: "GG-G" is never a g or an h boxel.
+      const able = codesNamed(name, EXPEDITION_CODES);
+      return features ? galaxyCodesFor(target, features, able) : able;
+    }
+    if (!galaxy) return q.codes?.length ? q.codes : [...EXPEDITION_CODES];
+    if (askedGalaxyCodes.length) return askedGalaxyCodes;
+    return features ? galaxyCodesFor(target, features, GALAXY_CODES) : [...GALAXY_CODES];
+  })();
+  const targetKey = targetKeyOf(target);
+  const to = q.galaxy || sector ? null : (q.to ?? null);
   const widthLy = Math.max(50, Math.min(MAX_ROUTE_WIDTH_LY, q.widthLy || DEFAULT_ROUTE_WIDTH_LY));
   const parts = [
     galaxy ? "galaxy" : "",
@@ -425,10 +325,39 @@ export async function expeditionField(
     visitShare,
     // Scored again when a Spansh look-up of one of its boxels comes in.
     huntLookupRevision(),
+    name?.text.toLowerCase() ?? "",
+    q.open ? 1 : 0,
+    // A helium search reads his own scans too.
+    ...(target.kind === "helium" ? [q.first ?? "near", deps.store?.historyRevision ?? "", deps.store?.visitedSystems.size ?? "", deps.store?.explorationScans.size ?? ""] : []),
   ];
   const key = parts.join("|");
   const hit = fieldCache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  const keep = (value: ExpeditionFieldDTO): ExpeditionFieldDTO => {
+    fieldCache.set(key, { at: Date.now(), value });
+    if (fieldCache.size > 16) fieldCache.delete(fieldCache.keys().next().value!);
+    return value;
+  };
+  if (target.kind === "helium")
+    return keep(
+      await heliumField(
+        {
+          from: q.from,
+          jumpRangeLy,
+          min: target.min,
+          first: q.first ?? "near",
+          name,
+          open: q.open === true,
+          limit,
+          radiusLy,
+          to,
+          widthLy,
+          galaxy: q.galaxy === true,
+          visitedPoints: q.visitedPoints ?? [],
+        },
+        deps,
+      ),
+    );
   // The galaxy's scores leave out the place (3-5), the jump range (7) and the limit (11): see galaxyBase.
   const baseKey = parts.filter((_, i) => ![3, 4, 5, 7, 11].includes(i)).join("|");
   const galaxyBase = galaxyBaseFor(deps.index);
@@ -447,28 +376,48 @@ export async function expeditionField(
 
   const table = loadEvTable(deps.root);
   const barrenTable = loadBarrenTable(deps.root);
-  const names = loadSectorNames(deps.root);
   const genusValue = genusValueTable(table, deps);
   // A sphere round the ship, or a tube along the route (plan 5.2); the recorded systems are counted in a
   // sphere that holds either.
-  const along = to ? boxelsAlong(q.from, to, widthLy, codes, names) : null;
+  const along = to && !name ? boxelsAlong(q.from, to, widthLy, codes, names) : null;
+  const area: SearchArea = sector
+    ? { kind: "sector", from: q.from, ...sector }
+    : galaxy
+      ? { kind: "galaxy", from: q.from }
+      : to
+        ? { kind: "route", from: q.from, to, widthLy }
+        : { kind: "sphere", from: q.from, radiusLy };
   const { boxels, skipped } = reuse
     ? { boxels: [] as ExpeditionBoxel[], skipped: kept!.skipped }
-    : galaxy
-      ? { boxels: boxelsInGalaxy(codes, names, q.from), skipped: [] as MassCode[] }
-      : (along ?? boxelsWithin(q.from, radiusLy, codes, names));
-  const mid = to ? { x: (q.from.x + to.x) / 2, y: (q.from.y + to.y) / 2, z: (q.from.z + to.z) / 2 } : q.from;
+    : name
+      ? name.sector && !sector
+        ? { boxels: [] as ExpeditionBoxel[], skipped: [] as MassCode[] }
+        : boxelsNamed(name, area, codes, names)
+      : galaxy
+        ? { boxels: boxelsInGalaxy(codes, names, q.from), skipped: [] as MassCode[] }
+        : (along ?? boxelsWithin(q.from, radiusLy, codes, names));
+  const mid = sector
+    ? {
+        x: SECTOR_ORIGIN.x + (sector.cell[0] + 0.5) * SECTOR_SIZE_LY,
+        y: SECTOR_ORIGIN.y + (sector.cell[1] + 0.5) * SECTOR_SIZE_LY,
+        z: SECTOR_ORIGIN.z + (sector.cell[2] + 0.5) * SECTOR_SIZE_LY,
+      }
+    : to
+      ? { x: (q.from.x + to.x) / 2, y: (q.from.y + to.y) / 2, z: (q.from.z + to.z) / 2 }
+      : q.from;
   /*
     A route keeps boxels whose centre is up to the width plus a half-diagonal past either end (boxelsAlong), so their
     systems reach one more half-diagonal: the counters (which add one half-diagonal themselves) are given the other.
   */
   const halfDiag = Math.max(0, ...codes.map((c) => (boxelCubeLy(c) * Math.sqrt(3)) / 2));
-  const reach = galaxy
-    ? GALAXY_REACH_LY
-    : to
-      ? Math.hypot(to.x - q.from.x, to.y - q.from.y, to.z - q.from.z) / 2 + widthLy + halfDiag
-      : radiusLy;
-  const recorded = await recordedNear(deps.index, mid, reach, codes.filter((c) => !skipped.includes(c)));
+  const reach = sector
+    ? (SECTOR_SIZE_LY * Math.sqrt(3)) / 2
+    : galaxy
+      ? GALAXY_REACH_LY
+      : to
+        ? Math.hypot(to.x - q.from.x, to.y - q.from.y, to.z - q.from.z) / 2 + widthLy + halfDiag
+        : radiusLy;
+  const recorded = name ? await recordedInBoxels(deps.index, boxels) : await recordedNear(deps.index, mid, reach, codes.filter((c) => !skipped.includes(c)));
   const mine = new RecordedCounter(mid, reach, codes.filter((c) => !skipped.includes(c)));
   for (const p of q.visitedPoints ?? []) mine.add(p.x, p.y, p.z, p.code);
   const share = entry ? shareInGenus(entry, deps.species) : 0;
@@ -486,6 +435,7 @@ export async function expeditionField(
   // A Stars hunt leaves the Bubble out (owner 2026-12-04, shared/bubble.ts): Frontier changes things there.
   const skipBubble = target.kind === "star";
   let bubbleOut = 0;
+  let finishedOut = 0;
   // In slices: a whole-galaxy hunt scores 105k boxels on the app's own thread (the server runs in Electron's main process).
   function* scoreAll(): Generator<void, void> {
     let step = 0;
@@ -504,6 +454,10 @@ export async function expeditionField(
       const prefix = b.name ? systemPrefixOf(b.name) : null;
       const look = prefix ? huntLookupFor(prefix) : null;
       if (look && galaxy) looked.set(boxelKey(b), { prefix: prefix!, sig: lookSig(look) });
+      if (q.open && boxelFinished(look)) {
+        finishedOut++;
+        continue;
+      }
       const systems = lookedUpSize(look, b, deps.root);
       const s = boxelEV(b, { table, region, genusValue, recorded: rec, visited: vis, barren, systems });
       const routed = b as typeof b & { detourLy?: number; offLy?: number; t?: number };
@@ -554,7 +508,8 @@ export async function expeditionField(
           // Already found there (owner 2026-11-24): ranked lower by what was found, and kept in the list.
           const found = knownTargetsIn(look, target);
           if (predicted == null) m = Math.max(0, m - (found ?? 0));
-          dto.spansh = { known: spanshKnown, ...(found != null ? { found } : {}), fetchedAt: look.fetchedAt, ...(look.source ? { source: look.source } : {}) };
+          const whole = Object.values(lookupSystems(look)).filter((f) => systemStateOf(f) === "whole").length;
+          dto.spansh = { known: spanshKnown, ...(found != null ? { found } : {}), whole, fetchedAt: look.fetchedAt, ...(look.source ? { source: look.source } : {}) };
         } else if (!(m > 0)) continue;
         dto.matches = Math.round(m * 1000) / 1000;
         dto.matchesPerJump = Math.round((m / dto.jumps) * 10000) / 10000;
@@ -588,11 +543,12 @@ export async function expeditionField(
       */
       const now = Date.now();
       for (const [k, b] of galaxyBase) if (now - b.at >= CACHE_MS) galaxyBase.delete(k);
-      galaxyBase.set(baseKey, { at: now, rows, passing, bubbleOut, skipped, checked: boxels.length, looked });
+      galaxyBase.set(baseKey, { at: now, rows, passing, bubbleOut, finishedOut, skipped, checked: boxels.length, looked });
       while (galaxyBase.size > 2) galaxyBase.delete(galaxyBase.keys().next().value!);
     } else {
       passing = kept!.passing;
       bubbleOut = kept!.bubbleOut;
+      finishedOut = kept!.finishedOut;
     }
     const top = ranked ?? rankGalaxy(rows, q.from, jumpRangeLy, rankBy, limit);
     scored.length = 0;
@@ -614,6 +570,10 @@ export async function expeditionField(
     skipped,
     ...(bubbleOut > 0 ? { bubbleOut } : {}),
     ...(visitShare > 0 ? { visitShare } : {}),
+    ...(name ? { name: name.text } : {}),
+    ...(sector ? { sector: sector.name } : {}),
+    ...(name?.sector && !sector ? { noSector: name.sector } : {}),
+    ...(q.open ? { open: true as const, ...(finishedOut ? { finishedOut } : {}) } : {}),
     species: entry?.id ?? null,
     target: targetKey,
     to: to ? { x: to.x, y: to.y, z: to.z } : null,
@@ -632,9 +592,7 @@ export async function expeditionField(
     boxels: scored.slice(0, limit),
     builtAt: table.builtAt,
   };
-  fieldCache.set(key, { at: Date.now(), value });
-  if (fieldCache.size > 16) fieldCache.delete(fieldCache.keys().next().value!);
-  return value;
+  return keep(value);
 }
 
 /** Stops in flying order from the ship: nearest first, then 2-opt; straight-line legs and jump estimates. */
@@ -661,21 +619,6 @@ export function expeditionPlan(
     return { key: boxelKey(b), name: b.name, center: b.center, legLy: Math.round(legLy), legJumps, ev: q.evOf?.(boxelKey(b)) ?? null };
   });
   return { from: q.from, jumpRangeLy, stops: out, totalLy: Math.round(totalLy), totalJumps };
-}
-
-/**
- * A boxel's own size from the numbers a Spansh look-up knows (and, for an h boxel, the Wolf-Rayet table's), by the
- * serial estimate (huntStarPredictor.ts serialBoxelSize): null under 5 numbers known or with no look-up, and the tables
- * decide (plan-1.4.5 §4h; owner 2026-12-05 for exobiology and every hunt).
- */
-function lookedUpSize(look: ReturnType<typeof huntLookupFor>, b: { code: string; name: string | null }, root: string): number | null {
-  const nums = new Set<number>();
-  if (look) for (const n of Object.keys(lookupSystems(look))) if (/^\d+$/.test(n)) nums.add(Number(n));
-  if (b.code === "h" && b.name) for (const n of hFileKnown(root, systemPrefixOf(b.name))?.known ?? []) nums.add(n);
-  if (nums.size < SERIAL_FROM_KNOWN) return null;
-  let highest = -1;
-  for (const n of nums) if (n > highest) highest = n;
-  return serialBoxelSize(highest, nums.size);
 }
 
 /**
@@ -737,6 +680,7 @@ export function expeditionCandidates(
   },
   deps: ExpeditionDeps,
 ): ExpeditionCandidatesDTO | null {
+  // The systems somebody has been to are listed too, by how far they are explored.
   const table = loadEvTable(deps.root);
   const names = loadSectorNames(deps.root);
   const b = boxelFromKey(key, names, q.from);
@@ -811,6 +755,7 @@ export function expeditionCandidates(
     maybeCount: parts.maybeCount,
     highestKnown: parts.highestKnown,
     estimate: Math.ceil(size),
+    ...knownSystemsOf(b, deps.store ?? null),
     knownSystems: known.size,
   };
 }

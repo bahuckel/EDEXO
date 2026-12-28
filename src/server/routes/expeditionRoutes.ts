@@ -2,6 +2,9 @@
  * Expedition planner routes (plan 2.4, 2026-10-11): `/api/expedition/field`, `/plan`, `/boxel`. The work is
  * in `expeditionService.ts`; this file reads the query and finds the ship.
  *
+ * `field` also takes `name` (a boxel's name, whole or in part: shared/boxelNameFilter.ts), `open=1` (leave out the
+ * boxels a look-up shows finished) and `target=helium:<min %>` with `first=near|high` (expeditionHelium.ts).
+ *
  * `field`: `?x&y&z` (default the ship), `radius` (ly, at most 3,000), `species` (a species id: target-species
  * mode), `minEv`, `limit`, `codes` (mass codes, default c–h). `plan`: `?stops=<key>;<key>…` (at most 20; a
  * key holds commas, so the stops are split on semicolons).
@@ -27,6 +30,7 @@ import { heldIndexReader } from "../boxelIndexSlice.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { massCodeOfSystem } from "../../shared/id64.js";
 import type { MassCode } from "../../shared/boxelAdvice.js";
+import { parseBoxelNameFilter } from "../../shared/boxelNameFilter.js";
 import { systemPrefixOf } from "../expedition.js";
 import { boxelStarSet } from "../boxelStars.js";
 import {
@@ -53,6 +57,11 @@ import { errorText } from "../errorText.js";
 import { pointFromQuery } from "./httpHelpers.js";
 
 type Xyz = { x: number; y: number; z: number };
+
+/** The parts of a search every target takes: the boxel's name, "Not fully explored", and a helium search's order. */
+function more(q: { name?: unknown; open?: unknown; first?: unknown }): { name: ReturnType<typeof parseBoxelNameFilter>; open: boolean; first: "near" | "high" } {
+  return { name: parseBoxelNameFilter(q.name), open: q.open === "1", first: q.first === "high" ? "high" : "near" };
+}
 
 let prices: { root: string; idx: PriceIndex } | null = null;
 function priceIndex(root: string): PriceIndex {
@@ -114,6 +123,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
     const root = getProjectRoot();
     return {
       root,
+      store: opts.getJournalStore?.() ?? null,
       index: withIndex === "peek" ? peekBioIndex() : withIndex ? await loadBioIndexAsync() : null,
       prices: priceIndex(root),
       species: getCachedSpeciesDatabase().species,
@@ -153,23 +163,38 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
             visitShare: Number(req.query.visit) / 100 || 0,
             to: pointFromQuery({ x: req.query.toX, y: req.query.toY, z: req.query.toZ }, null),
             widthLy: Number(req.query.width) || undefined,
+            ...more(req.query),
           },
           await deps(req.query.light === "1" ? "peek" : true),
         );
-      if (!galaxy) return void res.json(field);
+      const helium = field.target?.startsWith("helium:") === true;
+      const lookUp = () =>
+        queueHuntLookups(
+          // A whole-galaxy hunt's nearest boxels; else (and for helium) the first of the list, which are the ones on show.
+          (helium || !galaxy ? field.boxels : [...field.boxels].sort((a, b) => a.distanceLy - b.distanceLy)).filter((b) => b.name).map((b) => systemPrefixOf(b.name!)),
+        );
+      if (!galaxy) {
+        /*
+          Whether a boxel is finished only a look-up says, so the first ones of a search for helium, by name or for
+          unfinished ones are looked up as a whole-galaxy hunt's are.
+        */
+        if (req.query.light === "1" || (!helium && !field.name && !field.open)) return void res.json(field);
+        lookUp();
+        return void res.json({ ...field, lookups: huntLookupState() });
+      }
       // The HUD's own ask (light) scores the hunt again from the ship; it starts nothing.
       if (req.query.light === "1") return void res.json({ ...field, lookups: huntLookupState() });
       // Looking for bodies or stars, its nearest listed boxels go to Spansh one at a time (server/galaxyHuntLookups.ts),
       // and the HUD shows its best one.
       if (field.target && field.target !== "exobio") {
         // hud=0: the drawer's hunt was stopped for the HUD; asked again (look-ups, a jump) it stays stopped.
-        if (req.query.hud !== "0") rememberHunt(field.target, typeof req.query.codes === "string" ? req.query.codes : null, field.visitShare ?? 0);
-        queueHuntLookups(
-          field.boxels
-            .filter((b) => b.name)
-            .sort((a, b) => a.distanceLy - b.distanceLy)
-            .map((b) => systemPrefixOf(b.name!)),
-        );
+        if (req.query.hud !== "0" && !field.noSector)
+          rememberHunt(field.target, typeof req.query.codes === "string" ? req.query.codes : null, field.visitShare ?? 0, {
+            ...(field.name ? { name: field.name } : {}),
+            ...(field.open ? { open: true } : {}),
+            ...(field.helium ? { first: field.helium.first } : {}),
+          });
+        lookUp();
       }
       res.json({ ...field, lookups: huntLookupState() });
     } catch (e) {
@@ -198,6 +223,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
           target,
           ...(hunt.codes ? { codes: parseCodes(hunt.codes) } : {}),
           visitShare: hunt.visitShare,
+          ...more({ name: hunt.more?.name, open: hunt.more?.open ? "1" : "", first: hunt.more?.first }),
         },
         await deps("peek"),
       );
@@ -207,9 +233,22 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
       res.json({
         hunt: {
           target: hunt.target,
-          label: target.kind === "star" ? starTargetWords(target.star) : target.kind === "body" ? (BODY_KINDS.find((k) => k.key === target.body)?.label ?? target.body) : `worth ${hunt.target.slice(6)} M`,
+          label:
+            target.kind === "star"
+              ? starTargetWords(target.star)
+              : target.kind === "body"
+                ? (BODY_KINDS.find((k) => k.key === target.body)?.label ?? target.body)
+                : target.kind === "helium"
+                  ? "helium"
+                  : `worth ${hunt.target.slice(6)} M`,
           boxel: b
-            ? { name: b.name ?? `${b.code} boxel`, distanceLy: b.distanceLy, matches: b.matches ?? 0, ...(b.spansh ? { spansh: b.spansh } : {}) }
+            ? {
+                name: b.name ?? `${b.code} boxel`,
+                distanceLy: b.distanceLy,
+                matches: b.matches ?? 0,
+                ...(b.spansh ? { spansh: b.spansh } : {}),
+                ...(b.helium ? { helium: b.helium } : {}),
+              }
             : null,
         },
       });

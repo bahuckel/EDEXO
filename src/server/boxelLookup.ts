@@ -21,6 +21,7 @@ import {
   STAR_CLASSES,
   starClassIndex,
 } from "../shared/galaxyTraits.js";
+import { hasNumberGap } from "../shared/bodyNumbers.js";
 import { NOTABLE_KINDS, notableKindFor, type NotableKind } from "../shared/notices.js";
 import { toJournalPlanetClass } from "../shared/normalise/planetClass.js";
 import { isTerraformableState } from "../shared/terraformState.js";
@@ -62,6 +63,12 @@ export interface LookupSystemFacts {
   bodyCount: number;
   /** The count is a honk's for certain: higher than the bodies listed. Else it may be only the bodies found so far. */
   honked?: true;
+  /** With `honked`: how many bodies are listed. Records before 1.4.11 have none. */
+  listed?: number;
+  /** The game's own count was reported, so a count not above the listed bodies is all of them (EDEXO-API only). */
+  counted?: true;
+  /** The bodies' numbers have a hole (shared/bodyNumbers.ts): one is still to be found, counted or not. */
+  gaps?: true;
   notables: BoxelNotableDTO[];
   bodyTypes: string[];
   /** Species commanders logged there (Spansh landmarks of the exobiology genera). */
@@ -211,13 +218,17 @@ export function spanshSearchSystemFacts(
     if (ti >= 0) bodyTypes.add(BODY_TRAITS[ti]!.key);
     if (isTerraformableState(str(b.terraforming_state))) bodyTypes.add("terraformable");
   }
+  const sysName = str(s.name);
+  const gaps = hasNumberGap(bodies.map((b) => (sysName && str(b.name).startsWith(`${sysName} `) ? str(b.name).slice(sysName.length) : null)));
   return {
     ...(typeof s.id64 === "number" && Number.isSafeInteger(s.id64) ? { id64: s.id64 } : {}),
     mainStar: main ? starLabel(str(main.subtype)) : null,
     otherStars: others.map((b) => starLabel(str(b.subtype))),
     starClasses,
     bodyCount: typeof s.body_count === "number" ? Math.max(s.body_count, bodies.length) : bodies.length,
-    ...(typeof s.body_count === "number" && s.body_count > bodies.length ? { honked: true as const } : {}),
+    ...(typeof s.body_count === "number" && s.body_count > bodies.length ? { honked: true as const, listed: bodies.length } : {}),
+    ...(typeof s.fss_count === "number" ? { counted: true as const } : {}),
+    ...(gaps ? { gaps: true as const } : {}),
     notables: NOTABLE_KINDS.filter((k) => count.has(k.key)).map((k) => ({
       kind: k.key,
       n: count.get(k.key)!,

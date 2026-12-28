@@ -8,7 +8,7 @@
 import type { BoxelLookupRecord, BoxelLookupService, LookupSystemFacts } from "./boxelLookup.js";
 import { LOOKUP_GAP_MS, starLabel } from "./boxelLookup.js";
 import type { ExpeditionTarget } from "./expeditionTargets.js";
-import type { KnownBodiesDTO } from "../shared/dto/expedition.js";
+import type { KnownBodiesDTO, KnownSystemStateDTO } from "../shared/dto/expedition.js";
 import { inStarGroup, starGroupOfTarget } from "../shared/starGroups.js";
 
 /**
@@ -27,7 +27,15 @@ export interface GalaxyHunt {
   target: string;
   codes: string | null;
   visitShare: number;
+  /** The search's name ("Gludge GG-"), its "Not fully explored" and its order, as the drawer sent them. */
+  more?: HuntMore;
   known?: { dto: KnownBodiesDTO; genus: string | null; visitedBefore: ReadonlySet<string> };
+}
+
+export interface HuntMore {
+  name?: string;
+  open?: boolean;
+  first?: "near" | "high";
 }
 
 /** Moves when a hunt starts, changes or stops: in the snapshot, so the HUD asks again at once (owner 2026-12-04). */
@@ -43,9 +51,10 @@ export function huntRevision(): number {
   return huntRevisionN;
 }
 
-export function rememberHunt(target: string, codes: string | null, visitShare = 0): void {
-  if (lastHunt?.target === target && lastHunt.codes === codes && lastHunt.visitShare === visitShare) return;
-  lastHunt = { target, codes, visitShare };
+export function rememberHunt(target: string, codes: string | null, visitShare = 0, more: HuntMore = {}): void {
+  const same = (a: HuntMore = {}): boolean => (a.name ?? "") === (more.name ?? "") && !a.open === !more.open && (a.first ?? "near") === (more.first ?? "near");
+  if (lastHunt?.target === target && lastHunt.codes === codes && lastHunt.visitShare === visitShare && same(lastHunt.more)) return;
+  lastHunt = { target, codes, visitShare, ...(more.name || more.open || more.first ? { more } : {}) };
   huntRevisionN++;
   onHuntChange?.();
 }
@@ -132,6 +141,29 @@ export function lookupSystems(record: BoxelLookupRecord): Record<string, LookupS
   return record.edsmExtra ? { ...record.edsmExtra, ...record.systems } : record.systems;
 }
 
+/** How far a known system has been explored: see {@link KnownSystemStateDTO}. */
+export function systemStateOf(f: LookupSystemFacts): KnownSystemStateDTO {
+  if (!(f.bodyCount > 0)) return "none";
+  if (f.honked || f.gaps) return "open";
+  return f.counted ? "whole" : "unsure";
+}
+
+/**
+ * Nothing left to explore in the boxel as far as a finished look-up can tell: every number up to the highest known one
+ * is known, each of them whole, and enough of them (5, as for the boxel's size) that a higher one would have shown.
+ */
+export function boxelFinished(record: BoxelLookupRecord | null): boolean {
+  if (!record) return false;
+  const systems = Object.entries(lookupSystems(record));
+  if (systems.length < 5) return false;
+  let highest = 0;
+  for (const [n, f] of systems) {
+    if (systemStateOf(f) !== "whole") return false;
+    highest = Math.max(highest, Number(n));
+  }
+  return highest + 1 <= systems.length;
+}
+
 /** Moves each time a look-up finishes, so a cached hunt is scored again with it. */
 export function huntLookupRevision(): number {
   return revision;
@@ -141,6 +173,9 @@ export function huntLookupState(): { queued: number; done: number } {
   return { queued: queue.length + (running ? 1 : 0), done };
 }
 
+/** The boxels the last list put in the queue, which the next one takes out again. */
+let listed = new Set<string>();
+
 /** Looks up these boxels (nearest first), the ones without a fresh look-up, in place of any still waiting. */
 export function queueHuntLookups(prefixes: readonly string[]): void {
   if (!service) return;
@@ -148,9 +183,10 @@ export function queueHuntLookups(prefixes: readonly string[]): void {
   const key = nearest.join("|");
   if (key === queuedFor) return;
   queuedFor = key;
-  // A boxel asked for on its own (queueHuntLookup) keeps its place in front.
-  const asked = queue.filter((p) => !nearest.includes(p));
+  // A boxel asked for on its own (queueHuntLookup) keeps its place in front; the last list's go.
+  const asked = queue.filter((p) => !listed.has(p) && !nearest.includes(p));
   queue = [...asked, ...nearest.filter((p) => !service!.get(p))];
+  listed = new Set(nearest);
   done = 0;
   if (!running) void run();
 }

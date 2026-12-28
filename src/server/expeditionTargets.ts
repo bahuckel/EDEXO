@@ -21,7 +21,9 @@ export type ExpeditionTarget =
   | { kind: "exobio" }
   | { kind: "body"; body: BodyKind }
   | { kind: "star"; star: string }
-  | { kind: "value"; minM: number };
+  | { kind: "value"; minM: number }
+  /** Boxels by what they read themselves, not by boxels like them: expeditionHelium.ts lists them. */
+  | { kind: "helium"; min: number };
 
 export const BODY_KINDS: { key: BodyKind; label: string; unit: string }[] = [
   { key: "elw", label: "Earth-like worlds", unit: "systems with one" },
@@ -123,7 +125,7 @@ export function expectedMatches(
   remaining: number,
   bio: { p: number; perBioSystem: number } = { p: 0, perBioSystem: 0 },
 ): number {
-  if (!cell || remaining <= 0 || target.kind === "exobio") return 0;
+  if (!cell || remaining <= 0 || target.kind === "exobio" || target.kind === "helium") return 0;
   if (target.kind === "body") {
     const b = cell.bodies[target.body];
     if (!b || cell.complete <= 0) return 0;
@@ -142,7 +144,7 @@ export function expectedMatches(
  * or more. Exobiology, or a target no code holds, keeps them all.
  */
 export function galaxyCodesFor(target: ExpeditionTarget, table: FeatureTable, among: readonly MassCode[]): MassCode[] {
-  if (target.kind === "exobio") return [...among];
+  if (target.kind === "exobio" || target.kind === "helium") return [...among];
   const share = (code: MassCode): number => {
     const cell = table.byMass[code];
     if (!cell || cell.complete <= 0) return 0;
@@ -190,7 +192,16 @@ export function parseTarget(raw: unknown): ExpeditionTarget {
     return { kind: "body", body: rest as BodyKind };
   if (kind === "star" && rest) return { kind: "star", star: rest.slice(0, 60) };
   if (kind === "value" && Number(rest) > 0) return { kind: "value", minM: Math.min(1000, Number(rest)) };
+  if (kind === "helium" && rest && Number(rest) >= 0) return { kind: "helium", min: Math.min(60, Number(rest)) };
   return { kind: "exobio" };
+}
+
+/** A target as the drawer, the caches and the HUD's hunt write it: what {@link parseTarget} reads. */
+export function targetKeyOf(t: ExpeditionTarget): string {
+  if (t.kind === "body") return `body:${t.body}`;
+  if (t.kind === "star") return `star:${t.star}`;
+  if (t.kind === "value") return `value:${t.minM}`;
+  return t.kind === "helium" ? `helium:${t.min}` : "exobio";
 }
 
 /* ------------------------------------------------------------------ the route from A to B */

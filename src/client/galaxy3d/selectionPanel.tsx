@@ -135,6 +135,7 @@ export function selectionPanel(selection: Selection | null, ctx: SelectionPanelC
         targetLabel={targetLabelOf(expField?.target)}
         target={expField?.target ?? null}
         visitShare={expField?.visitShare ?? 0}
+        openOnly={expField?.open === true}
         ship={route?.position ?? null}
         inPlan={expPlanKeys.includes(b.key)}
         onTogglePlan={() =>

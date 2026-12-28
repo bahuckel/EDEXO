@@ -10,6 +10,7 @@ import {
   HUNT_LOOKUPS,
   huntLookupState,
   knownTargetsIn,
+  queueHuntLookup,
   queueHuntLookups,
   setGalaxyHuntLookupService,
 } from "../src/server/galaxyHuntLookups.js";
@@ -91,6 +92,18 @@ describe("the queue", () => {
     expect(svc.started).not.toContain("B1 h");
     expect(huntLookupState()).toEqual({ queued: 0, done: HUNT_LOOKUPS - 1 });
   });
+
+  it("drops the last search's waiting boxels for the next one's, but not one asked for on its own", async () => {
+    vi.useFakeTimers();
+    const svc = fakeService(new Map());
+    setGalaxyHuntLookupService(svc);
+    queueHuntLookups(["C1 h", "C2 h", "C3 h"]);
+    queueHuntLookup("Own h");
+    queueHuntLookups(["D1 h", "D2 h"]);
+    expect(huntLookupState().queued).toBe(4);
+    await vi.runAllTimersAsync();
+    expect(svc.started.slice().sort()).toEqual(["C1 h", "D1 h", "D2 h", "Own h"]);
+  });
 });
 
 describe("the hunt scored with a look-up", () => {
@@ -115,7 +128,7 @@ describe("the hunt scored with a look-up", () => {
     records.set(systemPrefixOf(top.name!), record(systemPrefixOf(top.name!), known));
     const after = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 71, target: BH, galaxy: true, codes: G, limit: 500 }, deps());
     const again = after.boxels.find((b) => b.key === top.key)!;
-    expect(again.spansh).toEqual({ known: 4, found: 2, fetchedAt: "2026-11-24T00:00:00.000Z" });
+    expect(again.spansh).toEqual({ known: 4, found: 2, whole: 0, fetchedAt: "2026-11-24T00:00:00.000Z" });
     expect(again.matches!).toBeLessThan(top.matches! - 2);
     expect(after.boxels.findIndex((b) => b.key === top.key)).toBeGreaterThan(0);
   });

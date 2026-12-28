@@ -5,8 +5,11 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ExpeditionDrawer, crShort, expeditionColours, expeditionSize, expeditionTip } from "../src/client/ExpeditionDrawer.js";
-import type { ExpeditionBoxelDTO, ExpeditionFieldDTO } from "../src/shared/dto/expedition.js";
+import { ExpeditionDrawer, crShort, expeditionColours, expeditionScore, expeditionSize, expeditionTip, spanshLine, targetLabelOf } from "../src/client/ExpeditionDrawer.js";
+import { ExpeditionKnownSystems, knownSystemWords } from "../src/client/ExpeditionKnownSystems.js";
+import { heliumStatus, searchedWhere, SearchNotes } from "../src/client/ExpeditionSearchRows.js";
+import { heliumRichWords, heliumSource } from "../src/shared/heliumWords.js";
+import type { ExpeditionBoxelDTO, ExpeditionFieldDTO, KnownSystemDetailDTO } from "../src/shared/dto/expedition.js";
 
 const boxel = (key: string, evPerJump: number, over: Partial<ExpeditionBoxelDTO> = {}): ExpeditionBoxelDTO => ({
   key, code: "d", name: `Swoilz ${key} d4`, mixed: false, center: { x: 0, y: 0, z: 0 }, cubeLy: 80, distanceLy: 120, region: "Inner Orion Spur",
@@ -40,6 +43,50 @@ describe("expedition drawer", () => {
     expect(t.note).toContain("12 yours");
     expect(expeditionTip(boxel("a", 1, { name: null }), false).title).toBe("d boxel (unnamed sector)");
     expect(crShort(2.89e9)).toBe("2.9 B");
+  });
+
+  it("says what a boxel reads in helium, measured or only expected, and ranks by it", () => {
+    const measured = boxel("a", 9e6, { helium: { pct: 33.62, from: "edastro", n: 1, rich: 0.85 } });
+    const expected = boxel("b", 1e6, { helium: { pct: 34.1, from: "star", n: 2, margin: 0.9 }, spansh: { known: 9, whole: 2, fetchedAt: "2026-12-20", source: "edexo-api" } });
+    expect(expeditionTip(measured, false, targetLabelOf("helium:29.5")).line).toBe("120 ly · 33.6 % helium, measured · about 300 systems");
+    expect(expeditionTip(expected, false).line).toContain("≈34.1 % helium expected");
+    expect(expeditionScore(expected, false)).toBeGreaterThan(expeditionScore(measured, false));
+    expect(spanshLine(expected)).toBe(" · EDEXO-API: 9 known · 2 fully explored");
+    expect(heliumSource(measured.helium!)).toBe("measured by other commanders in 1 system there (EDAstro)");
+    expect(heliumSource(expected.helium!)).toBe("expected from 2 main stars there, give or take 0.9; no gas giant has been read yet");
+    expect(heliumSource({ pct: 31, from: "scan", n: 3 })).toBe("measured in your own gas giant scans in 3 systems there");
+    expect(heliumRichWords(measured.helium!)).toContain("85 %");
+    expect(heliumRichWords(expected.helium!)).toBe("");
+  });
+
+  it("says what a helium or name search looked through, and why it found nothing", () => {
+    const f = (over: Partial<ExpeditionFieldDTO>): ExpeditionFieldDTO => ({ ...field([boxel("a", 1)]), scored: 275, helium: { min: 29.5, first: "near", full: true }, ...over });
+    expect(heliumStatus(f({ galaxy: true, name: "GG-" }), null)).toBe("275 boxels named GG- with 29.5 % helium or more across the galaxy, nearest first");
+    expect(heliumStatus(f({ galaxy: true, helium: { min: 0, first: "near", full: true, withinLy: 1000 } }), null)).toBe("275 boxels with a helium reading within 1,000 ly, nearest first");
+    expect(heliumStatus(f({ galaxy: true, helium: { min: 0, first: "high", full: true } }), null)).toBe("The boxels with the most helium across the galaxy");
+    expect(heliumStatus(f({ sector: "Swoilz", name: "swoilz" }), null)).toBe("275 boxels with 29.5 % helium or more in Swoilz, nearest first");
+    expect(heliumStatus(f({ scored: 1, sector: "Swoilz", name: "Swoilz GG-" }), null)).toBe("1 boxel named Swoilz GG- with 29.5 % helium or more");
+    expect(searchedWhere(f({ helium: undefined, to: { x: 0, y: 0, z: 2000 }, widthLy: 250 }), "There")).toBe(" along 2,000 ly to There, 250 ly either side");
+    const notes = (over: Partial<ExpeditionFieldDTO>) => renderToStaticMarkup(createElement(SearchNotes, { field: f(over) }));
+    expect(notes({ noSector: "Nosuch" })).toContain("No sector is called");
+    expect(notes({ finishedOut: 3 })).toContain("3 fully explored boxels left out");
+    expect(notes({ helium: { min: 0, first: "near", full: false } })).toContain("full metallicity file");
+    expect(notes({})).toBe("");
+  });
+
+  it("lists a boxel's known systems by what is left in them", () => {
+    const s = (over: Partial<KnownSystemDetailDTO>): KnownSystemDetailDTO => ({ name: "Swoilz AA-A d4-1", state: "open", bodies: 8, of: 12, ...over });
+    expect(knownSystemWords(s({}))).toBe("8 of 12 bodies");
+    expect(knownSystemWords(s({ bodies: null }))).toBe("not all of its 12 bodies");
+    expect(knownSystemWords(s({ bodies: 9, of: null }))).toBe("9 bodies known, a number is missing");
+    expect(knownSystemWords(s({ state: "unsure", bodies: 1, of: null }))).toBe("1 body known, no total reported");
+    expect(knownSystemWords(s({ state: "none", bodies: 0, of: null }))).toBe("no bodies on record");
+    expect(knownSystemWords(s({ state: "whole", bodies: 12 }))).toBe("all 12 bodies known");
+    const known = [s({}), s({ name: "Swoilz AA-A d4-2", state: "whole", bodies: 5, of: 5, yours: true })];
+    const html = (openOnly: boolean) => renderToStaticMarkup(createElement(ExpeditionKnownSystems, { known, counts: { open: 1, none: 0, unsure: 0, whole: 1 }, openOnly }));
+    expect(html(true)).toContain("Known, not fully explored: 1 (1 more is finished)");
+    expect(html(true)).not.toContain("d4-2");
+    expect(html(false)).toContain("you were here");
   });
 
   it("asks for a position when there is none", () => {

@@ -218,8 +218,11 @@ export function gridIdAt(code: MassCode, p: Xyz): number {
   const gx = Math.floor((p.x - SECTOR_ORIGIN.x) / size);
   const gy = Math.floor((p.y - SECTOR_ORIGIN.y) / size);
   const gz = Math.floor((p.z - SECTOR_ORIGIN.z) / size);
-  return gx + gy * 16384 + gz * 268435456;
+  return gridIdAtPlace(gx, gy, gz);
 }
+
+/** The same from the place on the grid. */
+export const gridIdAtPlace = (gx: number, gy: number, gz: number): number => gx + gy * 16384 + gz * 268435456;
 
 /** The same for an enumerated boxel (its centre lies inside its own cube). */
 export function gridIdOf(b: Pick<ExpeditionBoxel, "code" | "center">): number {

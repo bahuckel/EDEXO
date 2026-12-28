@@ -8,6 +8,8 @@ import type { ExpeditionBoxelDTO, ExpeditionCandidatesDTO } from "@shared/dto/ex
 import { fmtLy } from "@shared/format";
 import { formatValue } from "./galaxy3d/clusters";
 import { CopySystemButton } from "./CopySystemButton";
+import { ExpeditionKnownSystems } from "./ExpeditionKnownSystems";
+import { heliumRichWords, heliumSource } from "@shared/heliumWords";
 import { crShort } from "./expeditionFocus";
 import { jsonOrNull } from "./http";
 import { CANDIDATES_SHOWN, EXP_LIST, type Xyz } from "./ExpeditionDrawer";
@@ -25,10 +27,13 @@ export function ExpeditionBoxelCard({
   ship,
   target = null,
   visitShare = 0,
+  openOnly = false,
 }: {
   b: ExpeditionBoxelDTO;
   /** The hunt's Visit setting (0..1): the names of this share or more; 0: the whole boxel. */
   visitShare?: number;
+  /** The hunt's "Not fully explored only": the systems known whole are only counted. */
+  openOnly?: boolean;
   /** The field's target (`star:…`): the names come likeliest first, each with its share. */
   target?: string | null;
   species: boolean;
@@ -88,6 +93,15 @@ export function ExpeditionBoxelCard({
         <p className="g3d-panel__note">A hand-named sector shares this sector: near it, the systems may carry that sector&apos;s name instead.</p>
       ) : null}
       <dl className="g3d-exp-facts tw:grid tw:grid-cols-[auto_minmax(0,1fr)] tw:gap-[2px_10px] tw:m-[6px_0] tw:text-xs tw:[&_dt]:text-muted tw:[&_dd]:m-0">
+        {b.helium ? (
+          <>
+            <dt>Helium</dt>
+            <dd data-testid="g3d-expedition-card-helium">
+              <strong>{b.helium.pct.toFixed(1)} %</strong> {heliumSource(b.helium)}
+              {b.helium.rich != null ? ` · ${heliumRichWords(b.helium)}` : ""}
+            </dd>
+          </>
+        ) : null}
         {b.matches != null ? (
           <>
             <dt>Expected</dt>
@@ -104,8 +118,8 @@ export function ExpeditionBoxelCard({
             <dt>{lookupSourceName(b.spansh.source)}</dt>
             <dd>
               {b.spansh.known.toLocaleString("en-US")} of its systems known
-              {b.spansh.found != null ? `, ${b.spansh.found} of them with it already` : ""} (looked up{" "}
-              {b.spansh.fetchedAt.slice(0, 10)}; the expected count is after both)
+              {b.spansh.found != null ? `, ${b.spansh.found} of them with it already` : ""} (looked up {b.spansh.fetchedAt.slice(0, 10)}
+              {b.matches != null ? "; the expected count is after both" : ""})
             </dd>
           </>
         ) : null}
@@ -161,6 +175,7 @@ export function ExpeditionBoxelCard({
           )}
         </p>
       ) : null}
+      {c?.known?.length ? <ExpeditionKnownSystems known={c.known} counts={c.knownStates} openOnly={openOnly} /> : null}
       {c ? (
         <CandidateNames
           c={c}

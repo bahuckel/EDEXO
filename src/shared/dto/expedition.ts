@@ -3,6 +3,27 @@
  * built by `server/expeditionService.ts` over `server/expedition.ts`.
  */
 
+/**
+ * How far a known system has been explored: "open" = bodies still to be found (fewer known than the game counted, or a
+ * hole in their numbers), "none" = no body on record, "whole" = every body the game counted is known, "unsure" = bodies
+ * known and nobody reported how many there are.
+ */
+export type KnownSystemStateDTO = "open" | "none" | "unsure" | "whole";
+
+/** What a boxel's gas giants read in helium, or should (shared/heliumFromStars.ts). */
+export interface BoxelHeliumDTO {
+  /** Share of their atmosphere, %. */
+  pct: number;
+  /** "scan" / "edastro": measured, by his own scans or EDAstro's; "star" / "ownStar": expected from its arrival stars. */
+  from: "scan" | "edastro" | "star" | "ownStar";
+  /** Systems measured, or stars read. */
+  n: number;
+  /** Expected only: eight in ten such boxels read within this much of `pct`. */
+  margin?: number;
+  /** How often a system there with a gas giant has a helium-rich one, where that is 4 % or more. */
+  rich?: number;
+}
+
 export interface ExpeditionBoxelDTO {
   /** Stable id: `<code>:<cx,cy,cz>:<position>`. */
   key: string;
@@ -45,7 +66,16 @@ export interface ExpeditionBoxelDTO {
    * A whole-galaxy hunt's boxel looked up on Spansh (plan-1.4.0 §6.2): the systems it knows there and how many of
    * them already hold the target (absent when a look-up cannot tell). `matches` is after both.
    */
-  spansh?: { known: number; found?: number; fetchedAt: string; source?: "edexo-api" | "edsm" };
+  spansh?: {
+    known: number;
+    found?: number;
+    /** Of the known systems, the ones known whole. */
+    whole?: number;
+    fetchedAt: string;
+    source?: "edexo-api" | "edsm";
+  };
+  /** A helium search: what the boxel reads. */
+  helium?: BoxelHeliumDTO;
   /**
    * Where a Stars hunt's `matches` came from: "predictor" = the star predictor's own count of the boxel's unlogged
    * numbers (h boxels it covers, plan-1.4.5.md §4a3); absent = the region tables (the average of boxels like it).
@@ -93,6 +123,19 @@ export interface ExpeditionFieldDTO {
   codes?: string[];
   /** A whole-galaxy hunt for bodies, stars or worth: the mass codes where it is commonest of all (the list may hold none of them). */
   commonestCodes?: string[];
+  /** The search's name as it was read ("Gludge GG-"); `noSector`: it names no sector of the grid, so nothing is listed. */
+  name?: string;
+  noSector?: string;
+  /** The name's sector: the search covered all of it, wherever the ship is. */
+  sector?: string;
+  /** "Not fully explored": finished boxels are left out (`finishedOut` of them). */
+  open?: true;
+  finishedOut?: number;
+  /**
+   * A helium search: the least share asked for, what came first, how far out it had to look over the whole galaxy
+   * (absent: all of it), and whether the full metallicity file was there (the shipped one knows a sixth of its boxels).
+   */
+  helium?: { min: number; first: "near" | "high"; withinLy?: number; full: boolean };
   /** A whole-galaxy hunt's Spansh look-ups of its nearest boxels: still to come, and finished since it was asked. */
   lookups?: { queued: number; done: number };
   /** The species' position rule, or null when it has none (or no species is picked). */
@@ -128,6 +171,16 @@ export interface CandidateStarDTO {
   share?: number;
 }
 
+export interface KnownSystemDetailDTO {
+  name: string;
+  state: KnownSystemStateDTO;
+  /** Bodies known, and the game's count where it was reported. */
+  bodies: number | null;
+  of: number | null;
+  /** He has been there. */
+  yours?: true;
+}
+
 export interface ExpeditionCandidatesDTO {
   boxel: ExpeditionBoxelDTO;
   /**
@@ -153,6 +206,12 @@ export interface ExpeditionCandidatesDTO {
    * like it; this is its own systems' stars.
    */
   predicted?: { sure: number; maybe: number };
+  /**
+   * The systems a look-up or his own scans know, with how far they are explored: open ones first, then the uncounted, the
+   * ones without a body, the whole ones; at most 500, `knownStates` counts them all.
+   */
+  known?: KnownSystemDetailDTO[];
+  knownStates?: Record<KnownSystemStateDTO, number>;
   /** Systems in the boxel the journals, the galaxy index or a Spansh / EDSM look-up already know. */
   knownSystems: number;
   /** Where the boxel's Spansh look-up stands (named boxels only); its known systems are left out of `candidates`. */

@@ -37,6 +37,8 @@ export interface MetalTable {
   meta: Record<string, unknown>;
   /** The file's bytes from one place to another. */
   bytes: (from: number, end: number) => Buffer;
+  /** The same for a walk over many boxels in file order ({@link metalBoxelsIn}): read in bigger pieces. */
+  walk: (from: number, end: number) => Buffer;
   q: number;
   min: number;
   /**
@@ -90,11 +92,12 @@ function indexMetalFile(buf: Buffer): MetalIndex {
   return { meta, codes };
 }
 
-function tableOf(index: MetalIndex, full: boolean, bytes: MetalTable["bytes"], close: () => void): MetalTable {
+function tableOf(index: MetalIndex, full: boolean, bytes: MetalTable["bytes"], walk: MetalTable["walk"], close: () => void): MetalTable {
   const { meta, codes } = index;
   return {
     meta,
     bytes,
+    walk,
     q: Number(meta.q ?? 0.0003),
     min: Number(meta.min ?? 0.95),
     from: meta.kind === "helium" ? "edastro" : full ? "spansh" : "eddn",
@@ -105,7 +108,8 @@ function tableOf(index: MetalIndex, full: boolean, bytes: MetalTable["bytes"], c
 
 /** The table over a file held in memory: the small helium one. */
 export function parseMetalTable(buf: Buffer, full = false): MetalTable {
-  return tableOf(indexMetalFile(buf), full, (from, end) => buf.subarray(from, end), () => undefined);
+  const bytes = (from: number, end: number) => buf.subarray(from, end);
+  return tableOf(indexMetalFile(buf), full, bytes, bytes, () => undefined);
 }
 
 const INDEX_MAGIC = "EDEXOMIX";
@@ -164,6 +168,9 @@ export function metalIndexPath(full: boolean): string {
 /** Pages of this many bytes, at most this many held (4 MB): his own boxels are asked again after every jump. */
 const PAGE = 4096;
 const PAGES = 1024;
+/** A walk's pages (1 MB held): it goes through the file in order, so the look-ups' small ones would cost it 30,000 reads. */
+const WALK_PAGE = 65_536;
+const WALK_PAGES = 16;
 
 function openMetalTable(file: string, full: boolean): MetalTable {
   const kept = metalIndexPath(full);
@@ -174,14 +181,102 @@ function openMetalTable(file: string, full: boolean): MetalTable {
     index = indexMetalFile(readFileSync(file));
     keepIndex(kept, key, index);
   }
-  const pages = new PagedFile(file, statSync(file).size, PAGE, PAGES);
+  const size = statSync(file).size;
+  const pages = new PagedFile(file, size, PAGE, PAGES);
+  const walk = new PagedFile(file, size, WALK_PAGE, WALK_PAGES);
+  const close = () => {
+    pages.close();
+    walk.close();
+  };
   // Opened now and not at the first look-up: from here on it reads the file the index is of, whatever takes its place.
   pages.bytes(0, 1);
+  walk.bytes(0, 1);
   if (stamp() !== key) {
-    pages.close();
+    close();
     return openMetalTable(file, full);
   }
-  return tableOf(index, full, (from, end) => pages.bytes(from, end - from), () => pages.close());
+  return tableOf(index, full, (from, end) => pages.bytes(from, end - from), (from, end) => walk.bytes(from, end - from), close);
+}
+
+/** A block of boxels on a mass code's grid of the whole galaxy, both ends in (shared/id64.ts `grid`). */
+export interface GridBox {
+  min: readonly [number, number, number];
+  max: readonly [number, number, number];
+}
+
+/** Whether any key from `first` to `last` (a boxel's address without its mass code) can lie in the box. */
+function mayReach(first: number, last: number, box: GridBox, ySpan: number, zSpan: number): boolean {
+  const xSize = ySpan * zSpan;
+  const x0 = Math.floor(first / xSize);
+  const x1 = Math.floor(last / xSize);
+  if (x1 < box.min[0] || x0 > box.max[0]) return false;
+  if (x0 !== x1) return true;
+  const y0 = Math.floor((first - x0 * xSize) / zSpan);
+  const y1 = Math.floor((last - x0 * xSize) / zSpan);
+  if (y1 < box.min[1] || y0 > box.max[1]) return false;
+  return y0 !== y1 || (last % zSpan >= box.min[2] && first % zSpan <= box.max[2]);
+}
+
+/**
+ * Every boxel of a mass code the file knows with a reading of `least` or more inside `box` (the whole galaxy without
+ * one), in the file's order: `each` gets its base address, its place on the grid and its reading. The file is sorted by
+ * address, which is x, then y, then z, so the index says which of its blocks can hold the box's boxels and the others are
+ * not read. `fits` leaves boxels out by their place before anything else is done with them. Pauses once a block.
+ */
+export function* metalBoxelsIn(
+  table: MetalTable | null,
+  code: number,
+  box: GridBox | null,
+  least: number,
+  each: (base: number, gx: number, gy: number, gz: number, factor: number, witnesses: number) => void,
+  fits: ((gx: number, gy: number, gz: number) => boolean) | null = null,
+): Generator<void, void> {
+  const part = table?.codes.get(code);
+  if (!table || !part) return;
+  const zSpan = 2 ** (14 - code);
+  const ySpan = 2 ** (13 - code);
+  const slots = part.keys.length;
+  // The reading as the file writes it, one byte: compared before anything is worked out, as most boxels fall here.
+  const leastByte = Math.ceil((least - table.min) / table.q - 1e-6);
+  const pastBox = box ? (box.max[0] + 1) * ySpan * zSpan : Infinity;
+  for (let s = 0; s < slots; s++) {
+    const first = (part.keys[s]! - code) / 8;
+    // Past the box's last x: nothing further on can reach it.
+    if (first >= pastBox) return;
+    const last = s + 1 < slots ? (part.keys[s + 1]! - code) / 8 - 1 : 2 ** 41;
+    if (box && !mayReach(first, last, box, ySpan, zSpan)) continue;
+    const buf = table.walk(part.offsets[s]!, part.offsets[s + 1] ?? part.end);
+    const c = { at: 0 };
+    // The place moves on by the gaps in whole numbers: dividing the address anew for each of 38 million took 10 s.
+    let gz = first % zSpan;
+    let gy = Math.floor(first / zSpan) % ySpan;
+    let gx = Math.floor(first / zSpan / ySpan);
+    for (let i = 0; c.at < buf.length; i++) {
+      let gap = buf[c.at]!;
+      if (gap < 0x80) c.at++;
+      else gap = readVarint(buf, c);
+      // The first one's key is the index's own.
+      if (i > 0) {
+        gz += gap / 8;
+        if (gz >= zSpan) {
+          const over = Math.floor(gz / zSpan);
+          gz -= over * zSpan;
+          gy += over;
+          if (gy >= ySpan) {
+            gx += Math.floor(gy / ySpan);
+            gy %= ySpan;
+          }
+        }
+      }
+      const f = buf[c.at]!;
+      c.at += 2;
+      if (f < leastByte) continue;
+      if (box && (gx < box.min[0] || gx > box.max[0] || gy < box.min[1] || gy > box.max[1] || gz < box.min[2] || gz > box.max[2])) continue;
+      if (fits && !fits(gx, gy, gz)) continue;
+      each(((gx * ySpan + gy) * zSpan + gz) * 8 + code, gx, gy, gz, Math.round((table.min + f * table.q) * 10000) / 10000, buf[c.at - 1]!);
+    }
+    yield;
+  }
 }
 
 /** The boxel's metallicity in the file (`base`: its system 0's address), null when the file does not know it. */

@@ -6,10 +6,13 @@
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHttpServer, type HttpServerOptions } from "../src/server/httpServer.js";
+import { systemPrefixOf } from "../src/server/expedition.js";
+import { forgetHunt, setGalaxyHuntLookupService } from "../src/server/galaxyHuntLookups.js";
 
 const closers: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const c of closers.splice(0)) await c();
+  forgetHunt();
 });
 
 async function start(extra: Partial<HttpServerOptions> = {}) {
@@ -31,6 +34,29 @@ async function start(extra: Partial<HttpServerOptions> = {}) {
     return { status: r.status, json: (await r.json().catch(() => null)) as Record<string, unknown> | null };
   };
 }
+
+describe("a search by helium and name", () => {
+  it("answers it, looks its first boxels up, and hands a whole-galaxy one to the HUD", async () => {
+    const get = await start({ getCommanderPosition: () => ({ x: 0, y: 0, z: 20000 }) } as Partial<HttpServerOptions>);
+    // In place of the server's own look-ups, which would ask Spansh.
+    const asked: string[] = [];
+    setGalaxyHuntLookupService({ get: () => null, status: () => null, start: (p) => asked.push(p) < 0, stop() {}, highest: async () => null });
+    const sphere = await get("/api/expedition/field?radius=2000&target=helium:29.5&open=1&limit=5");
+    expect(sphere.status).toBe(200);
+    expect(sphere.json).toMatchObject({ target: "helium:29.5", open: true, helium: { min: 29.5, first: "near" }, lookups: { queued: expect.any(Number) } });
+    expect(`${asked[0]}1`).toBe(systemPrefixOf((sphere.json!.boxels as { name: string }[])[0]!.name) + "1");
+    // A sphere is no hunt for the HUD, and the header's own light ask looks nothing up.
+    expect((await get("/api/expedition/hunt")).json).toEqual({ hunt: null });
+    expect((await get("/api/expedition/field?radius=2000&target=helium:29.5&limit=5&light=1")).json).not.toHaveProperty("lookups");
+    const galaxy = await get("/api/expedition/field?galaxy=1&target=helium:29.5&name=gg-&first=high&limit=5");
+    const first = (galaxy.json!.boxels as { name: string; helium: { pct: number } }[])[0]!;
+    expect(first.name).toMatch(/ GG-[A-Z] /);
+    expect((await get("/api/expedition/hunt")).json).toMatchObject({ hunt: { target: "helium:29.5", label: "helium", boxel: { name: first.name, helium: { pct: first.helium.pct } } } });
+    // A sector that is none leaves the hunt as it was.
+    expect((await get("/api/expedition/field?galaxy=1&target=helium:29.5&name=Nosuch")).json).toMatchObject({ noSector: "Nosuch", boxels: [] });
+    expect((await get("/api/expedition/hunt")).json).toMatchObject({ hunt: { boxel: { name: first.name } } });
+  });
+});
 
 describe("expedition routes", () => {
   it("ask for a position or stops before doing anything", async () => {

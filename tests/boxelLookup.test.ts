@@ -51,6 +51,16 @@ describe("a Spansh search result's facts", () => {
     expect(f.species).toEqual(["Bacterium Aurasus"]);
     expect(f.bodyCount).toBe(6);
   });
+
+  it("tells how much of a system is known: a higher count, the game's own count, a number left out", () => {
+    const bodies = [body("Eol Prou AB-C d1-3", "Star", "K (Yellow-Orange) Star", { is_main_star: true }), body("Eol Prou AB-C d1-3 1", "Planet", "Icy body"), body("Eol Prou AB-C d1-3 2", "Planet", "Icy body")];
+    const of = (over: Record<string, unknown>, list: unknown[] = bodies) => spanshSearchSystemFacts({ ...system(3, list), ...over }, isPlant)!;
+    // Spansh's number may only be the bodies found so far, so nothing more is said of it.
+    for (const k of ["honked", "listed", "counted", "gaps"]) expect(of({})).not.toHaveProperty(k);
+    expect(of({ fss_count: 3 })).toMatchObject({ bodyCount: 3, counted: true });
+    expect(of({ body_count: 9 })).toMatchObject({ bodyCount: 9, honked: true, listed: 3 });
+    expect(of({}, [bodies[0], bodies[2]])).toMatchObject({ gaps: true });
+  });
 });
 
 describe("looking a boxel up", () => {

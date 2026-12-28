@@ -4,6 +4,8 @@ import type { HudSnapshot } from "../types";
 import { api, esc } from "../core";
 import { pref } from "../theme";
 import { FuelPump, Head, type HudSection } from "../parts";
+import type { BoxelHeliumDTO } from "@shared/dto/expedition";
+import { heliumShort } from "@shared/heliumWords";
 import { liveProgressShort } from "@shared/routeProgress";
 import { fsdPercent } from "@shared/fsdWear";
 import { isGiantStarType, starTypeLabel, starTypeShort } from "@shared/starTypeNames";
@@ -172,7 +174,7 @@ function NextBoxel({ d }: { d: HudSnapshot }) {
 */
 type Hunt = {
   label: string;
-  boxel: { name: string; distanceLy: number; matches: number; spansh?: { known: number; found?: number } } | null;
+  boxel: { name: string; distanceLy: number; matches: number; spansh?: { known: number; found?: number }; helium?: BoxelHeliumDTO } | null;
   /** The drawer's "Known bodies" answer (2026-12-13): its best body from where the ship is now. */
   body?: { name: string; system: string; distanceLy: number; valueCr: number; footfall: "open" | "unknown" } | null;
 };
@@ -237,7 +239,8 @@ function NextHunt({ d }: { d: HudSnapshot }) {
         <>
           <span className="jump__boxel-k">Hunt</span> {b.name}{" "}
           <span className="jump__boxel-v">
-            {Math.round(b.distanceLy).toLocaleString("en-US")} ly · ≈{b.matches < 10 ? b.matches.toFixed(1) : Math.round(b.matches)} {h.label}
+            {Math.round(b.distanceLy).toLocaleString("en-US")} ly ·{" "}
+            {b.helium ? heliumShort(b.helium) : `≈${b.matches < 10 ? b.matches.toFixed(1) : Math.round(b.matches)} ${h.label}`}
             {b.spansh?.found ? ` · ${b.spansh.found} found` : ""}
           </span>
         </>
