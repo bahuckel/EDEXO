@@ -5,6 +5,7 @@
 */
 import path from "node:path";
 import { existsSync, watchFile, unwatchFile, watch } from "node:fs";
+import { markFolder } from "./fileMarks.js";
 import { loadSpeciesDatabase } from "./speciesDb.js";
 import { getSpeciesDataDir, reapplySpeciesDataDirDiscoveryFromDisk } from "./paths.js";
 import { reloadSpeciesDerivedCaches } from "./speciesCacheReload.js";
@@ -30,6 +31,17 @@ export function createSpeciesDataWatcher({ projectRoot, push }: { projectRoot: s
     }, SPECIES_RELOAD_DEBOUNCE_MS);
   };
 
+  /** Watches the tree at `speciesDataWatchRoot`: a plant photo shown (read) is not a change, see fileMarks.ts. */
+  const watchTree = (): ReturnType<typeof watch> => {
+    const root = speciesDataWatchRoot;
+    const marks = markFolder(root);
+    return watch(root, { recursive: true }, (_event, name) => {
+      void marks.changed(name).then((yes) => {
+        if (yes && root === speciesDataWatchRoot) onSpeciesTreeOrPricesChange();
+      });
+    });
+  };
+
   let speciesFsWatcher: ReturnType<typeof watch> | null = null;
   let speciesPollFallback = false;
 
@@ -50,7 +62,7 @@ export function createSpeciesDataWatcher({ projectRoot, push }: { projectRoot: s
     }
     speciesDataWatchRoot = next;
     try {
-      speciesFsWatcher = watch(speciesDataWatchRoot, { recursive: true }, onSpeciesTreeOrPricesChange);
+      speciesFsWatcher = watchTree();
     } catch {
       watchFile(speciesDataWatchRoot, { interval: 1500 }, onSpeciesTreeOrPricesChange);
       speciesPollFallback = true;
@@ -60,7 +72,7 @@ export function createSpeciesDataWatcher({ projectRoot, push }: { projectRoot: s
   return {
     start(): void {
       try {
-        speciesFsWatcher = watch(speciesDataWatchRoot, { recursive: true }, onSpeciesTreeOrPricesChange);
+        speciesFsWatcher = watchTree();
       } catch {
         watchFile(speciesDataWatchRoot, { interval: 1500 }, onSpeciesTreeOrPricesChange);
         speciesPollFallback = true;
