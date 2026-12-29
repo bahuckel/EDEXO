@@ -259,6 +259,8 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   Vista Genomics, Interstellar Factors, material traders, technology brokers and more), by pad size and distance
   from arrival — near you, or **along your route** (the one plotted in the game or the neutron route being flown,
   within a corridor of 10 to 500 ly, with each station's distance along the route, off it, and the detour).
+  The nearest come live from EDEXO-API, as the last commander to dock there found them, with how long ago that was;
+  the downloaded station file adds the rest, and answers along a route.
   **Looking for** lists the nearest stations that sell a commodity, a ship or a module: pick it, or type "7A power
   distributor"; with price, stock, pad and how old that news is (commodities from EDEXO-API and Spansh, ships and
   modules from Spansh). **Find Tritium** asks EDEXO-API and Spansh for the nearest rings with Tritium hotspots and

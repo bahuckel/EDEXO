@@ -15,6 +15,8 @@ import { statisticsScanProgress } from "../statisticsScan.js";
 
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { type StationFilter, type StationsIndex } from "../stationsIndex.js";
+import { nearestStations } from "../liveStations.js";
+import { edexoApiFirst } from "../lookupPolicy.js";
 import { downloadStations, loadStationsIndex, probeStationsRelease, stationsStatus } from "../stationsFile.js";
 import { corridorOf, routeAhead, type RoutePoint } from "../routeCorridor.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
@@ -79,12 +81,12 @@ export function registerCarriersPoiRoutes(
   _ctx: RouteContext,
 ): void {
   /*
-    Stations (plan 7, 1.2.16): an optional download beside the galaxy index (Spansh's station dump, built by
-    docs/perf/build_stations.py), then every question answered locally.
+    Stations: the nearest with a service live from EDEXO-API (liveStations.ts); by name, along a route and on the map
+    from an optional download beside the galaxy index (Spansh's station dump, scripts/build-stations-index.py).
   */
   app.get("/api/stations/status", async (_req, res) => {
     await probeStationsRelease();
-    res.json(stationsStatus());
+    res.json({ ...stationsStatus(), live: edexoApiFirst("markets") });
   });
   app.post("/api/stations/download", localOnly, (_req, res) => {
     void downloadStations(() => opts.scheduleBroadcast?.());
@@ -129,24 +131,22 @@ export function registerCarriersPoiRoutes(
     // Layer points are rounded to 0.1 ly; a system's own position is exact.
     res.json({ stations: markOwn(index.stationsNear(p, 0.5)) });
   });
-  app.get("/api/stations/nearest", (req, res) => {
+  app.get("/api/stations/nearest", async (req, res) => {
     touchGalaxyMemory("stations");
-    let index;
-    try {
-      index = loadStationsIndex();
-    } catch (e) {
-      return void res.status(500).json({ error: errorText(e) });
-    }
-    if (!index) return void res.status(404).json({ error: "No station data yet: download it first." });
     const q = req.query;
     const from = pointFromQuery(q, opts.getCommanderPosition?.());
     if (!from) return void res.status(400).json({ error: NO_POSITION });
-    res.json({
-      from,
-      stations: markOwn(index.nearest({ ...filterFromQuery(q), from, limit: Number(q.limit) || 30 })),
-      services: index.meta.services,
-      dump: index.meta.dump ?? null,
-    });
+    let index: StationsIndex | null = null;
+    let broken: string | null = null;
+    try {
+      index = loadStationsIndex();
+    } catch (e) {
+      broken = errorText(e);
+    }
+    const found = await nearestStations(index, { ...filterFromQuery(q), from, limit: Number(q.limit) || 30 });
+    if (found) return void res.json({ from, stations: markOwn(found.rows), live: found.live, services: index?.meta.services ?? null, dump: index?.meta.dump ?? null });
+    if (broken) return void res.status(500).json({ error: broken });
+    res.status(404).json({ error: edexoApiFirst("markets") ? "EDEXO-API did not answer just now: try again, or download the station file." : "No station data yet: download it first." });
   });
 
   /*

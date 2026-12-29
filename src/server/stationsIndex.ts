@@ -199,7 +199,7 @@ export class StationsIndex {
     const so = this.sysAt + sys * SYS;
     const mask = this.buf.readUInt32LE(o + 4);
     const pad = this.padAt(i);
-    const day = this.buf.readUInt16LE(o + 14);
+    const seen = EPOCH_MS + this.buf.readUInt16LE(o + 14) * 86_400_000;
     return {
       name: displayStationName(this.str(this.buf.readUInt32LE(o + 16))),
       system: this.str(this.buf.readUInt32LE(so + 12)),
@@ -210,7 +210,8 @@ export class StationsIndex {
       pad: pad === 3 ? "L" : pad === 2 ? "M" : pad === 1 ? "S" : "",
       distanceLs: Math.round(this.buf.readFloatLE(o + 10)),
       services: this.meta.services.filter((_s, b) => (mask >>> b) & 1),
-      updated: day > 0 ? new Date(EPOCH_MS + day * 86_400_000).toISOString().slice(0, 10) : null,
+      // Spansh holds a station dated in the 2190s: a day still to come is none.
+      updated: seen > EPOCH_MS && seen < Date.now() + 86_400_000 ? new Date(seen).toISOString().slice(0, 10) : null,
       distanceLy: Math.round(d * 10) / 10,
       sys: this.pointOf(sys),
     };

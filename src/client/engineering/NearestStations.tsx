@@ -82,7 +82,7 @@ export function NearestStations({ what, kind, title, limit = 5, pos = null }: { 
                   {r.system} <CopySystemButton system={r.system} />
                 </td>
                 <td className="dim">{r.pad ? `pad ${r.pad}` : ""}</td>
-                <td className="dim" title={r.kindConfirmed ? "Your own trade or unlock there named it" : "From the station's economy: a strong guess"}>
+                <td className="dim" title={r.kindConfirmed ? "Your own trade or unlock there named it" : "By the station's economy"}>
                   {r.kind}
                   {r.kindConfirmed ? " ✓" : ""}
                 </td>

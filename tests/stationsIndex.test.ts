@@ -115,6 +115,11 @@ describe("the station index", () => {
     expect(r.updated).toBe("2026-10-12");
   });
 
+  it("gives no date for a day still to come (Spansh holds a station dated in the 2190s)", () => {
+    const one = new StationsIndex(encode([{ name: "S", x: 0, y: 0, z: 0, stations: [{ name: "P", services: [], type: "Outpost", pad: 2, ls: 1, day: 65535 }] }]));
+    expect(one.nearest({ from: at })[0]!.updated).toBeNull();
+  });
+
   it("gives one point per system with its largest pad, and a system's stations by position", () => {
     const pts: [string, number, number][] = [];
     idx.forEachSystem((_x, _y, _z, pad, n, name) => pts.push([name(), pad, n]));

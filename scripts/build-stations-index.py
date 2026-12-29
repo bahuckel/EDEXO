@@ -88,7 +88,9 @@ for line in f:
                 unknown_types[t] = unknown_types.get(t, 0) + 1
                 t = ""
             mask = 0
-            for sv in s.get("services") or []:
+            # A station still being built lists the services it will have.
+            building = "construction" in (s.get("state") or "").lower()
+            for sv in [] if building else s.get("services") or []:
                 if sv in BIT:
                     mask |= 1 << BIT[sv]
             lp = s.get("landingPads") or {}

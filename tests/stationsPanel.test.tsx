@@ -1,0 +1,57 @@
+// @vitest-environment jsdom
+/** The Stations tab with and without EDEXO-API and the station file, and how it words when a station was last seen. */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { seenText, StationsPanel } from "../src/client/StationsPanel";
+import { mount, settle, stubFetch } from "./helpers/engFixture";
+
+let view: ReturnType<typeof mount>;
+let calls: { url: string }[];
+let status: Record<string, unknown>;
+
+beforeEach(() => {
+  status = { present: false, live: true, release: null };
+  calls = stubFetch((url) => {
+    if (url.startsWith("/api/stations/status")) return { body: status };
+    if (url.startsWith("/api/stations/nearest"))
+      return { body: { from: { x: 0, y: 0, z: 0 }, live: true, stations: [{ name: "Live Port", system: "Sys", x: 1, y: 0, z: 0, type: "Coriolis Starport", pad: "L", distanceLs: 10, services: ["Refuel"], updated: new Date(Date.now() - 12 * 60_000).toISOString(), distanceLy: 1, sys: -1 }] } };
+    return { body: {} };
+  });
+  view = mount();
+});
+afterEach(() => {
+  view.unmount();
+  vi.unstubAllGlobals();
+});
+
+const asked = () => calls.filter((c) => c.url.startsWith("/api/stations/nearest")).length;
+
+describe("the Stations tab", () => {
+  it("searches without the station file while EDEXO-API answers, and says how long ago the station was seen", async () => {
+    view.render(<StationsPanel from={{ x: 0, y: 0, z: 0 }} />);
+    await settle();
+    await vi.waitFor(() => expect(view.host.textContent).toContain("Live Port"));
+    expect(view.host.textContent).toContain("Live from EDEXO-API");
+    expect(view.host.textContent).toContain("12 min ago");
+    expect(asked()).toBe(1);
+    // By name only the file is searched.
+    expect(view.host.querySelector("input")).toBeNull();
+  });
+
+  it("asks nothing while neither can answer", async () => {
+    status = { present: false, live: false, release: null };
+    view.render(<StationsPanel from={{ x: 0, y: 0, z: 0 }} />);
+    await settle();
+    expect(asked()).toBe(0);
+    expect(view.host.textContent).not.toContain("Live from EDEXO-API");
+  });
+
+  it("words a docking's time by how long ago, the file's day as it is", () => {
+    const now = Date.parse("2026-10-20T12:00:00Z");
+    expect(seenText("2026-10-20T11:59:50Z", now)).toBe("just now");
+    expect(seenText("2026-10-20T11:15:00Z", now)).toBe("45 min ago");
+    expect(seenText("2026-10-19T12:00:00Z", now)).toBe("24 h ago");
+    expect(seenText("2026-10-12T12:00:00Z", now)).toBe("2026-10-12");
+    expect(seenText("2026-10-20", now)).toBe("2026-10-20");
+    expect(seenText(null, now)).toBe("—");
+  });
+});

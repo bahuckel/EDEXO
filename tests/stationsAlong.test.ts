@@ -133,7 +133,7 @@ describe("the index's stations along a route", () => {
   });
 });
 
-describe("/api/stations/along", () => {
+describe("/api/stations/along and /nearest", () => {
   const closers: (() => Promise<void>)[] = [];
   afterEach(async () => {
     for (const c of closers.splice(0)) await c();
@@ -203,5 +203,13 @@ describe("/api/stations/along", () => {
     // The corridor is held to 500 ly; the systems behind Mid sit at its start (along 0), nearer the line first.
     expect(j.corridorLy).toBe(500);
     expect(j.stations.map((s: { name: string }) => s.name)).toEqual(["Middle Port", "Near Outpost", "Behind Port", "Far Port"]);
+  });
+
+  it("answers the nearest from the file while EDEXO-API is not asked, and says so", async () => {
+    const base = await start({});
+    expect((await (await fetch(`${base}/api/stations/status`)).json()).live).toBe(false);
+    const j = await (await fetch(`${base}/api/stations/nearest?services=Refuel&limit=2&settlements=1`)).json();
+    expect(j.live).toBe(false);
+    expect(j.stations.map((s: { name: string }) => s.name).sort()).toEqual(["Near Camp", "Near Outpost"]);
   });
 });

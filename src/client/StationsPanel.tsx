@@ -1,8 +1,8 @@
 /**
- * Stations — the nearest station with the services you need (plan 7, owner 2026-10-13: "same as the carrier thing").
- * The Carriers & Stations screen's second tab. Like the carriers list it is empty until asked: the first thing it shows is a
- * download button saying what it fetches (Spansh's station dump, boiled down to one file beside the galaxy index),
- * and every search after that runs on this machine.
+ * Stations: the nearest station with the services you need, the Carriers & Stations screen's second tab. The answers
+ * come live from EDEXO-API (what the last docking at each station said), together with the station file (Spansh's
+ * station dump, boiled down to one file beside the galaxy index) when it was downloaded. The file alone answers without
+ * EDEXO-API, along a route, and for the galaxy map; its download is a button that says what it fetches.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isBool, isNum, isStr, isStrArr, usePersistedState } from "./usePersistedState";
@@ -63,6 +63,16 @@ interface StationsStatus {
   release: { stations: number; dump: string | null; bytes: number; services?: string[] } | null;
   /** The services the file on disk can filter by (its bits); older files lack the newer ones. */
   services?: string[] | null;
+  /** EDEXO-API is asked for the nearest stations. */
+  live?: boolean;
+}
+
+/** When a station was last heard of: how long ago for a docking (a time), the day from the file. */
+export function seenText(at: string | null, now = Date.now()): string {
+  if (!at) return "—";
+  const min = Math.round((now - Date.parse(at)) / 60_000);
+  if (!at.includes("T") || !(min < 48 * 60)) return at.slice(0, 10);
+  return min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
 }
 
 /** The services worth a chip, shortest label first; the file holds a few more (missions, shop …). */
@@ -199,10 +209,21 @@ export function StationsPanel({
     return () => clearTimeout(t);
   }, [status, loadStatus]);
 
+  const live = !!status?.live;
+  /** Something can answer: EDEXO-API or the file. */
+  const ready = !!status?.present || live;
   // The file's services as a string: a status poll hands a new array each time and must not start a search.
-  const fileServicesKey = status?.services ? status.services.join("|") : null;
+  const fileServicesKey = status?.services && (!live || along) ? status.services.join("|") : null;
   const search = useCallback(async () => {
-    if (!status?.present) return;
+    if (!ready) return;
+    if (along && !status?.present) {
+      seq.current += 1;
+      setRows([]);
+      setAlongRoute(null);
+      setRouteNote("Along a route, the stations come from the station file: download it above.");
+      setError(null);
+      return;
+    }
     const p = new URLSearchParams();
     // Only services the file can filter by: an unknown one would be ignored and filter nothing (§4d).
     const fileServices = fileServicesKey == null ? null : fileServicesKey.split("|");
@@ -257,7 +278,7 @@ export function StationsPanel({
     } finally {
       if (n === seq.current) setQuerying(false);
     }
-  }, [status?.present, fileServicesKey, services, mode, pad, maxLs, settlements, construction, fromKey, along, routeSrc, corridor]);
+  }, [ready, status?.present, fileServicesKey, services, mode, pad, maxLs, settlements, construction, fromKey, along, routeSrc, corridor]);
   useEffect(() => {
     void search();
   }, [search]);
@@ -311,7 +332,11 @@ export function StationsPanel({
         ) : null}
         <span className="dim">
           {status?.present
-            ? `${(status.stations ?? 0).toLocaleString("en-US")} stations, settlements and colony sites · data of ${status.dump ?? "an unknown date"} · from Spansh`
+            ? `${live ? "Live from EDEXO-API (commanders' dockings), with " : ""}${(status.stations ?? 0).toLocaleString("en-US")} stations, settlements and colony sites · data of ${status.dump ?? "an unknown date"} · from Spansh`
+            : live
+              ? `Live from EDEXO-API: what the last commander to dock there saw. The station file${
+                  rel ? ` (${rel.stations.toLocaleString("en-US")} stations, Spansh's data of ${rel.dump ?? "?"})` : ""
+                } adds the search by name and along a route, the galaxy map's stations, and searching without EDEXO-API.`
             : `Every station, settlement and colony site with its services and pads, from Spansh's station dump${
                 rel ? ` (${rel.stations.toLocaleString("en-US")} of them, data of ${rel.dump ?? "?"})` : ""
               }. Downloads one file to this machine; searches never leave it.`}
@@ -320,17 +345,19 @@ export function StationsPanel({
       </div>
       {status?.error ? <EmptyState>Download failed: {status.error}</EmptyState> : null}
       {error ? <EmptyState tone="error">{error}</EmptyState> : null}
-      {status?.present ? (
+      {ready ? (
         <>
-          <input
-            className="stations-find"
-            type="search"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Find a station by name (or name and system)"
-            aria-label="Find a station by name"
-            spellCheck={false}
-          />
+          {status?.present ? (
+            <input
+              className="stations-find"
+              type="search"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Find a station by name (or name and system)"
+              aria-label="Find a station by name"
+              spellCheck={false}
+            />
+          ) : null}
           {/* Grouped (owner, 2026-10-13: "services, pad size, other"), and set aside while a name is searched. */}
           <div className={`stations-filters${named ? " is-idle" : ""}`}>
             <div className="stations-filters__group" data-testid="stations-where">
@@ -380,7 +407,7 @@ export function StationsPanel({
               <span className="stations-filters__label">Services</span>
               {SERVICE_CHIPS.map((s) => {
                 // A service the file on disk has no bit for would filter nothing: off, until the newer file is in.
-                const missing = !!status?.services && !status.services.includes(s.key);
+                const missing = (!live || along) && !!status?.services && !status.services.includes(s.key);
                 return (
                   <button
                     key={s.key}
@@ -537,7 +564,7 @@ export function StationsPanel({
                         <>
                           <td>{r.distanceLs.toLocaleString("en-US")} ls</td>
                           <td>{r.type || "—"}</td>
-                          <td className="dim">{r.updated ?? "—"}</td>
+                          <td className="dim" title={r.updated?.includes("T") ? new Date(r.updated).toLocaleString(undefined) : undefined}>{seenText(r.updated)}</td>
                         </>
                       )}
                     </tr>

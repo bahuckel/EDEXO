@@ -8,7 +8,7 @@ import { lockerFrom, newEngineering, type EngineeringState, type EngShip } from 
 import { partOf } from "../../shared/shipDamage.js";
 import { commodityMergeBucket } from "../../shared/colonize/commodityKey.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
-import { loadEngStations, nearestEngStations } from "../engineeringStations.js";
+import { loadEngStations, nearestEngStations, withLiveStations } from "../engineeringStations.js";
 import { findMaterialBodies } from "../materialBodies.js";
 import { loadMaterialSites, nearestMaterialSites } from "../materialSites.js";
 import { loadoutEvent, slefOf, slefOfLoadouts } from "../../shared/shipExport.js";
@@ -82,7 +82,7 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     if (!from) return void res.status(400).json({ error: NO_POSITION });
     let data;
     try {
-      data = await loadEngStations();
+      data = await withLiveStations(await loadEngStations(), what, from);
     } catch {
       return void res.status(503).json({ error: "station data missing" });
     }
