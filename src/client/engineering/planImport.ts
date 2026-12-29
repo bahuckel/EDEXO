@@ -13,7 +13,7 @@ import { loadoutStats, modifiersOf, type EngModifier, type EngShip, type EngShip
 import { BOUGHT_ENGINEERED, itemName, typeOfItem, type EngData } from "./engData";
 import type { ListItem } from "./useEngineering";
 import { blueprintLabel, tiedTo } from "./listLines";
-import { alignToShip } from "./slotAlign";
+import { alignToShip, fittedFor } from "./slotAlign";
 import { inGameUnits } from "./buildUnits";
 
 export interface PlanModule {
@@ -160,12 +160,12 @@ const lowerKeys = <T,>(o: Record<string, T>) => new Map(Object.keys(o).map((k) =
 
 /** The build against a ship (or none), slot by slot, for the modules the build has engineered. */
 export function planSteps(data: EngData, pasted: PlanBuild, ship: EngShip | null): PlanStep[] {
-  // On the ship's own slot names (slotAlign.ts: EDSY numbers some ships' slots otherwise).
+  // On the ship's own slots (slotAlign.ts: the outfitting tools fill slots of one size in another order).
   const build = alignToShip(pasted, ship);
   const bps = lowerKeys(data.blueprints);
   const fxs = lowerKeys(data.effects);
   const sameShip = !!ship && ship.type.toLowerCase() === build.ship;
-  const fitted = new Map((sameShip ? (ship!.modules ?? []) : []).map((m) => [m.slot, m]));
+  const fitted = fittedFor(build, sameShip ? (ship!.modules ?? []) : []);
   const out: PlanStep[] = [];
   for (const m of build.modules) {
     const e = m.engineering;
@@ -173,9 +173,9 @@ export function planSteps(data: EngData, pasted: PlanBuild, ship: EngShip | null
     const mtype = typeOfItem(data, m.item);
     const blueprint = bps.get(e.blueprint.toLowerCase()) ?? null;
     const effect = e.effect ? (fxs.get(e.effect.toLowerCase()) ?? null) : null;
-    const have = fitted.get(m.slot);
-    const fitFirst = !have || have.item.toLowerCase() !== m.item;
-    const haveEng = !fitFirst ? have!.engineering : null;
+    const have = fitted.get(m);
+    const fitFirst = !have;
+    const haveEng = have?.engineering ?? null;
     const sameBp = !!haveEng && !!blueprint && haveEng.blueprint.toLowerCase() === blueprint.toLowerCase();
     const from = sameBp ? Math.min(haveEng!.level, e.level) : 0;
     const atFitted = sameBp && from > 0 && from === haveEng!.level;
@@ -184,7 +184,8 @@ export function planSteps(data: EngData, pasted: PlanBuild, ship: EngShip | null
     const effectToDo = !!e.effect && (!sameBp || (haveEng!.effect ?? "").toLowerCase() !== e.effect.toLowerCase());
     const preOnly = !!(mtype && blueprint && data.moduleTypes[mtype]?.notes?.[blueprint]?.kind === "pre");
     out.push({
-      slot: m.slot,
+      // The module's own slot on the ship, also when the build has it in a slot of another size.
+      slot: have?.slot ?? m.slot,
       item: m.item,
       name: itemName(data, m.item),
       mtype,
@@ -209,8 +210,18 @@ export function planSteps(data: EngData, pasted: PlanBuild, ship: EngShip | null
 export function planFits(data: EngData, pasted: PlanBuild, ship: EngShip | null): { slot: string; name: string }[] {
   const build = alignToShip(pasted, ship);
   const sameShip = !!ship && ship.type.toLowerCase() === build.ship;
-  const fitted = new Map((sameShip ? (ship!.modules ?? []) : []).map((m) => [m.slot, m.item.toLowerCase()]));
-  return build.modules.filter((m) => fitted.get(m.slot) !== m.item).map((m) => ({ slot: m.slot, name: itemName(data, m.item) }));
+  const fitted = fittedFor(build, sameShip ? (ship!.modules ?? []) : []);
+  return build.modules.filter((m) => !fitted.has(m)).map((m) => ({ slot: m.slot, name: itemName(data, m.item) }));
+}
+
+/**
+ * The steps by the ship's slots. A slot can have two: its own module's (which the build has elsewhere) and that of the
+ * module the build wants there; the fitted module's own comes first.
+ */
+export function stepsBySlot(steps: readonly PlanStep[]): Map<string, PlanStep> {
+  const out = new Map<string, PlanStep>();
+  for (const s of steps) if (!out.has(s.slot) || out.get(s.slot)!.fitFirst) out.set(s.slot, s);
+  return out;
 }
 
 /**

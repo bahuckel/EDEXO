@@ -75,7 +75,7 @@ describe("one line a module", () => {
   });
 
   it("names slots in words", () => {
-    expect(["TinyHardpoint3", "LargeHardpoint2", "Slot04_Size5", "Military01", "FrameShiftDrive"].map(slotWords)).toEqual(["utility 3", "large hardpoint 2", "slot 4 (size 5)", "military slot 1", ""]);
+    expect(["TinyHardpoint3", "LargeHardpoint2", "Slot04_Size5", "Military01", "FrameShiftDrive"].map((s) => slotWords(s))).toEqual(["utility 3", "large hardpoint 2", "slot 4 (size 5)", "military slot 1", ""]);
   });
 
   it("names each module once with 'Add what is left' and an EDSY build of the same ship, in either order", () => {

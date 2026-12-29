@@ -11,19 +11,28 @@
 import { useEffect } from "react";
 import type { EngCarrierKind, EngModule, EngShip } from "@shared/engineeringState";
 import { shipTypeName } from "@shared/shipNames";
+import { shipSlots } from "@shared/shipSlots";
 import type { EngData, EngReply } from "./engData";
 import { moduleKey, type ListItem } from "./useEngineering";
 
-/** A slot in words for a list line, so that four boosters are four lines that say which ("utility 3"); "" for core slots. */
-export function slotWords(slot: string): string {
+/** The slots kept for one use, as the game names them ("Cargo01" on the Panther Clipper Mk II). */
+const KEPT_FOR: Record<string, string> = { cargo: "cargo", passenger: "passenger", limpetcontroller: "limpet controller", fighterbay: "vehicle bay", military: "military" };
+
+/**
+ * A slot in words for a list line, so that four boosters are four lines that say which ("utility 3"); "" for core slots.
+ * With the ship's type, the slot's own size: some are larger than their name says (the Type-7's Slot03_Size5 is a 6).
+ */
+export function slotWords(slot: string, ship?: string): string {
   let m = /^TinyHardpoint(\d+)$/i.exec(slot);
   if (m) return `utility ${Number(m[1])}`;
-  m = /^(Huge|Large|Medium|Small)Hardpoint(\d+)$/i.exec(slot);
-  if (m) return `${m[1]!.toLowerCase()} hardpoint ${Number(m[2])}`;
+  m = /^(Huge|Large|Medium|Small)(Mining)?Hardpoint(\d+)$/i.exec(slot);
+  if (m) return `${m[1]!.toLowerCase()} ${m[2] ? "mining " : ""}hardpoint ${Number(m[3])}`;
+  const size = ship ? shipSlots(ship)?.get(slot.toLowerCase())?.size : undefined;
   m = /^Slot(\d+)_Size(\d+)$/i.exec(slot);
-  if (m) return `slot ${Number(m[1])} (size ${m[2]})`;
-  m = /^Military(\d+)$/i.exec(slot);
-  if (m) return `military slot ${Number(m[1])}`;
+  if (m) return `slot ${Number(m[1])} (size ${size ?? m[2]})`;
+  m = /^([a-z]+)(\d+)$/i.exec(slot);
+  const use = m ? KEPT_FOR[m[1]!.toLowerCase()] : undefined;
+  if (m && use) return `${use} slot ${Number(m[2])}${size ? ` (size ${size})` : ""}`;
   return "";
 }
 
@@ -51,7 +60,7 @@ export function blueprintLabel(data: EngData, ref: string, mtype: string, from: 
 }
 
 const where = (ship: Pick<EngShip, "name" | "type">, slot: string): string => {
-  const w = slotWords(slot);
+  const w = slotWords(slot, ship.type);
   return ` · ${shipWords(ship)}${w ? `, ${w}` : ""}`;
 };
 

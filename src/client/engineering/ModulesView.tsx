@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { carrierOf, type EngCarrierKind, type EngModule, type EngShip } from "@shared/engineeringState";
 import { partOf } from "@shared/shipDamage";
 import { shipTypeName } from "@shared/shipNames";
+import { shipPower, type PowerUse } from "@shared/shipPower";
 import { CopySystemButton } from "../CopySystemButton";
 import {
   MODULE_GROUPS,
@@ -43,9 +44,11 @@ import { blueprintLabel, shipOption, shipWords, tiedTo } from "./listLines";
 import { buildLabel, deleteBuild, removeShipBuild, setTarget, targetShips, useSavedBuilds, useShipBuild, type SavedBuild } from "./shipBuilds";
 import { CompareShips } from "./CompareShips";
 import { BuildEditor } from "./BuildEditor";
+import { PowerPanel, powerModules } from "./PowerPanel";
+import { useShipStatsData } from "./buildValues";
 import { mercUnpriced, moduleTypeMatches } from "./engSearch";
 import { isFlagged, isLeft, templateCounts, templateStates } from "./buildTemplate";
-import { planFits, planListItems, planSteps, type PlanStep } from "./planImport";
+import { planFits, planListItems, planSteps, stepsBySlot, type PlanStep } from "./planImport";
 
 export type ModulesMode = "ship" | "types" | "broker" | "plan" | "compare" | "edit";
 /** The modes that sit under "This ship" (the ship line on top stays). */
@@ -133,6 +136,11 @@ export function ModulesView({
   const stored = useCallback((s: EngShip) => (s.id === currentId ? null : carrierOf(reply.state, s)), [reply, currentId]);
   const modules = ship?.modules ?? null;
   const pickedModule = modules?.find((m) => m.slot === picked) ?? null;
+  const statsData = useShipStatsData(mode === "ship");
+  const pickedPower = useMemo(
+    () => (statsData && pickedModule ? (shipPower(statsData, powerModules(data, statsData, [pickedModule], !savedPick)).uses[0] ?? null) : null),
+    [data, statsData, pickedModule, savedPick],
+  );
   // The EDSY build kept for this ship (shipBuilds.ts): with one, the page counts what is left for it (buildTemplate.ts,
   // Nimblor 2026-12-19); kept only for its own ship type, checked again here.
   const saved = useShipBuild(ship?.id ?? null);
@@ -236,62 +244,66 @@ export function ModulesView({
           {shipWords(ship)} has not been flown since your journals begin, so its modules are not known: board it once.
         </p>
       ) : (
-        <div className={`eng-ship${picture ? "" : " eng-ship--nopic"}`}>
-          {picture ? (
-            <div className="eng-ship__left">
-              <EngShipOutline
-                ship={ship.type}
-                modules={modules}
-                picked={picked}
-                hovered={hovered}
-                onPick={setPicked}
-                onHover={setHovered}
-                titleOf={(m) => `${labelOf(data, m)}: ${itemName(data, m.item)}${m.engineering ? `, ${data.blueprints[m.engineering.blueprint]?.name ?? m.engineering.blueprint} G${m.engineering.level}` : ""}`}
-              />
-              <p className="dim tiny">
-                PP power plant · TH thrusters · FSD frame shift drive · LS life support · PD power distributor · SN sensors · FT fuel tank; numbers: optional slots by size; squares: weapons
-                (S M L H); small rings: utilities. Filled: engineered (brightest at the top grade). Modules as of{" "}
-                {ship.loadoutAt ? new Date(ship.loadoutAt).toLocaleString(undefined) : "?"}.
-              </p>
-            </div>
-          ) : null}
-          {/*
-            The list, and the module's panel beside it when this column has room for both, else under it (a container
-            query on the column, not the window: Fable review G7); the ship stays in view (sticky) without covering them.
-          */}
-          <div className="eng-ship__right">
-            <div className="eng-ship__cols">
-              <ModuleList
-                data={data}
-                modules={modules}
-                states={states}
-                template={template}
-                ship={ship}
-                picked={picked}
-                hovered={hovered}
-                onPick={setPicked}
-                onHover={setHovered}
-              />
-              <div className="eng-ship__detail" ref={detailRef}>
-                {pickedModule ? (
-                  // Keyed (Fable review K3): another module, or the same slot on another ship, starts with its own blueprint.
-                  <ModuleDetail
-                    key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`}
-                    data={data}
-                    reply={reply}
-                    ship={savedPick ? null : ship}
-                    module={pickedModule}
-                    onMaterial={onMaterial}
-                    target={steps ? (steps.find((s) => s.slot === pickedModule.slot) ?? null) : undefined}
-                    onClose={() => onPicked(null)}
-                  />
-                ) : (
-                  <p className="dim eng-hint">Pick a module in the list{picture ? " or on the ship" : ""} for its engineering: the grade to take it to, what that takes, and where to go.</p>
-                )}
+        <>
+          <PowerPanel data={data} stats={statsData} shipType={ship.type} modules={modules} fromGame={!savedPick} />
+          <div className={`eng-ship${picture ? "" : " eng-ship--nopic"}`}>
+            {picture ? (
+              <div className="eng-ship__left">
+                <EngShipOutline
+                  ship={ship.type}
+                  modules={modules}
+                  picked={picked}
+                  hovered={hovered}
+                  onPick={setPicked}
+                  onHover={setHovered}
+                  titleOf={(m) => `${labelOf(data, m)}: ${itemName(data, m.item)}${m.engineering ? `, ${data.blueprints[m.engineering.blueprint]?.name ?? m.engineering.blueprint} G${m.engineering.level}` : ""}`}
+                />
+                <p className="dim tiny">
+                  PP power plant · TH thrusters · FSD frame shift drive · LS life support · PD power distributor · SN sensors · FT fuel tank; numbers: optional slots by size; squares: weapons
+                  (S M L H); small rings: utilities. Filled: engineered (brightest at the top grade). Modules as of{" "}
+                  {ship.loadoutAt ? new Date(ship.loadoutAt).toLocaleString(undefined) : "?"}.
+                </p>
+              </div>
+            ) : null}
+            {/*
+              The list, and the module's panel beside it when this column has room for both, else under it (a container
+              query on the column, not the window: Fable review G7); the ship stays in view (sticky) without covering them.
+            */}
+            <div className="eng-ship__right">
+              <div className="eng-ship__cols">
+                <ModuleList
+                  data={data}
+                  modules={modules}
+                  states={states}
+                  template={template}
+                  ship={ship}
+                  picked={picked}
+                  hovered={hovered}
+                  onPick={setPicked}
+                  onHover={setHovered}
+                />
+                <div className="eng-ship__detail" ref={detailRef}>
+                  {pickedModule ? (
+                    // Keyed (Fable review K3): another module, or the same slot on another ship, starts with its own blueprint.
+                    <ModuleDetail
+                      key={`${ship.id}:${pickedModule.slot}:${pickedModule.item}`}
+                      data={data}
+                      reply={reply}
+                      ship={savedPick ? null : ship}
+                      module={pickedModule}
+                      power={pickedPower}
+                      onMaterial={onMaterial}
+                      target={steps ? (stepsBySlot(steps).get(pickedModule.slot) ?? null) : undefined}
+                      onClose={() => onPicked(null)}
+                    />
+                  ) : (
+                    <p className="dim eng-hint">Pick a module in the list{picture ? " or on the ship" : ""} for its engineering: the grade to take it to, what that takes, and where to go.</p>
+                  )}
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
@@ -679,6 +691,7 @@ export function ModuleDetail({
   module: m,
   onMaterial,
   target,
+  power = null,
   onClose,
 }: {
   data: EngData;
@@ -689,6 +702,8 @@ export function ModuleDetail({
   onMaterial: (sym: string) => void;
   /** The kept build's step for this slot (buildTemplate.ts): null where the build leaves it plain; undefined: no build. */
   target?: PlanStep | null;
+  /** What it draws and its priority; null when it draws nothing. */
+  power?: PowerUse | null;
   /** Closes the panel (Nimblor 2026-12-19: "an option to close the Detail window"). */
   onClose?: () => void;
 }) {
@@ -710,6 +725,12 @@ export function ModuleDetail({
           </button>
         ) : null}
       </header>
+      {power ? (
+        <p className="dim tiny">
+          Draws {power.mw.toFixed(2)} MW{power.deployedOnly ? " with the hardpoints out" : ""} · power priority {power.priority}
+          {power.on ? "" : " · switched off"}
+        </p>
+      ) : null}
       {target !== undefined ? (
         <p className="eng-detail__build tiny">
           {target

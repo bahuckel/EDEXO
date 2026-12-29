@@ -17,8 +17,9 @@ function loadShipStats(): Promise<ShipStatsData | null> {
     .then((r) => (r.ok ? (r.json() as Promise<ShipStatsData>) : null))
     .catch(() => null)
     .then((d) => {
-      if (!d) statsOnce = null; // asked again next time
-      return d;
+      if (d?.modules && d.armour) return d;
+      statsOnce = null; // no answer, or not the tables: asked again next time
+      return null;
     });
   return statsOnce;
 }
@@ -39,7 +40,7 @@ export function useShipStatsData(wanted = true): ShipStatsData | null {
   return d;
 }
 
-interface Engineered {
+export interface Engineered {
   item: string;
   engineering: { blueprint: string; level: number; quality: number; effect: string | null; modifiers: EngModifier[] } | null;
 }

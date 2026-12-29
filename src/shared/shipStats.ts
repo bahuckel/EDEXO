@@ -143,6 +143,14 @@ export function stackResist(base: number, extra: readonly number[]): number {
 
 const isWeapon = (slot: string) => /Hardpoint\d+$/i.test(slot) && !/^TinyHardpoint/i.test(slot);
 
+/** What the power plant gives, MW: its own output, and the few percent a Guardian distributor adds. 0 without one. */
+export function plantOutput(data: ShipStatsData, modules: readonly StatModule[]): number {
+  const plant = modules.find((m) => m.slot === "PowerPlant");
+  const own = (plant && moduleAttrs(data, plant)?.pwrcap) || 0;
+  const more = modules.reduce((s, m) => s + ((m.on !== false && moduleAttrs(data, m)?.pwrbst) || 0), 0);
+  return own * (1 + more / 100);
+}
+
 export function shipCombatStats(data: ShipStatsData, shipType: string, modules: readonly StatModule[]): ShipCombatStats | null {
   const ship = data.ships[shipType.toLowerCase()];
   if (!ship) return null;
@@ -211,7 +219,6 @@ export function shipCombatStats(data: ShipStatsData, shipType: string, modules: 
   const net = wepDraw - (dist?.wepchg ?? 0);
   const wepTime = !weapons.length || net <= 0 ? Infinity : (dist?.wepcap ?? 0) / net;
 
-  const plant = list.find((x) => x.m.slot === "PowerPlant")?.a;
   const powerDraw = on.reduce((s, x) => s + (x.a.pwrdraw ?? 0), 0);
 
   const fsd = list.find((x) => x.m.slot === "FrameShiftDrive")?.a;
@@ -244,7 +251,7 @@ export function shipCombatStats(data: ShipStatsData, shipType: string, modules: 
     sustainedDps,
     wepTime,
     weaponHeat,
-    powerCapacity: plant?.pwrcap ?? 0,
+    powerCapacity: plantOutput(data, modules),
     powerDraw,
     topSpeed: (ship.topspd ?? 0) * engMul,
     boostSpeed: (ship.bstspd ?? 0) * engMul,

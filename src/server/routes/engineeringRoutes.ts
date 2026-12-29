@@ -5,6 +5,7 @@ import { getProjectRoot, resolveCommanderDataDir } from "../paths.js";
 import { readFileSync } from "node:fs";
 import { writeFileAtomic } from "../atomicWrite.js";
 import { lockerFrom, newEngineering, type EngineeringState, type EngShip } from "../../shared/engineeringState.js";
+import { partOf } from "../../shared/shipDamage.js";
 import { commodityMergeBucket } from "../../shared/colonize/commodityKey.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { loadEngStations, nearestEngStations } from "../engineeringStations.js";
@@ -63,11 +64,11 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     // The hold and locker files are the game's live ones: when another commander plays, or played last, they are not
     // this one's (as Status.json; review 2026-12-13, 2026-12-15).
     const dir = liveFilesAreAnotherCommanders(opts) ? null : (opts.getJournalDir?.() ?? null);
-    const [cargo, lockerFile] = dir ? await Promise.all([readCargoFile(dir), readLockerFile(dir)]) : [null, null];
+    const [cargo, lockerFile, info] = dir ? await Promise.all([readCargoFile(dir), readLockerFile(dir), readModulesInfo(dir)]) : [null, null, null];
     res.json({
       rev: store?.engineeringRev ?? 0,
       position: opts.getCommanderPosition?.() ?? null,
-      state: withLockerFile(st, lockerFile),
+      state: withModulesInfo(withLockerFile(st, lockerFile), info),
       materials: { raw: jp?.raw ?? null, mats: jp?.mats ?? null, at: jp?.loginAt ?? null },
       cargo,
     });
@@ -271,6 +272,37 @@ export async function readLockerFile(dir: string): Promise<{ locker: NonNullable
 export function withLockerFile(st: EngineeringState, f: { locker: NonNullable<EngineeringState["locker"]>; at: string } | null): EngineeringState {
   if (!f || (st.lockerAt && st.lockerAt >= f.at)) return st;
   return { ...st, locker: f.locker, lockerAt: f.at };
+}
+
+/** ModulesInfo.json: the modules of the ship flown with their power priority, written when the cockpit's module list is opened. */
+export async function readModulesInfo(dir: string): Promise<{ modules: Map<string, { item: string; priority: number }>; at: string } | null> {
+  try {
+    const j = JSON.parse(await readFile(path.join(dir, "ModulesInfo.json"), "utf8")) as Record<string, unknown>;
+    if (typeof j.timestamp !== "string" || !Array.isArray(j.Modules)) return null;
+    const modules = new Map<string, { item: string; priority: number }>();
+    for (const m of j.Modules as Record<string, unknown>[])
+      if (m && typeof m.Slot === "string" && typeof m.Item === "string" && typeof m.Priority === "number") modules.set(m.Slot, { item: m.Item.toLowerCase(), priority: m.Priority });
+    return modules.size ? { modules, at: j.timestamp } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The priorities as the file has them, when it is newer than the ship's Loadout: the game writes no Loadout when one is
+ * changed in the cockpit. Left alone when any module is another than the ship's (the file of the ship flown before);
+ * built-in parts the Loadout does not list (the data link scanner) do not count.
+ */
+export function withModulesInfo(st: EngineeringState, f: Awaited<ReturnType<typeof readModulesInfo>>): EngineeringState {
+  const s = st.currentShipId != null ? st.ships[String(st.currentShipId)] : undefined;
+  if (!f || !s?.modules || (s.loadoutAt && s.loadoutAt >= f.at)) return st;
+  const own = new Map(s.modules.map((m) => [m.slot, m.item.toLowerCase()]));
+  for (const [slot, m] of f.modules) if (own.get(slot) !== m.item && (own.has(slot) || partOf(slot, m.item))) return st;
+  const modules = s.modules.map((m) => {
+    const now = f.modules.get(m.slot);
+    return now && now.priority !== m.priority ? { ...m, priority: now.priority } : m;
+  });
+  return { ...st, ships: { ...st.ships, [String(s.id)]: { ...s, modules } } };
 }
 
 export interface EngListItem {

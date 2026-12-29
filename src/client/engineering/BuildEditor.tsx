@@ -10,6 +10,7 @@ import { useMemo, useState } from "react";
 import type { EngShip } from "@shared/engineeringState";
 import { engineeredModifiers } from "@shared/engineeringMath";
 import { shipTypeName } from "@shared/shipNames";
+import { shipSlots } from "@shared/shipSlots";
 import type { ShipStatsData } from "@shared/shipStats";
 import { BuildCompare } from "./BuildCompare";
 import { useShipStatsData } from "./buildValues";
@@ -33,9 +34,10 @@ export function swapOptions(data: EngData, stats: ShipStatsData | null, shipType
   }
   const cur = data.modules[item];
   if (!cur) return [item];
-  const hp = /^(Small|Medium|Large|Huge)Hardpoint/i.exec(m.slot);
-  const opt = /_Size(\d+)$/i.exec(m.slot);
-  const fits = (c: number) => (moduleGroup(m) === "core" ? c === cur.class : hp ? c <= HARDPOINT_SIZE[hp[1]!.toLowerCase()]! : opt ? c <= Number(opt[1]) : c === cur.class);
+  const group = moduleGroup(m);
+  const hp = /^(Small|Medium|Large|Huge)(Mining)?Hardpoint/i.exec(m.slot);
+  const size = shipSlots(shipType)?.get(m.slot.toLowerCase())?.size ?? (hp ? HARDPOINT_SIZE[hp[1]!.toLowerCase()]! : Number(/_Size(\d+)$/i.exec(m.slot)?.[1] ?? 0));
+  const fits = (c: number) => (size && (group === "hardpoint" || group === "optional") ? c <= size : c === cur.class);
   const out = Object.entries(data.modules)
     .filter(([, x]) => fam(x.mtype) === fam(cur.mtype) && fits(x.class ?? 0))
     .sort((a, b) => (b[1].class ?? 0) - (a[1].class ?? 0) || a[1].rating.localeCompare(b[1].rating) || a[1].name.localeCompare(b[1].name))
@@ -146,12 +148,12 @@ export function BuildEditor({
               const setEng = (x: Eng | null) => edit(i, { ...m, engineering: x });
               return (
                 <tr key={m.slot} className={isChanged ? "is-changed" : undefined}>
-                  <td>{slotTitle(m.slot)}</td>
+                  <td>{slotTitle(m.slot, start.ship)}</td>
                   <td>
                     {swaps.length > 1 ? (
                       <select
                         value={m.item.toLowerCase()}
-                        aria-label={`Module in ${slotTitle(m.slot)}`}
+                        aria-label={`Module in ${slotTitle(m.slot, start.ship)}`}
                         onChange={(ev) => {
                           const item = ev.target.value;
                           const nt = typeOfItem(data, item);
@@ -173,7 +175,7 @@ export function BuildEditor({
                     {bps.length ? (
                       <select
                         value={e?.blueprint ?? ""}
-                        aria-label={`Blueprint in ${slotTitle(m.slot)}`}
+                        aria-label={`Blueprint in ${slotTitle(m.slot, start.ship)}`}
                         onChange={(ev) => {
                           const bp = ev.target.value;
                           if (!bp) return setEng(null);
@@ -194,7 +196,7 @@ export function BuildEditor({
                   </td>
                   <td>
                     {e ? (
-                      <select value={e.level} aria-label={`Grade in ${slotTitle(m.slot)}`} onChange={(ev) => setEng({ ...e, level: Number(ev.target.value) })}>
+                      <select value={e.level} aria-label={`Grade in ${slotTitle(m.slot, start.ship)}`} onChange={(ev) => setEng({ ...e, level: Number(ev.target.value) })}>
                         {Array.from({ length: grades }, (_, g) => g + 1).map((g) => (
                           <option key={g} value={g}>
                             G{g}
@@ -205,7 +207,7 @@ export function BuildEditor({
                   </td>
                   <td>
                     {e && fxs.length ? (
-                      <select value={e.effect ?? ""} aria-label={`Experimental in ${slotTitle(m.slot)}`} onChange={(ev) => setEng({ ...e, effect: ev.target.value || null })}>
+                      <select value={e.effect ?? ""} aria-label={`Experimental in ${slotTitle(m.slot, start.ship)}`} onChange={(ev) => setEng({ ...e, effect: ev.target.value || null })}>
                         <option value="">none</option>
                         {fxs.map((f) => (
                           <option key={f} value={f}>

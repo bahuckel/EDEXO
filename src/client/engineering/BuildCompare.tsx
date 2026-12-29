@@ -20,6 +20,7 @@ import {
 import { useShipStatsData, withValues } from "./buildValues";
 import { fmtModValue as fmtNum, modifierWords as words, type EngData } from "./engData";
 import type { PlanBuild } from "./planImport";
+import { PowerPanel } from "./PowerPanel";
 import { shipWords } from "./listLines";
 
 const diffText = (d: SlotDiff, right: string): string => {
@@ -277,6 +278,10 @@ export function BuildCompare({ data, build, ship, labels: given }: { data: EngDa
   return (
     <div className="eng-cmp">
       <SideBySide stats={stats} combat={combat} shipName={shipName} buildName={buildName} labels={labels} />
+      <div className="eng-cmpcards eng-cmpcards--power">
+        <PowerPanel data={data} stats={statsData} shipType={ship.type} modules={ship.modules} fromGame={ship.id >= 0} title={`Power, ${labels.left}`} plants={false} />
+        <PowerPanel data={data} stats={statsData} shipType={build.ship} modules={build.modules} fromGame={build.from === "journal"} title={`Power, ${labels.right}`} plants={false} />
+      </div>
       {stats.some((r) => r.ship == null && r.key !== "value") ? (
         <p className="dim tiny">Totals not read for {shipName} yet: they come with its next Loadout (login, outfitting or a swap).</p>
       ) : null}

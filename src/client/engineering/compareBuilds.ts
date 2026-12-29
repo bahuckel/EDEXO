@@ -5,6 +5,7 @@
  * rebuy, value). Pure: BuildCompare.tsx draws it.
  */
 import type { EngModifier, EngShip, EngShipStats } from "@shared/engineeringState";
+import { shipSlots } from "@shared/shipSlots";
 import { shipCombatStats, type ShipCombatStats, type ShipStatsData, type StatModule } from "@shared/shipStats";
 import { itemName, moduleGroup, MODULE_GROUPS, type EngData, type ModuleGroup } from "./engData";
 import { slotWords } from "./listLines";
@@ -51,22 +52,24 @@ const CORE_TITLES: Record<string, string> = {
 const CORE_ORDER = Object.keys(CORE_TITLES);
 const HARDPOINT_SIZES = ["huge", "large", "medium", "small"];
 
-/** A slot in words, capitalised, for the table's first column. */
-export function slotTitle(slot: string): string {
+/** A slot in words, capitalised, for the table's first column; `ship`: its type, for the slot's own size. */
+export function slotTitle(slot: string, ship?: string): string {
   const core = CORE_TITLES[slot];
   if (core) return core;
-  const w = slotWords(slot) || slot;
+  const w = slotWords(slot, ship) || slot;
   return w.charAt(0).toUpperCase() + w.slice(1);
 }
 
 /** Where a slot sits in the game's own order: core, hardpoints by size, utility, optional internals then military. */
-function slotRank(slot: string, group: ModuleGroup): number[] {
+function slotRank(slot: string, group: ModuleGroup, places: ReadonlyMap<string, number>): number[] {
   const g = MODULE_GROUPS.indexOf(group);
   if (group === "core") return [g, CORE_ORDER.indexOf(slot) < 0 ? 99 : CORE_ORDER.indexOf(slot)];
-  let m = /^(Huge|Large|Medium|Small)Hardpoint(\d+)$/i.exec(slot);
+  let m = /^(Huge|Large|Medium|Small)(?:Mining)?Hardpoint(\d+)$/i.exec(slot);
   if (m) return [g, HARDPOINT_SIZES.indexOf(m[1]!.toLowerCase()), Number(m[2])];
   m = /^TinyHardpoint(\d+)$/i.exec(slot);
   if (m) return [g, Number(m[1])];
+  const place = places.get(slot.toLowerCase());
+  if (place != null) return [g, place];
   m = /^Slot(\d+)_Size\d+$/i.exec(slot);
   if (m) return [g, Number(m[1])];
   m = /^Military(\d+)$/i.exec(slot);
@@ -109,7 +112,7 @@ const sameEng = (a: Eng | null, b: Eng | null): boolean =>
  * Engineering counts as the same when blueprint, grade and experimental are: a build's quality is not a roll.
  */
 export function compareBuild(data: EngData, pasted: PlanBuild, ship: EngShip | null): CompareRow[] {
-  // On the ship's own slot names (slotAlign.ts): EDSY numbers some ships' slots otherwise, the same modules read as moved.
+  // On the ship's own slots (slotAlign.ts): the outfitting tools fill slots of one size in another order.
   const build = alignToShip(pasted, ship);
   const bps = lowerKeys(data.blueprints);
   const fxs = lowerKeys(data.effects);
@@ -123,13 +126,14 @@ export function compareBuild(data: EngData, pasted: PlanBuild, ship: EngShip | n
   };
   for (const m of ship?.modules ?? []) add(m.slot, m.item, m.engineering, "ship");
   for (const m of build.modules) add(m.slot, m.item, m.engineering, "build");
+  const places = new Map([...(shipSlots(build.ship)?.keys() ?? [])].map((s, i) => [s, i]));
   const rows: (CompareRow & { rank: number[] })[] = [];
   for (const [slot, r] of slots) {
     const s = r.ship ? side(data, r.ship.item, r.ship.e, true, bps, fxs) : null;
     const b = r.build ? side(data, r.build.item, r.build.e, false, bps, fxs) : null;
     const diff: SlotDiff = !s ? "buildOnly" : !b ? "shipOnly" : s.item !== b.item ? "module" : sameEng(r.ship!.e, r.build!.e) ? "same" : "engineering";
     const valuesDiffer = diff === "same" && compareModifiers({ ship: s, build: b }).some((m) => m.change != null && Math.abs(m.change) > VALUE_TOLERANCE);
-    rows.push({ slot, group: r.group, title: slotTitle(slot), ship: s, build: b, diff, valuesDiffer, rank: slotRank(slot, r.group) });
+    rows.push({ slot, group: r.group, title: slotTitle(slot, build.ship), ship: s, build: b, diff, valuesDiffer, rank: slotRank(slot, r.group, places) });
   }
   rows.sort((a, b) => {
     for (let i = 0; i < Math.max(a.rank.length, b.rank.length); i++) {

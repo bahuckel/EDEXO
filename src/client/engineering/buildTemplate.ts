@@ -18,7 +18,7 @@
  */
 import type { EngModule, EngShip } from "@shared/engineeringState";
 import { blueprintRolls, coverage, isPreEngineered, moduleState, statesInOrder, type EngData, type EngReply, type ModState } from "./engData";
-import { planSteps, type PlanBuild, type PlanStep } from "./planImport";
+import { planSteps, stepsBySlot, type PlanBuild, type PlanStep } from "./planImport";
 
 /** `steps`: the build's planSteps against the ship when the caller has them already (ModulesView works them out once). */
 export function templateStates(
@@ -29,7 +29,7 @@ export function templateStates(
   ship: EngShip,
   steps: readonly PlanStep[] = planSteps(data, build, ship),
 ): Map<string, ModState> {
-  const bySlot = new Map(steps.map((s) => [s.slot, s]));
+  const bySlot = stepsBySlot(steps);
   // In the list's order, sharing materials as the plain page does (engData statesInOrder).
   return statesInOrder(modules, (m, used) => stateAgainst(data, reply, m, bySlot.get(m.slot) ?? null, used));
 }

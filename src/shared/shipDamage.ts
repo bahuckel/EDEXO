@@ -117,17 +117,29 @@ const ITEM_LABELS: [RegExp, string][] = [
   [/^int_dockingcomputer/, "Docking computer"],
   [/^int_supercruiseassist/, "Supercruise assist"],
   [/^int_buggybay/, "SRV hangar"],
+  [/^int_(mkii)?largebuggybay/, "Large SRV hangar"],
+  [/^int_fighterbaymk2/, "Vessel hangar"],
   [/^int_fighterbay/, "Fighter hangar"],
+  [/^int_fsdinterdictor/, "FSD interdictor"],
   [/^int_guardianfsdbooster/, "FSD booster"],
   [/^int_hullreinforcement/, "Hull reinforcement"],
   [/^int_modulereinforcement/, "Module reinforcement"],
+  [/^int_guardianhullreinforcement/, "Guardian hull reinforcement"],
+  [/^int_guardianmodulereinforcement/, "Guardian module reinforcement"],
+  [/^int_guardianshieldreinforcement/, "Guardian shield reinforcement"],
+  [/^int_metaalloyhullreinforcement/, "Meta-alloy reinforcement"],
+  [/^int_expmodulestabiliser/, "Weapon stabiliser"],
   [/^int_cargorack/, "Cargo rack"],
-  [/^int_passengercabin/, "Cabin"],
+  [/^int_largecargorack/, "Mk II cargo rack"],
+  [/^int_corrosionproofcargorack/, "Anti-corrosion rack"],
+  [/^int_(mkii_)?passengercabin/, "Cabin"],
+  [/^int_silentrunning_mkii/, "Emissions sink stabiliser"],
   [/^int_fueltank/, "Fuel tank"],
   [/^int_dronecontrol_repair/, "Repair limpets"],
   [/^int_dronecontrol_collection/, "Collector limpets"],
   [/^int_dronecontrol_prospector/, "Prospector limpets"],
   [/^int_dronecontrol/, "Limpet controller"],
+  [/^int_multidronecontrol/, "Multi-limpet controller"],
   [/^int_refinery/, "Refinery"],
   [/^int_shieldcellbank/, "Shield cells"],
   [/^hpt_shieldbooster/, "Shield booster"],
@@ -150,6 +162,20 @@ const ITEM_LABELS: [RegExp, string][] = [
   [/^hpt_plasmaaccelerator/, "Plasma accelerator"],
   [/^hpt_dumbfiremissilerack|^hpt_basicmissilerack|^hpt_missile/, "Missiles"],
   [/^hpt_minelauncher/, "Mine launcher"],
+  [/^hpt_fsddestabiliserminelauncher/, "FSD mine launcher"],
+  [/^hpt_advancedtorppylon/, "Torpedoes"],
+  [/^hpt_drunkmissilerack/, "Pack-hounds"],
+  [/^hpt_causticmissile/, "Enzyme missiles"],
+  [/^hpt_human_extraction/, "Extraction missiles"],
+  [/^hpt_flakmortar/, "Flak launcher"],
+  [/^hpt_flechettelauncher/, "Flechette launcher"],
+  [/^hpt_plasmashockcannon/, "Shock cannon"],
+  [/^hpt_mkiiplasmashockautocannon/, "Mk II shock cannon"],
+  [/^hpt_miningtoolv2/, "Mining volley repeater"],
+  [/^hpt_causticsinklauncher/, "Caustic sink"],
+  [/^hpt_antiunknownshutdown/, "Shutdown neutraliser"],
+  [/^hpt_scanjammer/, "Scanner scrambler"],
+  [/^hpt_manifestscanneutraliser/, "Manifest neutraliser"],
   [/^hpt_mining_seismchrgwarhd|^hpt_mining_subsurfdispmisle/, "Mining launcher"],
   [/^hpt_mininglaser/, "Mining laser"],
   [/^hpt_mining_abrblstr/, "Abrasion blaster"],
@@ -183,7 +209,8 @@ export function partOf(slot: string, item: string): Pick<ShipPart, "group" | "la
     const size = /^(Huge|Large|Medium|Small)/i.exec(slot)?.[1];
     return { group: "hardpoint", label: `${named}${size ? ` (${size[0]!.toUpperCase()})` : ""}` };
   }
-  if (/^Slot\d+_Size\d+$/i.test(slot) || /^Military\d+$/i.test(slot)) {
+  // The slots kept for one use too (shared/shipSlots.ts): cargo, cabins, limpets, vehicles.
+  if (/^(Slot\d+_Size|Military|Cargo|Passenger|LimpetController|FighterBay)\d+$/i.test(slot)) {
     const r = rating(it);
     return { group: "optional", label: `${named}${r ? ` ${r}` : ""}` };
   }

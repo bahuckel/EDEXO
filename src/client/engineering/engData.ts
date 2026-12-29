@@ -145,7 +145,8 @@ export function typeOfItem(data: EngData, item: string): string | null {
 /** "Int_Hyperdrive_Size5_Class5" without its own name in the data: the readable part. */
 export function itemName(data: EngData | null, item: string): string {
   const m = data?.modules[item];
-  if (m) return `${m.name}${m.class ? ` ${m.class}${m.rating}` : ""}${m.mount ? ` (${m.mount === "F" ? "fixed" : m.mount === "G" ? "gimballed" : m.mount === "T" ? "turret" : m.mount})` : ""}`;
+  // Size 0 only where it comes in ratings (a booster 0E and 0A), not for the one kind of a heat sink ("I").
+  if (m) return `${m.name}${m.class || /^[A-E]$/.test(m.rating) ? ` ${m.class}${m.rating}` : ""}${m.mount ? ` (${m.mount === "F" ? "fixed" : m.mount === "G" ? "gimballed" : m.mount === "T" ? "turret" : m.mount})` : ""}`;
   if (/_armour_/.test(item)) {
     const g = /_armour_(grade\d|mirrored|reflective|reactive)/.exec(item)?.[1] ?? "";
     const names: Record<string, string> = {

@@ -1199,3 +1199,135 @@
   align-items: center;
   gap: 0.3rem;
 }
+
+/*
+  A ship's power on one line (PowerPanel): a segment a priority, the accent paler from 1 to 5, the plant's 100 % as a
+  line across; what the game switches off is hatched in the warning red.
+*/
+.eng-power {
+  margin: 0 0 0.6rem;
+  padding: 0.45rem 0.6rem 0.4rem;
+  border: 1px solid var(--accent-a15);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.eng-power__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.8rem;
+  margin: 0 0 0.35rem;
+}
+.eng-power__head h3 {
+  margin: 0;
+  color: var(--accent-bright);
+  font-size: var(--fs-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.eng-power__line {
+  display: grid;
+  grid-template-columns: 7.2rem minmax(8rem, 1fr) 9.5rem;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.2rem 0;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.eng-power__track {
+  position: relative;
+  height: 1.15rem;
+  border-radius: 3px;
+  background: var(--accent-a08);
+}
+.eng-power__seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  border-right: 2px solid var(--panel);
+  background: color-mix(in srgb, var(--accent) var(--share), var(--panel));
+  color: var(--text);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+  overflow: hidden;
+}
+.eng-power__seg.is-p1 {
+  --share: 92%;
+  color: var(--ink, #07060a);
+}
+.eng-power__seg.is-p2 {
+  --share: 70%;
+  color: var(--ink, #07060a);
+}
+.eng-power__seg.is-p3 {
+  --share: 50%;
+}
+.eng-power__seg.is-p4 {
+  --share: 36%;
+}
+.eng-power__seg.is-p5 {
+  --share: 25%;
+}
+.eng-power__seg.is-off {
+  background: repeating-linear-gradient(135deg, var(--danger) 0 3px, transparent 3px 7px), var(--panel);
+  box-shadow: inset 0 0 0 1px var(--danger);
+  color: var(--text);
+  text-shadow:
+    0 0 3px var(--panel),
+    0 0 3px var(--panel),
+    0 0 3px var(--panel);
+}
+.eng-power__full {
+  position: absolute;
+  top: -0.2rem;
+  bottom: -0.2rem;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.eng-power__sum {
+  white-space: nowrap;
+}
+.eng-power__sum.is-over strong,
+.eng-power__verdict.is-over,
+.eng-power__table .is-over {
+  color: var(--danger-soft);
+}
+.eng-power__verdict {
+  margin: 0.25rem 0;
+}
+.eng-power__more > summary {
+  cursor: pointer;
+  color: var(--accent-bright);
+  font-size: var(--fs-sm);
+}
+.eng-power__table :is(th, td) {
+  padding-right: 0.8rem;
+  text-align: left;
+  vertical-align: baseline;
+}
+.eng-power__table .eng-num {
+  text-align: right;
+  white-space: nowrap;
+}
+.eng-power__table th[scope="row"] {
+  font-weight: 400;
+}
+.eng-power__table tr.is-fitted {
+  background: var(--accent-a08);
+}
+.eng-cmpcards--power {
+  grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr));
+}
+@media (max-width: 600px) {
+  .eng-power__line {
+    grid-template-columns: 1fr auto;
+  }
+  .eng-power__track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
