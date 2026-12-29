@@ -13,14 +13,18 @@ import { onStatus } from "./status.js";
 const LS_PROFILES = "edexoHudProfiles";
 const DEFAULT = "default";
 const NAME_MAX = 32;
+/** A part of a profile that cannot be set: tried again with the server's next words, so often, and at the next start. */
+const MOST_TRIES = 3;
+/** @type {("electron" | "d3d11")[]} */
+const PARTS = ["electron", "d3d11"];
 
 /** @typedef {import("./hudSettingsFile.js").HudSettings} HudSettings */
 /** @typedef {import("../../shared/hudVessels").HudVesselsDTO} Vessels */
 /** @typedef {{ id: string, name: string, settings: HudSettings | null }} Profile  settings: null until it was first left */
 /**
- * @typedef {{ active: string, profiles: Profile[], ships: Record<string, string>, last: string | null, half: boolean }} Store
- *   ships: a ship's or vehicle's key to its profile's id; last: the one they were in; half: the change to `active` was
- *   begun and not finished (the app was closed in it), so what the HUDs show is not that profile's yet
+ * @typedef {{ active: string, profiles: Profile[], ships: Record<string, string>, last: string | null, half: typeof PARTS }} Store
+ *   ships: a ship's or vehicle's key to its profile's id; last: the one they were in; half: the parts the change to
+ *   `active` has not set yet (it failed, or the app was closed in it): what those HUDs show is not that profile's
  */
 
 const el = (/** @type {string} */ id) => document.getElementById(id);
@@ -64,15 +68,19 @@ function read() {
     profiles,
     ships: Object.fromEntries(Object.entries(v?.ships ?? {}).filter(([, id]) => known(id))),
     last: typeof v?.last === "string" ? v.last : null,
-    half: v?.half === true,
+    half: PARTS.filter((part) => v?.half === true || (Array.isArray(v?.half) && v.half.includes(part))),
   };
 }
 
 let store = read();
 /** What the server said last. @type {Vessels | null} */
 let vessels = null;
-/** The form is for a new profile, or for the name of the one in use. @type {"new" | "rename" | null} */
+/** The form is for a new profile, or for the name of one. @type {"new" | "rename" | null} */
 let form = null;
+/** The profile that name, or the question to delete, is about: they may get into another ship before they answer. */
+let about = DEFAULT;
+/** How often what is `half` was tried again. */
+let tries = 0;
 
 const write = () => localStorage.setItem(LS_PROFILES, JSON.stringify(store));
 const byId = (/** @type {string} */ id) => /** @type {Profile} */ (store.profiles.find((p) => p.id === id) ?? store.profiles[0]);
@@ -100,34 +108,43 @@ async function windowsBack() {
 
 /** The HUDs as they are now, kept as the profile in use. What could not be read stays as it was kept before. */
 async function keepActive() {
-  if (store.half) return;
   const now = JSON.parse(JSON.stringify(await settingsNow()));
   const p = active();
-  p.settings = { electron: { ...p.settings?.electron, ...now.electron, schemes: [] }, d3d11: now.d3d11 ?? p.settings?.d3d11 };
+  const was = p.settings;
+  p.settings = {
+    electron: store.half.includes("electron") ? was?.electron : { ...was?.electron, ...now.electron, schemes: [] },
+    d3d11: (!store.half.includes("d3d11") && now.d3d11) || was?.d3d11,
+  };
 }
 
 /** The HUDs as the profile in use has them; what is the same already is left alone, so that nothing blinks. */
 async function bringActive() {
   const want = active().settings;
-  if (want) {
-    const now = JSON.parse(JSON.stringify(await settingsNow()));
-    /** @type {HudSettings} */
-    const change = {};
-    if (want.electron && inOrder(want.electron) !== inOrder({ ...now.electron, schemes: [] })) change.electron = want.electron;
-    if (want.d3d11 && now.d3d11 && inOrder(want.d3d11) !== inOrder(now.d3d11)) change.d3d11 = want.d3d11;
-    if (change.electron || change.d3d11) await useSettings(readFileText(fileText(change)), { quiet: true });
+  const now = JSON.parse(JSON.stringify(await settingsNow()));
+  now.electron.schemes = [];
+  /** @type {unknown} */
+  let wrong = null;
+  for (const part of [...store.half]) {
+    try {
+      if (want?.[part] && now[part] && inOrder(want[part]) !== inOrder(now[part]))
+        await useSettings(readFileText(fileText({ [part]: want[part] })), { quiet: true });
+      store.half = store.half.filter((x) => x !== part); // set: from here on it is theirs to change
+    } catch (e) {
+      wrong ??= e;
+    }
   }
-  store.half = false;
   write();
   window.dispatchEvent(new Event("edexo:hud-profile"));
+  if (wrong) throw wrong;
 }
 
 /** @param {string} id */
 async function change(id) {
-  if (id === store.active && !store.half) return;
+  if (id === store.active && !store.half.length) return;
   await keepActive();
   store.active = id;
-  store.half = true;
+  store.half = [...PARTS];
+  tries = 0;
   write(); // both are kept before the first setting changes: closed in the middle, the next start finishes it
   await bringActive();
 }
@@ -145,20 +162,25 @@ function inTurn(task) {
 
 /** A change of ship or vehicle since the last look. On foot there is none: the HUDs stay as they are. */
 const boarded = () => (vessels?.now && vessels.now.key !== store.last ? vessels.now : null);
+const tryAgain = () => store.half.length > 0 && tries < MOST_TRIES;
 let following = false;
 /** The profile of the ship or vehicle they got into, once per change: one picked by hand stays until the next. */
 function follow() {
-  if (following || (!store.half && !boarded())) return;
+  if (following || (!tryAgain() && !boarded())) return;
   following = true;
   void inTurn(async () => {
     try {
       if (await restoring()) return; // looked at again with the server's next word
-      if (store.half) await bringActive();
+      if (tryAgain() && !boarded()) {
+        tries++;
+        await bringActive();
+        say("");
+      }
       for (let v = boarded(); v; v = boarded()) {
         store.last = v.key;
         const id = ofShip(v.key);
         say("");
-        if (id === store.active) write();
+        if (id === store.active && !store.half.length) write();
         else await change(id);
       }
     } finally {
@@ -188,7 +210,7 @@ function giveShip(key, id) {
 async function create(raw, forShip) {
   const name = nameFrom(raw);
   await windowsBack();
-  if (store.half) await bringActive();
+  if (store.half.length) await bringActive();
   await keepActive();
   let n = 1;
   while (store.profiles.some((p) => p.id === "p" + n)) n++;
@@ -202,17 +224,20 @@ async function create(raw, forShip) {
   say(`From now on your changes go into ${name} alone.`);
 }
 
-/** The one in use goes; its ships take Default. */
-async function remove() {
-  const gone = active();
-  if (gone.id === DEFAULT) return;
+/** This one goes; its ships take Default. @param {string} id */
+async function remove(id) {
+  const gone = store.profiles.find((p) => p.id === id);
+  if (!gone || id === DEFAULT) return;
   await windowsBack();
-  for (const [key, id] of Object.entries(store.ships)) if (id === gone.id) delete store.ships[key];
-  store.active = vessels?.now ? ofShip(vessels.now.key) : DEFAULT;
+  for (const [key, its] of Object.entries(store.ships)) if (its === id) delete store.ships[key];
   store.profiles = store.profiles.filter((p) => p !== gone);
-  store.half = true;
+  if (store.active === id) {
+    store.active = vessels?.now ? ofShip(vessels.now.key) : DEFAULT;
+    store.half = [...PARTS];
+    tries = 0;
+  }
   write();
-  await bringActive();
+  if (store.half.length) await bringActive();
   say(`${gone.name} is deleted. ${active().name} is in use.`);
 }
 
@@ -294,6 +319,7 @@ function render() {
 /** @param {"new" | "rename" | null} what */
 function openForm(what) {
   form = what;
+  about = store.active;
   show("hudProfAsk", false);
   say("");
   if (what) {
@@ -311,10 +337,11 @@ function submitForm() {
   const name = input("hudProfName").value;
   const forShip = input("hudProfUse").checked;
   const was = form;
+  const id = about;
   void inTurn(async () => {
     if (was === "new") await create(name, forShip);
     else if (was === "rename") {
-      active().name = nameFrom(name, store.active);
+      byId(id).name = nameFrom(name, id);
       write();
       say("");
     } else return;
@@ -366,7 +393,8 @@ export function start() {
   el("hudProfKeep")?.addEventListener("click", () => show("hudProfAsk", false));
   el("hudProfGone")?.addEventListener("click", () => {
     show("hudProfAsk", false);
-    void inTurn(remove);
+    const id = about;
+    void inTurn(() => remove(id));
   });
 
   onStatus((data) => {

@@ -316,6 +316,62 @@ describe("starting and stopping in the middle", () => {
     expect(app.cockpit.slots[0]!.sections).toEqual(["fss"]);
   });
 
+  it("does not undo what they change after a part could not be set, and leaves that part's kept settings alone", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    size(130);
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["fss"], 0.5)] }, app.cockpit);
+    await enter("lander01"); // Default: the jump card
+    app.breakAt = "cockpit";
+    await enter("explorer_nx");
+    expect([profile(), size()]).toEqual(["Caspian Explorer", 130]);
+    size(150);
+    for (let i = 0; i < 6; i++) {
+      push({ lastJournalEventIso: `2026-12-20T10:00:0${i}Z`, hudVessels: { now: some("explorer_nx")[0], ships: some("explorer_nx"), vehicles: [] } });
+      await settle();
+    }
+    expect(size()).toBe(150);
+    app.breakAt = null;
+    await enter("lander01");
+    expect([profile(), size()]).toEqual(["Default", 100]);
+    await enter("explorer_nx");
+    expect([profile(), size(), app.cockpit.slots[0]!.sections[0]]).toEqual(["Caspian Explorer", 150, "fss"]);
+  });
+
+  it("keeps the open HUDs as they are when a change to them is done, not in the middle of it", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    const { inHudQueue } = (await import(`../src/client/launcher/${"hudOverlays"}.js`)) as { inHudQueue(task: () => Promise<void>): Promise<void> };
+    void inHudQueue(async () => {
+      app.open = []; // "Merge into one panel": closed, and open again in the other form
+      await new Promise((r) => setTimeout(r, 20));
+      app.open = ["/hud-overlay.html?s=jump,fss,ship"];
+    });
+    await enter("lander01");
+    await settle();
+    expect(app.open).toEqual(["/hud-overlay.html?s=jump,fss"]);
+    await enter("explorer_nx");
+    expect(app.open).toEqual(["/hud-overlay.html?s=jump,fss,ship"]);
+  });
+
+  it("gives a slider moved just before a change of ship to the profile it was moved in", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    await enter("lander01"); // Default
+    const slider = el<HTMLInputElement>("ckBrightness");
+    slider.value = "0.5";
+    slider.dispatchEvent(new Event("input"));
+    await enter("explorer_nx");
+    await new Promise((r) => setTimeout(r, 200));
+    const brightness = () => (app.cockpit.slots[0] as unknown as { brightness: number }).brightness;
+    expect([profile(), brightness()]).toEqual(["Caspian Explorer", 1]);
+    await enter("lander01");
+    expect([profile(), brightness()]).toEqual(["Default", 0.5]);
+  });
+
   it("starts with Default from settings that cannot be read", async () => {
     localStorage.setItem("edexoHudProfiles", "{");
     await openLauncher();
@@ -354,6 +410,28 @@ describe("the profiles themselves", () => {
     await click("hudProfGone");
     expect([profile(), size()]).toEqual(["Default", 110]);
     expect(shown("hudProfShipsFold")).toBe(false);
+  });
+
+  it("renames and deletes the one asked about, also when they got into another ship meanwhile", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    await enter("lander01");
+    await create();
+    const names = () => [...el<HTMLSelectElement>("hudProf").options].map((o) => o.text);
+    await click("hudProfRename");
+    el<HTMLInputElement>("hudProfName").value = "Hopper";
+    await enter("explorer_nx");
+    await click("hudProfOk");
+    expect([names(), profile()]).toEqual([["Default", "Caspian Explorer", "Hopper"], "Caspian Explorer"]);
+    await click("hudProfDelete");
+    await enter("lander01");
+    expect(profile()).toBe("Hopper");
+    size(70);
+    await click("hudProfGone");
+    expect([names(), profile(), size()]).toEqual([["Default", "Hopper"], "Hopper", 70]);
+    await enter("explorer_nx");
+    expect(profile()).toBe("Default");
   });
 
   it("keeps the saved colours for all, and an import's Undo for its own profile only", async () => {

@@ -1074,14 +1074,9 @@ function createHudCockpit(deps) {
     } catch {
       stamp = "";
     }
-    if (stamp !== iniStamp) {
+    const text = stamp !== iniStamp ? readFile() : null;
+    if (text !== null) {
       iniStamp = stamp;
-      let text = "";
-      try {
-        text = stamp ? fs.readFileSync(iniPath, "utf8") : "";
-      } catch {
-        text = "";
-      }
       const next = readCockpitSettings(text);
       if (next.enabled !== settings.enabled) log(`cockpit: ${next.enabled ? "on" : "off"} (the DLL's settings)`);
       // A slot moved: what was measured at its old place says nothing about the new one.
@@ -1104,12 +1099,12 @@ function createHudCockpit(deps) {
     }
   }
 
-  /** @returns {string} */
+  /** Empty when it is not there; null: it is, and another program holds it. Taken for empty, everything set would be gone. @returns {string | null} */
   function readFile() {
     try {
       return iniPath ? fs.readFileSync(iniPath, "utf8") : "";
-    } catch {
-      return "";
+    } catch (e) {
+      return /** @type {NodeJS.ErrnoException} */ (e).code === "ENOENT" ? "" : null;
     }
   }
 
@@ -1146,11 +1141,12 @@ function createHudCockpit(deps) {
       }
       const rest = { ...patch };
       delete rest.look;
-      if (!Object.keys(rest).length) return { ok: true, settings: { ...readCockpitSettings(readFile()), look } };
+      if (!Object.keys(rest).length) return { ok: true, settings: { ...readCockpitSettings(readFile() ?? cockpitIniText(settings)), look } };
       patch = rest;
     }
     if (!iniPath) return { ok: false, error: "no LOCALAPPDATA" };
     const before = readFile();
+    if (before === null) return { ok: false, error: "another program holds the settings file; try again" };
     const next = withOwnOrder(cleanCockpitSettings(patch, basisFor(readCockpitSettings(before), patch)), cardOrder());
     const text = cockpitIniText(next);
     if (text !== before)
@@ -1204,9 +1200,10 @@ function createHudCockpit(deps) {
       clients: clients.size,
       frames: pages.get(0)?.frames ?? 0,
     }),
-    /** The settings as the launcher's d3d11 tab shows them (defaults when the file is not there). */
+    /** The settings as the launcher's d3d11 tab shows them (defaults when the file is not there; none while it is held). */
     getSettings() {
       const text = readFile();
+      if (text === null) return { unavailable: true };
       return { ...withOwnOrder(readCockpitSettings(text), cardOrder()), look, file: iniPath, fileFound: text !== "" };
     },
     /** Change some settings (cleanCockpitSettings' patch): the whole file written again (atomically), looked at at once. */

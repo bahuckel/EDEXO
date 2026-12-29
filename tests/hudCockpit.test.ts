@@ -6,7 +6,7 @@
  * fake, the pipe a real one under a name of the test's own.
  */
 import { createRequire } from "node:module";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -499,6 +499,23 @@ describe("the cockpit feed", () => {
     stops.push(() => cockpit.dispose());
     return { ini, pipe, fake, cockpit };
   }
+  it("leaves everything as it is while another program holds the settings file", () => {
+    const { ini, cockpit } = setup();
+    expect(cockpit.setSettings({ enabled: true, slots: [{ x: 1.5 }] }).ok).toBe(true);
+    const kept = readFileSync(ini, "utf8");
+    // Held: there, and not to be read. A folder in its place reads the same way.
+    rmSync(ini);
+    mkdirSync(ini);
+    cockpit.check();
+    expect(cockpit.state().wanted).toBe(true);
+    expect(cockpit.getSettings()).toEqual({ unavailable: true });
+    expect(cockpit.setSettings({ slots: [{ brightness: 0.5 }] })).toMatchObject({ ok: false, error: expect.stringContaining("holds the settings file") });
+    rmSync(ini, { recursive: true });
+    writeFileSync(ini, kept);
+    cockpit.check();
+    expect(cockpit.getSettings()).toMatchObject({ enabled: true, slots: [{ x: 1.5 }] });
+  });
+
   /** A DLL on the pipe that says the version it knows; `slow`: it does not read yet. */
   async function dll(pipe: string, cockpit: ReturnType<typeof createHudCockpit>, version: number, slow = false) {
     const had = cockpit.state().clients;

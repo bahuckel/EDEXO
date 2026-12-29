@@ -8,10 +8,10 @@
   of the game's), the gas giant scanner and the system map fix (what the DLL does besides the HUD).
 */
 import { sanitizeHudPrefs } from "../../shared/hudPrefsSanitize";
-import { activeSections, hudMergeOn, hudPaths, isHudPath, mergedOpen, sectionsLine, showHudSet } from "./hudOverlays.js";
+import { activeSections, hudMergeOn, hudPaths, inHudQueue, isHudPath, mergedOpen, sectionsLine, showHudSet } from "./hudOverlays.js";
 import { MOST_SCHEMES, hudPrefsNow, loadHudSettingsIntoModal, readSchemes, setHudPrefs, writeSchemes } from "./hudSettings.js";
 import { cleanLook, readLook, setLook } from "./hudCockpitLook.js";
-import { load as loadCockpitTab } from "./hudCockpitTab.js";
+import { flush as flushCockpitTab, load as loadCockpitTab } from "./hudCockpitTab.js";
 import { saveJsonFile } from "./saveFile.js";
 
 const KIND = "edexo-hud-settings";
@@ -41,8 +41,10 @@ const d3dHudOf = (/** @type {unknown} */ v) => pick(v, ["enabled", "place", "col
 const markerBox = () => /** @type {HTMLInputElement | null} */ (el("hudAim"));
 const rangeBox = () => /** @type {HTMLInputElement | null} */ (el("radarRadiusM"));
 
-/** Both HUDs' settings as they are now. @returns {Promise<HudSettings>} */
-export async function settingsNow() {
+/** Both HUDs' settings as they are now: not in the middle of a change to the windows. @returns {Promise<HudSettings>} */
+export const settingsNow = () => inHudQueue(readNow);
+/** @returns {Promise<HudSettings>} */
+async function readNow() {
   const ee = window.edexoElectron;
   const { sections: _open, ...prefs } = hudPrefsNow();
   const open = await hudPaths();
@@ -59,6 +61,7 @@ export async function settingsNow() {
       layout: layoutOf(await ee?.getHudLayout?.()),
     },
   };
+  await flushCockpitTab();
   const cockpit = await ee?.getCockpitHud?.();
   if (cockpit && !cockpit.unavailable) out.d3d11 = { look: readLook(), hud: d3dHudOf(cockpit) };
   return out;

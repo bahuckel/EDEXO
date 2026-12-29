@@ -394,6 +394,14 @@ function sendSoon(slot, ms) {
   }, ms);
 }
 
+/** What waits to be sent, sent and answered now: before the settings are read, or are another profile's. */
+export async function flush() {
+  while (unsent.size || Object.values(sending).some((s) => s.busy)) {
+    for (const slot of [...unsent.keys()]) if (!sending[slot]?.busy) sendSoon(slot, 0);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
+
 /**
  * One of the picked slot's values moved: shown at once and sent soon, together with whatever else moved.
  * @param {(typeof SLIDERS)[number]} row
