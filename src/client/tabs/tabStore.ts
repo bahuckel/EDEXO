@@ -16,8 +16,7 @@
  * in another window brings that window forward instead.
  */
 import { useSyncExternalStore } from "react";
-import { motionLevel } from "../motion";
-import { flushSync } from "react-dom";
+import { canFade, fadeInto, motionLevel } from "../motion";
 import { isThisPc } from "../thisPc";
 
 export type TabKind =
@@ -192,9 +191,8 @@ const listeners = new Set<() => void>();
   startViewTransition (tests, an older WebView): there the switch is instant, as before.
 */
 function switchesFront(next: TabState): boolean {
-  if (next.active === state.active || typeof document === "undefined") return false;
-  const d = document as Document & { startViewTransition?: (cb: () => void) => unknown };
-  if (typeof d.startViewTransition !== "function") return false;
+  if (next.active === state.active) return false;
+  if (!canFade()) return false;
   // Options › Look › Motion (motion.ts): a fade at Reduced too, nothing at Off.
   return motionLevel() !== "off";
 }
@@ -203,10 +201,8 @@ function emit(next: TabState): void {
   // The state moves at once (callers read it straight after a switch); only the screens' re-render is in the fade.
   const fade = switchesFront(next);
   commit(next);
-  if (fade) {
-    const d = document as Document & { startViewTransition: (cb: () => void) => unknown };
-    d.startViewTransition(() => flushSync(notify));
-  } else notify();
+  if (fade) fadeInto(notify);
+  else notify();
 }
 
 function notify(): void {

@@ -890,40 +890,6 @@ test("hud: a refuel stop shows the fuel bar in every HUD style, in the EDEXO fon
 });
 
 /*
-  The 3D galaxy map (G1, galaxy-plan-28092026): the whole index loads, region names are
-  placed, and moving close to Sol swaps the overview for precise tiles there.
-*/
-test("galaxy 3D: loads every system, names the regions, fetches close-up tiles near Sol", async ({ page }) => {
-  const errors = watchErrors(page);
-  await page.setViewportSize({ width: 1400, height: 820 });
-  await page.goto("/?screen=galaxy");
-  type G = { stats: () => { phase: string; overviewPoints: number; tilesLoaded: number } };
-  const stats = () => page.evaluate(() => (window as unknown as { __galaxy: G }).__galaxy.stats());
-  await expect
-    .poll(async () => page.evaluate(() => (window as unknown as { __galaxy?: G }).__galaxy?.stats().phase), {
-      timeout: 60_000,
-    })
-    .toBe("ready");
-  expect((await stats()).overviewPoints).toBeGreaterThan(1_000_000);
-  await expect(page.locator(".g3d-label").first()).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId("g3d-status")).toContainText("systems");
-  await page.screenshot({ path: `${OUT}/galaxy-3d-top.png` });
-
-  await page.evaluate(() =>
-    (window as unknown as { __galaxy: { lookAt: (x: number, y: number, z: number, d: number) => void } }).__galaxy.lookAt(
-      0,
-      0,
-      0,
-      2500,
-    ),
-  );
-  await expect.poll(async () => (await stats()).tilesLoaded, { timeout: 30_000 }).toBeGreaterThan(0);
-  await expect(page.getByTestId("g3d-status")).toContainText("close-up");
-  await page.screenshot({ path: `${OUT}/galaxy-3d-sol.png` });
-  expect(errors).toEqual([]);
-});
-
-/*
   The Filter drawer (owner, 2026-10-04): tick a genus and the systems that have it light up; the Stars
   & bodies tab narrows further, any tick inside a group, every group that has one.
 */
@@ -960,7 +926,13 @@ test("galaxy 3D: the game-style menus open and close, each with its help, and th
       ([cam, tgt]) => {
         const g = (window as unknown as { __galaxy: G }).__galaxy;
         g.pose(cam!, tgt!);
-        return new Promise<boolean>((r) => setTimeout(() => r(g.egg().visible), 400));
+        // Drawn in software a frame can take longer than the pause: three more have to be drawn.
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        return new Promise((r) => setTimeout(r, 400))
+          .then(frame)
+          .then(frame)
+          .then(frame)
+          .then(() => g.egg().visible);
       },
       [c, t],
     );
@@ -2367,4 +2339,47 @@ test.describe("touch", () => {
     expect(hit!.h).toBeGreaterThanOrEqual(40);
     expect(errors).toEqual([]);
   });
+});
+
+/*
+  The 3D galaxy map: the whole index loads, region names are placed, and moving close to Sol swaps the overview for
+  precise tiles there.
+*/
+test("galaxy 3D: loads every system, names the regions, fetches close-up tiles near Sol", async ({ page }) => {
+  const errors = watchErrors(page);
+  // Drawn in software (playwright.config.ts) the map thins itself out (galaxy3d/capabilities.ts). Told of a graphics card
+  // it loads everything, as it does for nearly everybody. The last test on purpose: the browser stays slow after it.
+  await page.addInitScript(() => {
+    const UNMASKED_RENDERER = 0x9246;
+    const real = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (name: number) {
+      return name === UNMASKED_RENDERER ? "a graphics card" : real.call(this, name);
+    };
+  });
+  await page.setViewportSize({ width: 1400, height: 820 });
+  await page.goto("/?screen=galaxy");
+  type G = { stats: () => { phase: string; overviewPoints: number; tilesLoaded: number } };
+  const stats = () => page.evaluate(() => (window as unknown as { __galaxy: G }).__galaxy.stats());
+  await expect
+    .poll(async () => page.evaluate(() => (window as unknown as { __galaxy?: G }).__galaxy?.stats().phase), {
+      timeout: 60_000,
+    })
+    .toBe("ready");
+  expect((await stats()).overviewPoints).toBeGreaterThan(1_000_000);
+  await expect(page.locator(".g3d-label").first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId("g3d-status")).toContainText("systems");
+  await page.screenshot({ path: `${OUT}/galaxy-3d-top.png` });
+
+  await page.evaluate(() =>
+    (window as unknown as { __galaxy: { lookAt: (x: number, y: number, z: number, d: number) => void } }).__galaxy.lookAt(
+      0,
+      0,
+      0,
+      2500,
+    ),
+  );
+  await expect.poll(async () => (await stats()).tilesLoaded, { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect(page.getByTestId("g3d-status")).toContainText("close-up");
+  await page.screenshot({ path: `${OUT}/galaxy-3d-sol.png` });
+  expect(errors).toEqual([]);
 });

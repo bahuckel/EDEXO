@@ -35,7 +35,15 @@ export function useFxSwitch(fx: MotionFx): boolean {
   return useSyncExternalStore(subscribe, () => fxSwitchedOn(fx), () => true);
 }
 
-type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void) => unknown };
+type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void) => { ready?: Promise<unknown> } | undefined };
+
+/** Whether the browser can fade from one view to the next. */
+export const canFade = (): boolean => typeof document !== "undefined" && typeof (document as ViewTransitionDocument).startViewTransition === "function";
+
+/** Runs `update` inside the browser's fade. A fade it gives up (the window resized meanwhile) is no error: the update is made. */
+export function fadeInto(update: () => void): void {
+  void (document as ViewTransitionDocument).startViewTransition?.(() => flushSync(update))?.ready?.catch(() => undefined);
+}
 
 /**
  * Runs `update` (a state change that removes or swaps what is on screen) inside a short cross-fade, so the old view
@@ -43,13 +51,12 @@ type ViewTransitionDocument = Document & { startViewTransition?: (cb: () => void
  * hidden. The update is flushed inside the transition, so the new view is what the browser captures.
  */
 export function withTransition(update: () => void): void {
-  const d = typeof document === "undefined" ? null : (document as ViewTransitionDocument);
-  if (!d || typeof d.startViewTransition !== "function" || motionLevel() === "off" || d.hidden) {
+  if (!canFade() || motionLevel() === "off" || document.hidden) {
     update();
     return;
   }
   try {
-    d.startViewTransition(() => flushSync(update));
+    fadeInto(update);
   } catch {
     update();
   }
