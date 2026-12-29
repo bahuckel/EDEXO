@@ -90,6 +90,14 @@ describe("the light", () => {
     expect(apisLightTone(recovered, snap())).toBe("ok");
   });
 
+  it("red while Inara refuses the key: its answer looks well from outside", () => {
+    const sent = activity([row("inara", {}, { ok: 1, lastOkAt: 9_000 })]);
+    const inara = (error: string | null, enabled = true) => snap({ inaraUpload: { available: true, enabled, hasKey: true, keyHint: null, commanderName: null, sent: 0, failed: 0, pending: 0, error } });
+    expect(apisLightTone(sent, inara(null))).toBe("ok");
+    expect(apisLightTone(sent, inara("Inara did not accept this: Invalid API key."))).toBe("err");
+    expect(apisLightTone(sent, inara("Inara did not accept this: Invalid API key.", false))).toBe("ok");
+  });
+
   it("the game servers' status (the old FDev pill) turns the light red while they are not Good", () => {
     const servers = (healthy: boolean, statusText: string) => ({ healthy, statusText, fromEdsm: false });
     expect(apisLightTone(activity([]), snap(), servers(true, "Good"))).toBe("ok");

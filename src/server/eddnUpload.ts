@@ -189,7 +189,7 @@ export function observeEddnLine(state: EddnSessionState, line: JournalLine): voi
 }
 
 /** Is this session one EDDN's live schemas may hear about? */
-export function eddnGameIsLive(state: EddnSessionState): boolean {
+export function eddnGameIsLive(state: Pick<EddnSessionState, "gameversion">): boolean {
   const v = state.gameversion;
   if (!v) return false;
   if (/beta|alpha/i.test(v)) return false;

@@ -60,6 +60,8 @@ function sendSwitch(id: ApiService["id"], snap: AppSnapshot): boolean | null {
       return !!snap.edsmUpload?.enabled;
     case "canonn":
       return !!snap.canonnUpload?.enabled;
+    case "inara":
+      return !!snap.inaraUpload?.enabled;
     default:
       return null;
   }
@@ -105,6 +107,8 @@ function sendLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSnaps
         }
       : { tone: "off", text: "Off (Options → Online data); not answering right now" };
   if (on === false) return { tone: "off", text: "Off (Options → Online data)" };
+  // It answers a key it does not take with "all well" on the outside; what it says is what counts.
+  if (s.id === "inara" && snap.inaraUpload?.error) return { tone: "err", text: snap.inaraUpload.error };
   const line = activityLine(row?.sent, now, { done: "call", none: "On; nothing sent yet this session" });
   const pending = s.id === "edexo-api" && snap.edexoApiUpload?.pending ? `; ${plural(snap.edexoApiUpload.pending, "event")} waiting` : "";
   // Nothing is lost on a failed send: these keep it and try again (eddnUploader, edexoApiUploader, edsmCatchUp).
@@ -163,7 +167,7 @@ export function ApisPill({ snap }: { snap: AppSnapshot }) {
   const tone = apisLightTone(activity, snap, fdev);
   const now = activity?.at ?? Date.now();
   const rows = (dir: "receives" | "sends") =>
-    API_SERVICES.filter((s) => s[dir]).map((s) => {
+    API_SERVICES.filter((s) => s[dir] && (s.id !== "inara" || snap.inaraUpload?.available)).map((s) => {
       const row = activity?.services.find((r) => r.id === s.id);
       const line = dir === "receives" ? receiveLine(s, row, snap, now, fdev) : sendLine(s, row, snap, now);
       // Its last calls in this direction (owner 2026-12-12: "I have no idea why we are still using it").

@@ -8,6 +8,7 @@ import type { AppSnapshot } from "@shared/types";
 import type { NotifySettingsDTO } from "@shared/notices";
 import { isThisPc } from "../thisPc";
 import { EdsmSettings } from "./EdsmPanels";
+import { InaraKey } from "./InaraKey";
 import { asked, frontsLine, modeOf, type LookupMode } from "./LookupPanel";
 import { OptionGroup } from "./OptionParts";
 import { postSetting } from "./postSetting";
@@ -131,6 +132,7 @@ export function OnlineServices({ snap }: { snap: AppSnapshot }) {
   const setMode = (m: LookupMode | null) => (m ? postSetting("/api/settings/lookup-mode", { mode: m }) : undefined);
   const last = "EDEXO-API or Spansh: one of the two stays on";
   const { hasKey } = snap.edsmAutoFetch;
+  const inara = snap.inaraUpload;
 
   const boxes: Record<OnlineServiceId, { receive: Box | null; send: Box | null; tag?: string | null; lines: (ReactNode | null)[] }> = {
     "edexo-api": {
@@ -189,6 +191,26 @@ export function OnlineServices({ snap }: { snap: AppSnapshot }) {
         snap.edsmUpload.progress?.running ? "Catching up on your journals…" : null,
       ],
     },
+    inara: {
+      receive: null,
+      send: {
+        on: inara?.enabled === true,
+        title: inara?.hasKey ? undefined : "Needs your Inara key",
+        set: (on) => (on && !inara?.hasKey ? setOpen("inara") : enable("/api/settings/inara-upload")(on)),
+      },
+      lines: [
+        inara && !inara.hasKey ? (
+          <>
+            Sending needs your Inara key:{" "}
+            <button type="button" className="opt-link" onClick={() => setOpen("inara")}>
+              add it
+            </button>
+          </>
+        ) : null,
+        inara?.enabled ? inara.error : null,
+        inara?.enabled ? sendTally(inara) : null,
+      ],
+    },
     eddn: {
       receive:
         watch == null
@@ -230,7 +252,7 @@ export function OnlineServices({ snap }: { snap: AppSnapshot }) {
           <span>Receive</span>
           <span>Send</span>
         </li>
-        {ONLINE_SERVICES.map((s) => {
+        {ONLINE_SERVICES.filter((s) => s.id !== "inara" || inara?.available).map((s) => {
           const b = boxes[s.id];
           return (
             <ServiceRow
@@ -244,6 +266,7 @@ export function OnlineServices({ snap }: { snap: AppSnapshot }) {
               onToggle={() => setOpen(open === s.id ? null : s.id)}
             >
               {s.id === "edsm" ? <EdsmSettings receive={snap.lookups?.edsm !== false || now.api} fetching={snap.edsmAutoFetch} upload={snap.edsmUpload} /> : null}
+              {s.id === "inara" && inara ? <InaraKey inara={inara} /> : null}
             </ServiceRow>
           );
         })}

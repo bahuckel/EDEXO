@@ -97,6 +97,7 @@ export function updateDiagnosticsOptions({
           edsmUpload: store.edsmUploadEnabled,
           canonn: store.canonnUploadEnabled,
           eddn: store.eddnUploadEnabled,
+          inara: store.inaraUploadEnabled,
           // What is really sent: nothing while EDEXO-API is not answering, whatever the stored switch says.
           edexoApi: store.edexoApiUploadEnabled && edexoApiAvailable(),
         },

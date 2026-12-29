@@ -158,6 +158,45 @@ describe("Online data", () => {
     expect(edsm.querySelector("#edsm-key")).toBeNull();
   });
 
+  describe("Inara", () => {
+    const inara = (over: Record<string, unknown> = {}) => ({
+      inaraUpload: { available: true, enabled: false, hasKey: false, keyHint: null, commanderName: null, sent: 0, failed: 0, pending: 0, error: null, ...over },
+    });
+    const row = () => s!.host.querySelector('[data-testid="service-inara"]');
+
+    it("has no row in a build Inara does not know yet", async () => {
+      await table();
+      expect(row()).toBeNull();
+      await table(inara({ available: false }));
+      expect(row()).toBeNull();
+    });
+
+    it("asks for the key instead of sending without one, takes it, and never keeps it", async () => {
+      const { box, posts } = await table(inara());
+      expect(box("receive-inara")).toBeNull();
+      await s!.click(box("send-inara"));
+      expect(posts()).toEqual([]);
+      const key = row()!.querySelector<HTMLInputElement>('#inara-key[type="password"]')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(key, "a-made-up-key");
+        key.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await s!.click([...row()!.querySelectorAll("button")].find((b) => b.textContent === "Save key"));
+      expect(posts()).toEqual([["/api/settings/inara-key", { apiKey: "a-made-up-key" }]]);
+      expect(row()!.querySelector<HTMLInputElement>("#inara-key")!.value).toBe("");
+    });
+
+    it("sends with one; what Inara says no to stands in the row", async () => {
+      const { box, posts } = await table(inara({ hasKey: true, keyHint: "abcd", commanderName: "Someone" }));
+      expect(row()!.textContent).not.toContain("Sending needs your Inara key");
+      await s!.click(box("send-inara"));
+      expect(posts()).toEqual([["/api/settings/inara-upload", { enabled: true }]]);
+      await table(inara({ enabled: true, hasKey: true, sent: 12, pending: 2, error: "Inara did not accept this: Invalid API key." }));
+      expect(row()!.textContent).toContain("Inara did not accept this: Invalid API key.");
+      expect(row()!.textContent).toContain("This session: 12 sent, 2 waiting to be sent.");
+    });
+  });
+
   it("turns the EDDN watch on with EDDN's Receive box", async () => {
     const { box, posts } = await table();
     expect(box("receive-eddn")!.checked).toBe(false);

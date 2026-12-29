@@ -139,6 +139,11 @@ export function resolveEdsmCredentialsPath(): string {
   return join(resolveCommanderDataDir(), "edexo-compare-edsm-key.json");
 }
 
+/** The commander's own Inara key (inaraCredentials.ts), in a file of its own for the same reason. */
+export function resolveInaraCredentialsPath(): string {
+  return join(resolveCommanderDataDir(), "edexo-compare-inara-key.json");
+}
+
 /**
  * How much of each journal EDSM has already been given.
  *

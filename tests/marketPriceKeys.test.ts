@@ -29,8 +29,10 @@ describe("market prices", () => {
   });
 
   it("are read from a raw row nowhere but marketPrice.ts", () => {
+    // inaraEvents.ts: what a module in store cost (`StoredModules`), which is no market's price.
+    const allowed = ["shared/colonize/marketPrice.ts", "server/inaraEvents.ts"];
     const offenders = files("src")
-      .filter((f) => !f.replace(/\\/g, "/").endsWith("shared/colonize/marketPrice.ts"))
+      .filter((f) => !allowed.some((a) => f.replace(/\\/g, "/").endsWith(a)))
       .filter((f) => /\.(buy_price|sell_price|BuyPrice|SellPrice)\b/.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);
   });

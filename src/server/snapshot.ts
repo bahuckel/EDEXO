@@ -8,6 +8,7 @@ import { loadSpatialCatalogue } from "./spatialCatalogue.js";
 import type { AppSnapshot, BodyComputed, JournalBootProgressDTO } from "../shared/types.js";
 import { getProjectRoot } from "./paths.js";
 import { ownerToolsOn } from "./ownerTools.js";
+import { INARA_NOT_HERE } from "../shared/dto/inara.js";
 import { perfTime } from "./perf.js";
 import { buildShipProximity } from "./shipProximity.js";
 import { regionForSystem, regionIndexForSystem } from "./regionMapData.js";
@@ -317,6 +318,7 @@ export function buildSnapshot(
       sent: store.eddnUploadSent,
       failed: store.eddnUploadFailed,
     },
+    inaraUpload: store.inaraUploadStatus?.() ?? INARA_NOT_HERE,
     // Greyed out while the service is not answering (edexoApiAvailable): shown off, the stored switch kept.
     edexoApiUpload: {
       enabled: store.edexoApiUploadEnabled && edexoApiAvailable(),

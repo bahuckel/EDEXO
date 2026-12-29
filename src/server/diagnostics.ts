@@ -107,7 +107,7 @@ export interface DiagnosticsInput {
   bindHost: string;
   lanAccess: { saved: boolean; active: boolean } | null;
   gameRunning: boolean | null;
-  uploads: { edsmLookups?: boolean; edsmFetch: boolean; edsmUpload: boolean; canonn: boolean; eddn: boolean; edexoApi?: boolean };
+  uploads: { edsmLookups?: boolean; edsmFetch: boolean; edsmUpload: boolean; canonn: boolean; eddn: boolean; inara?: boolean; edexoApi?: boolean };
   update: {
     latest: string | null;
     checkedAt: string | null;
@@ -190,7 +190,7 @@ export function buildDiagnosticsText(d: DiagnosticsInput, home?: string): string
         : "set on the command line"
     }`,
     `Elite running: ${d.gameRunning === null ? "unknown" : d.gameRunning ? "yes" : "no"}`,
-    `Uploads: ${d.uploads.edsmLookups === false ? "EDSM not asked, " : ""}EDSM fetch ${onOff(d.uploads.edsmFetch)}, EDSM upload ${onOff(d.uploads.edsmUpload)}, Canonn ${onOff(d.uploads.canonn)}, EDDN ${onOff(d.uploads.eddn)}, EDEXO-API ${onOff(d.uploads.edexoApi === true)}`,
+    `Uploads: ${d.uploads.edsmLookups === false ? "EDSM not asked, " : ""}EDSM fetch ${onOff(d.uploads.edsmFetch)}, EDSM upload ${onOff(d.uploads.edsmUpload)}, Canonn ${onOff(d.uploads.canonn)}, ${d.uploads.inara ? "Inara on, " : ""}EDDN ${onOff(d.uploads.eddn)}, EDEXO-API ${onOff(d.uploads.edexoApi === true)}`,
     `Update: latest ${d.update.latest ?? "unknown"}${d.update.checkedAt ? ` (asked ${d.update.checkedAt.slice(0, 16).replace("T", " ")})` : ""}${
       d.update.error ? `, error: ${d.update.error}` : ""
     }${d.update.download ? `, download ${d.update.download}` : ""}`,

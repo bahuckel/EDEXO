@@ -14,6 +14,7 @@ export type ApiServiceId =
   | "edsm"
   | "eddn"
   | "canonn"
+  | "inara"
   | "frontier"
   | "edastro"
   | "github"
@@ -62,6 +63,12 @@ export const API_SERVICES: readonly ApiService[] = [
     name: "Canonn",
     hosts: ["us-central1-canonn-api-236217.cloudfunctions.net"],
     sends: "Codex and biology finds, when Send to Canonn is on",
+  },
+  {
+    id: "inara",
+    name: "Inara",
+    hosts: ["inara.cz"],
+    sends: "Your flight log, ranks, ships, stores and missions, when Send to Inara is on (your Inara profile)",
   },
   {
     id: "frontier",
@@ -139,7 +146,7 @@ export function apiServiceOfHost(host: string): ApiServiceId | null {
 export function apiCallSends(id: ApiServiceId, method: string, path: string): boolean {
   const m = method.toUpperCase();
   if (m === "GET" || m === "HEAD") return false;
-  if (id === "eddn" || id === "canonn") return true;
+  if (id === "eddn" || id === "canonn" || id === "inara") return true;
   if (id === "edexo-api") return path.startsWith("/v1/upload") || path.startsWith("/v1/install");
   if (id === "edsm") return path.startsWith("/api-journal-v1") && !path.startsWith("/api-journal-v1/discard");
   return false;

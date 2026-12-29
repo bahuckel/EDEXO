@@ -8,6 +8,7 @@ import type { PhotoStampPrefs } from "../shared/types.js";
 import { parseJournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import { parseStarPredictionMode } from "../shared/starPredictions.js";
 import { readEdsmCredentials } from "./edsmCredentials.js";
+import { readInaraCredentials } from "./inaraCredentials.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
 export function persistUserPreferences(store: GameStateStore, file: string): void {
@@ -32,6 +33,7 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           edsmAutoFetchEnabled: store.edsmAutoFetchEnabled,
           canonnUploadEnabled: store.canonnUploadEnabled,
           eddnUploadEnabled: store.eddnUploadEnabled,
+          inaraUploadEnabled: store.inaraUploadEnabled,
           edexoApiUploadEnabled: store.edexoApiUploadEnabled,
           lookupBackupEnabled: store.lookupBackupEnabled,
           lookupMode: store.lookupMode,
@@ -73,6 +75,7 @@ export type PersistedUserPrefs = {
   edsmAutoFetchEnabled?: boolean;
   canonnUploadEnabled?: boolean;
   eddnUploadEnabled?: boolean;
+  inaraUploadEnabled?: boolean;
   edexoApiUploadEnabled?: boolean;
   lookupBackupEnabled?: boolean;
   /** Options' choice of three (2026-12-11); a file with only `lookupBackupEnabled` is read through that. */
@@ -132,6 +135,8 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   if (j.canonnUploadEnabled === true) store.setCanonnUploadEnabled(true);
   if (j.eddnUploadEnabled === true) store.setEddnUploadEnabled(true);
   if (j.edexoApiUploadEnabled === true) store.setEdexoApiUploadEnabled(true);
+  // Only with its key, like EDSM's.
+  if (j.inaraUploadEnabled === true && readInaraCredentials()) store.setInaraUploadEnabled(true);
   // On by default (owner 2026-12-10): only an explicit false turns the backup off.
   if (j.lookupMode === "api-then-others" || j.lookupMode === "api-only" || j.lookupMode === "others-only") store.setLookupMode(j.lookupMode);
   else if (j.lookupBackupEnabled === false) store.setLookupBackupEnabled(false);

@@ -346,6 +346,12 @@ export interface HttpServerOptions {
   setCanonnUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
   /** POST /api/settings/eddn-upload — JSON { enabled }. The switch is the whole consent. */
   setEddnUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
+  /** POST /api/settings/inara-key — JSON { apiKey }, stored for the commander the journals name. Never read back. */
+  setInaraKey?: (apiKey: string) => { ok: boolean; error?: string };
+  /** DELETE /api/settings/inara-key — also switches sending off. */
+  forgetInaraKey?: () => void;
+  /** POST /api/settings/inara-upload — JSON { enabled }. Refused without a stored key. */
+  setInaraUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
   /** POST /api/settings/edexo-api-upload — JSON { enabled }. The switch is the whole consent. */
   setEdexoApiUploadEnabled?: (enabled: boolean) => { ok: boolean; error?: string };
   /** POST /api/settings/lookup-mode — JSON { mode }: Options' choice of three (review 2026-12-11 §1.5). */

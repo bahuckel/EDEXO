@@ -1,7 +1,6 @@
 /*
-  EDSM, Canonn and EDDN for the running app (split out of edexoBootstrap.ts, discuss item 30, 1.3.1): EDSM
-  hydration on jump, the EDSM upload catch-up and its live loop, and the Canonn and EDDN senders fed from the live
-  journal tail.
+  EDSM, Canonn, EDDN, EDEXO-API and Inara for the running app: EDSM hydration on jump, the EDSM upload catch-up and
+  its live loop, and the other senders, fed from the live journal tail.
 */
 import { EDSM_OFF, edexoApiFirst, edsmAllowed } from "./lookupPolicy.js";
 import { edexoApiSystemDump } from "./edexoApiRemoteSystem.js";
@@ -18,6 +17,10 @@ import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
 import { EddnUploader } from "./eddnUploader.js";
 import { EdexoApiInstall } from "./edexoApiInstall.js";
 import { EdexoApiUploader } from "./edexoApiUploader.js";
+import { INARA_APP_ACCEPTED, InaraUploader } from "./inaraUpload.js";
+import { readInaraCredentials } from "./inaraCredentials.js";
+import { ownerToolsOn } from "./ownerTools.js";
+import { getProjectRoot } from "./paths.js";
 import { createGiantScanUploader, type GiantScanUploadDeps } from "./giantScanUploader.js";
 import { edexoApiAvailable, onEdexoApiBack } from "./edexoApiAddress.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
@@ -244,6 +247,20 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   // Back after an outage: the events that waited go at once (owner 2026-12-12: "Sending data - Everywhere").
   onEdexoApiBack(() => edexoApiUploader.retryNow());
 
+  /** Inara, with the commander's own key: the flight log, ranks, ships and stores (inaraUpload.ts). */
+  const inaraUploader = new InaraUploader({
+    isAvailable: () => INARA_APP_ACCEPTED || ownerToolsOn(getProjectRoot()),
+    isEnabled: () => store.inaraUploadEnabled,
+    credentials: readInaraCredentials,
+    readCargo: () => readJournalSidecar("Cargo.json"),
+    materials: () => {
+      const { raw, mats } = store.jumponium;
+      return raw && mats ? { ...raw, ...mats } : null;
+    },
+    onChange: push,
+  });
+  store.inaraUploadStatus = () => inaraUploader.status();
+
   /** The scanned gas giants, under the same switch and token. */
   const giantScanUploader = createGiantScanUploader({
     ...giants,
@@ -257,13 +274,16 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   async function primeEddnFromNewestJournal(): Promise<void> {
     eddnUploader.resetSession();
     edexoApiUploader.resetSession();
+    inaraUploader.resetSession();
     const journalPath = getJournalPath();
     if (!journalPath) return;
     try {
       await readJournalFull(journalPath, (line) => {
         eddnUploader.observe(line);
         edexoApiUploader.observe(line);
+        inaraUploader.observe(line);
       });
+      inaraUploader.primed();
     } catch {
       /* the sender stays unprimed, which means it sends nothing until the next Fileheader */
     }
@@ -294,6 +314,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     canonnUploader,
     eddnUploader,
     edexoApiUploader,
+    inaraUploader,
     maybeAutoFetchOnArrival,
     primeEddnFromNewestJournal,
     startEdsmRun,

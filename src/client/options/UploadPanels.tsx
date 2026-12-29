@@ -19,7 +19,7 @@ export function sendTally(s: SendTally): string | null {
   return `This session: ${n(s.sent)} sent${s.failed > 0 ? `, ${n(s.failed)} not accepted` : ""}${pending > 0 ? `, ${n(pending)} waiting to be sent` : ""}.`;
 }
 
-export type OnlineServiceId = "edexo-api" | "spansh" | "edsm" | "eddn" | "canonn";
+export type OnlineServiceId = "edexo-api" | "spansh" | "edsm" | "inara" | "eddn" | "canonn";
 
 export interface OnlineServiceText {
   id: OnlineServiceId;
@@ -107,6 +107,46 @@ export const ONLINE_SERVICES: readonly OnlineServiceText[] = [
             edsm.net/en/settings/api
           </a>
           .
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "inara",
+    name: "Inara",
+    line: (
+      <>
+        Commander profiles, fleets and logs. Sending keeps <strong>your Inara profile</strong> up to date.
+      </>
+    ),
+    more: (
+      <>
+        <p>
+          <strong>Send</strong> — your flight log (jumps, dockings, landings), ranks, reputation with the big powers,
+          engineers, Powerplay rank, statistics, credits at login, your ships with their modules, stored modules,
+          materials, cargo, missions and community goals. It goes after a jump or a docking, at most once a minute, and
+          when you leave the game; what has not changed is not sent again. Not sent: your fights, friends, suits and the
+          ship locker.
+        </p>
+        <p>
+          <strong>One tool is enough.</strong> If EDMarketConnector or another tool already sends to Inara, leave this
+          off, or your flights are logged twice.
+        </p>
+        <p>
+          <strong>Receive</strong> — nothing. Inara&rsquo;s service takes data in and gives no markets, stations or
+          systems out; those come live from EDEXO-API.
+        </p>
+        <p>
+          <strong>The key</strong> lives on this PC in its own file beside your settings, for this commander only; the app
+          shows its last four characters. Forget key deletes it and stops sending. You find it in your settings on{" "}
+          <a href="https://inara.cz/elite/settings-api/" target="_blank" rel="noreferrer noopener">
+            inara.cz
+          </a>
+          , under API keys.
+        </p>
+        <p>
+          <strong>From now on.</strong> Ticking Send tells Inara how things are now, and what you do from here; your old
+          journals are never uploaded.
         </p>
       </>
     ),

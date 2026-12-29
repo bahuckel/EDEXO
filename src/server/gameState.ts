@@ -205,6 +205,10 @@ export class GameStateStore extends GameStateSessionFields {
     this.eddnUploadEnabled = value;
   }
 
+  setInaraUploadEnabled(value: boolean): void {
+    this.inaraUploadEnabled = value;
+  }
+
   setEdexoApiUploadEnabled(value: boolean): void {
     this.edexoApiUploadEnabled = value;
   }

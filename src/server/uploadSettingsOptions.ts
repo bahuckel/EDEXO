@@ -1,5 +1,5 @@
 /*
-  The EDSM, Canonn, EDDN and EDEXO-API switches, the look-up choice and the share question's answer.
+  The EDSM, Inara, Canonn, EDDN and EDEXO-API switches, the look-up choice and the share question's answer.
 */
 import type { GameStateStore } from "./gameState.js";
 import { edexoApiAvailable } from "./edexoApiAddress.js";
@@ -11,6 +11,7 @@ import {
   readEdsmCredentials,
   saveEdsmCredentials,
 } from "./edsmCredentials.js";
+import { forgetInaraCredentials, readInaraCredentials, saveInaraCredentials } from "./inaraCredentials.js";
 import { APP_VERSION } from "./appVersion.js";
 import { LOOKUP_MODES, type LookupMode } from "./lookupPolicy.js";
 
@@ -25,6 +26,9 @@ type UploadSettingsKeys =
   | "cancelEdsmCatchUp"
   | "setCanonnUploadEnabled"
   | "setEddnUploadEnabled"
+  | "setInaraKey"
+  | "forgetInaraKey"
+  | "setInaraUploadEnabled"
   | "setEdexoApiUploadEnabled"
   | "setLookupMode"
   | "setEdsmLookupsEnabled"
@@ -108,6 +112,27 @@ export function uploadSettingsOptions({
     setEddnUploadEnabled: (enabled) => {
       store.setEddnUploadEnabled(enabled);
       persistUserPreferences();
+      return { ok: true };
+    },
+    setInaraKey: (apiKey) => {
+      const r = saveInaraCredentials(apiKey, { fid: store.commanderFid, name: store.commanderName });
+      if (r.ok) uploads.inaraUploader.start();
+      return r;
+    },
+    forgetInaraKey: () => {
+      forgetInaraCredentials();
+      // As EDSM's: a key stored later must not start sending by itself.
+      store.setInaraUploadEnabled(false);
+      uploads.inaraUploader.stop();
+      persistUserPreferences();
+    },
+    setInaraUploadEnabled: (enabled) => {
+      if (enabled && !uploads.inaraUploader.status().available) return { ok: false, error: "Inara has not accepted EDEXO yet." };
+      if (enabled && !readInaraCredentials()) return { ok: false, error: "Store your Inara API key first." };
+      store.setInaraUploadEnabled(enabled);
+      persistUserPreferences();
+      if (enabled) uploads.inaraUploader.start();
+      else uploads.inaraUploader.stop();
       return { ok: true };
     },
     setEdexoApiUploadEnabled: (enabled) => {

@@ -1,6 +1,7 @@
 import type { ExoFilter } from "../exoFilter.js";
 import type { LanLink } from "../lanLinks.js";
 import type { ExoBodyLineDTO } from "../exoBodyLine.js";
+import type { InaraUploadDTO } from "./inara.js";
 import type { NspOutlookDTO } from "../nspOutlook.js";
 import type { HudVesselsDTO } from "../hudVessels.js";
 import type { ShipDamageState } from "../shipDamage.js";
@@ -160,6 +161,8 @@ export interface AppSnapshot {
   canonnUpload: { enabled: boolean; sent: number; failed: number };
   /** Sending live events to EDDN. `sent` / `failed` are this session's tally. See `eddnUpload.ts`. */
   eddnUpload: { enabled: boolean; sent: number; failed: number };
+  /** Sending to Inara, with the commander's own key (inaraUpload.ts). */
+  inaraUpload: InaraUploadDTO;
   /**
    * Sending the same live events to EDEXO-API (no CMDR name). `pending`: waiting for the service. `down`: the
    * service is not answering right now (asked again every 2 minutes); the switch is shown greyed out and `enabled` is

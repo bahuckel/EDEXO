@@ -201,6 +201,14 @@ export class GameStateSessionFields extends GameStateJournalFields {
   eddnUploadEnabled = false;
 
   /**
+   * Send what happens and how things are to Inara, with the commander's own key. Default off; needs the key
+   * (inaraUpload.ts).
+   */
+  inaraUploadEnabled = false;
+  /** What the page shows of it; set by the sender. */
+  inaraUploadStatus: (() => import("../shared/dto/inara.js").InaraUploadDTO) | null = null;
+
+  /**
    * Send the same live events to EDEXO-API, EDEXO's own galaxy service (owner, 2026-12-06). Default off, the switch
    * is the consent; no commander name is sent. See `edexoApiUploader.ts`.
    */

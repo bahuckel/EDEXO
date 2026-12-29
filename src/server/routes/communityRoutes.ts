@@ -1,5 +1,5 @@
 /*
-  System look-ups on Spansh and EDSM and the EDSM, Canonn and EDDN switches (split out of settingsRoutes.ts, plan
+  System look-ups on Spansh and EDSM and the EDSM, Inara, Canonn and EDDN switches (split out of settingsRoutes.ts, plan
   2026-11-10 Phase 7.2; registered from it).
 */
 import type express from "express";
@@ -129,6 +129,34 @@ export function registerCommunityRoutes(app: express.Express, opts: HttpServerOp
   switchRoute(app, "/api/settings/canonn-upload", opts, () => opts.setCanonnUploadEnabled, "enabled");
 
   switchRoute(app, "/api/settings/eddn-upload", opts, () => opts.setEddnUploadEnabled, "enabled");
+
+  app.post("/api/settings/inara-key", localOnly, (req, res) => {
+    if (typeof opts.setInaraKey !== "function") {
+      res.status(501).json({ ok: false, error: "Not available" });
+      return;
+    }
+    const apiKey = req.body?.apiKey;
+    if (typeof apiKey !== "string") {
+      res.status(400).json({ ok: false, error: "apiKey is required." });
+      return;
+    }
+    // The answer never has the key in it, stored or not.
+    const r = opts.setInaraKey(apiKey);
+    if (r.ok) opts.scheduleBroadcast?.();
+    res.status(r.ok ? 200 : 400).json(r);
+  });
+
+  app.delete("/api/settings/inara-key", localOnly, (_req, res) => {
+    if (typeof opts.forgetInaraKey !== "function") {
+      res.status(501).json({ ok: false, error: "Not available" });
+      return;
+    }
+    opts.forgetInaraKey();
+    opts.scheduleBroadcast?.();
+    res.json({ ok: true });
+  });
+
+  switchRoute(app, "/api/settings/inara-upload", opts, () => opts.setInaraUploadEnabled, "enabled");
 
   switchRoute(app, "/api/settings/edexo-api-upload", opts, () => opts.setEdexoApiUploadEnabled, "enabled");
 

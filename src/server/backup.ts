@@ -98,6 +98,9 @@ export function writeBackupSettings(appDataDir: string, s: BackupSettings): void
 
 /* ------------------------------------------------------------------------------ what goes in */
 
+/** The commander's keys: in a backup only when asked for. */
+const KEY_FILES: ReadonlySet<string> = new Set(["edexo-compare-edsm-key.json", "edexo-compare-inara-key.json", "edexo-compare-lan-key.txt"]);
+
 /**
  * Why an app-data path stays out of a backup, or null when it goes in. Anything not named here goes
  * in — a file added in a later version is backed up until someone decides it is a cache.
@@ -130,7 +133,7 @@ export function appDataExclusion(rel: string, s: Pick<BackupSettings, "includeKe
   // Colonize (1.3.0): its sites, saved settings, seller index and system positions go in (positions since R5: up to
   // ~1 MB, and each one is a look-up saved); the last Spansh answer (up to ~10 MB, kept for debugging) is fetched again.
   if (top === "colonize" && base === "spansh-debug-last.json") return "cache (fetched again)";
-  if ((base === "edexo-compare-edsm-key.json" || base === "edexo-compare-lan-key.txt") && !s.includeKeys) return "key (off by default)";
+  if (KEY_FILES.has(base) && !s.includeKeys) return "key (off by default)";
   // Saved browser passwords are encrypted with this Windows account's key, which lives outside the app data
   // folder: a restored copy could not be read, and a zip should not list the sites with saved logins.
   if (rel === "browser/passwords.json") return "saved passwords (readable on this PC only)";
@@ -694,11 +697,11 @@ export async function stageMissingAppData(
   for (const [rel, { zip, entry }] of await chainEntries(folder, file, "app-data/")) {
     if (restoreExclusion(rel)) continue;
     /*
-      A key's absence is a choice (forgetting the EDSM key deletes its file): "missing" does not bring it back (review
+      A key's absence is a choice (forgetting the EDSM or Inara key deletes its file): "missing" does not bring it back (review
       2026-12-11 B6). A whole "App data" restore still does.
     */
     const base = path.posix.basename(rel).toLowerCase();
-    if (base === "edexo-compare-edsm-key.json" || base === "edexo-compare-lan-key.txt") continue;
+    if (KEY_FILES.has(base)) continue;
     const dest = path.join(appDataDir, ...rel.split("/"));
     const to = path.join(staging, ...rel.split("/"));
     if (!insideFolder(appDataDir, dest) || !insideFolder(staging, to)) continue;

@@ -102,6 +102,7 @@ describe("what goes in", () => {
     expect(appDataExclusion("edexo-bio-bodies.bin", s)).toMatch(/Spansh/);
     expect(appDataExclusion("edexo-compare-carriers.csv", s)).toMatch(/download/);
     expect(appDataExclusion("edexo-compare-edsm-key.json", s)).toMatch(/key/);
+    expect(appDataExclusion("commanders/F111/edexo-compare-inara-key.json", s)).toMatch(/key/);
     expect(appDataExclusion("edexo-compare-lan-key.txt", s)).toMatch(/key/);
     expect(appDataExclusion("window-state.json", s)).toMatch(/this PC/);
     expect(appDataExclusion("browser/passwords.json", { ...s, includeKeys: true })).toMatch(/saved passwords/);
