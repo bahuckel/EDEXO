@@ -3,7 +3,7 @@
  * closed and put in again when the game set it back, the override at once, the commander's own values left alone, and
  * dated copies that can be put back a folder at a time.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,6 +137,20 @@ describe("the draw distance", () => {
     expect((await settings.status()).draw).toBe("in");
   });
 
+  it("goes in too when once nobody could tell whether the game still ran", async () => {
+    vi.useFakeTimers();
+    running = true;
+    await start();
+    await settings.set({ drawDistance: 8 });
+    running = null;
+    tellGame(false);
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(drawn()).toBe("1.000000");
+    running = false;
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(drawn()).toBe("8.000000");
+  });
+
   it("is put in again when the game set it back or began a new version's file", async () => {
     await start();
     await settings.set({ drawDistance: 12 });
@@ -167,7 +181,70 @@ describe("the draw distance", () => {
   });
 });
 
+describe("a run cut short", () => {
+  const state = () => path.join(dir, "data", "game-settings.json");
+  const cut = (change: (s: Record<string, unknown>) => void) => {
+    const s = JSON.parse(readFileSync(state(), "utf8")) as Record<string, unknown>;
+    change(s);
+    writeFileSync(state(), JSON.stringify(s));
+  };
+
+  it("before the draw distance was written, or after, still knows its own value", async () => {
+    await settings.set({ drawDistance: 12 });
+    cut((s) => Object.assign(s, { tweaks: { ...(s.tweaks as object), drawDistance: 4 }, lod: "4.000000", lodWas: "12.000000" }));
+    await settings.set({ drawDistance: null });
+    expect(drawn()).toBe("1.000000");
+    await settings.set({ drawDistance: 12 });
+    cut((s) => Object.assign(s, { lodWas: "4.000000" }));
+    await settings.set({ drawDistance: null });
+    expect(drawn()).toBe("1.000000");
+  });
+
+  it("before the sky was written, or after, still knows its own values", async () => {
+    await settings.set({ sky: "more" });
+    const more = override();
+    await settings.set({ sky: "most" });
+    cut((s) => Object.assign(s, { was: { ...(s.written as Record<string, string>), "GalaxyMap/High/StarInstanceCount": "12000", "GalaxyMap/High/NebulasCount": "64" } }));
+    await settings.set({ sky: "more" }); // the file held the newer ones
+    expect(override()).toBe(more);
+    expect(JSON.parse(readFileSync(state(), "utf8"))).not.toHaveProperty("was");
+    await settings.set({ sky: "off" });
+    expect(readOverrideValue(override(), "GalaxyMap/High/StarInstanceCount")).toBeNull();
+  });
+});
+
+describe("a file that cannot be written", () => {
+  it.runIf(process.platform === "win32")("is named with the reason, and what EDEXO knows stays true", async () => {
+    chmodSync(at("Graphics", "Custom.4.5.fxcfg"), 0o444);
+    const r = await settings.set({ drawDistance: 12 });
+    expect(r).toMatchObject({ ok: false, draw: "waiting", running: false });
+    expect(r.message).toContain("Custom.4.5.fxcfg cannot be written: it is read-only");
+    expect([r.drawProblem, r.message.includes(dir)]).toEqual([r.message, false]);
+    chmodSync(at("Graphics", "Custom.4.5.fxcfg"), 0o666);
+    expect(await settings.set({})).toMatchObject({ ok: true, draw: "in", drawProblem: null });
+    chmodSync(at("Graphics", "GraphicsConfigurationOverride.xml"), 0o444);
+    const sky = await settings.set({ sky: "more" });
+    expect([sky.ok, sky.tweaks.sky, sky.nextStart]).toEqual([false, "off", false]);
+    const c = setGameHudColour(at("Graphics", "DisplaySettings.xml"), null, GAME_HUD_PRESETS.red, clock, null);
+    expect([c.ok, c.hex]).toEqual([false, null]);
+    expect(c.message).toContain("read-only");
+    chmodSync(at("Graphics", "GraphicsConfigurationOverride.xml"), 0o666);
+  });
+});
+
 describe("the sky and the planets", () => {
+  it("leave every other byte of a file from an old editor as it was", async () => {
+    const file = at("Graphics", "GraphicsConfigurationOverride.xml");
+    const old = Buffer.from("<GraphicsConfig>\r\n  <!-- f\xfcr mich -->\r\n</GraphicsConfig>\r\n", "latin1");
+    writeFileSync(file, old);
+    await settings.set({ sky: "more" });
+    setGameHudColour(at("Graphics", "DisplaySettings.xml"), null, GAME_HUD_PRESETS.red, clock, null);
+    expect(readFileSync(file).includes(Buffer.from([0x66, 0xfc, 0x72]))).toBe(true);
+    await settings.set({ sky: "off" });
+    setGameHudColour(at("Graphics", "DisplaySettings.xml"), null, null, clock, null);
+    expect(readFileSync(file).equals(old)).toBe(true);
+  });
+
   it("go into the override at once, beside the HUD colour, and out again to the letter", async () => {
     running = true;
     setGameHudColour(at("Graphics", "DisplaySettings.xml"), null, GAME_HUD_PRESETS.blue, clock, null);
@@ -230,13 +307,98 @@ describe("the copies", () => {
     await vi.waitFor(async () => expect((await settings.status()).copies.length).toBe(n + 1));
     put("moved", "Player", "Custom.4.5.misc"); // the game writes these two all the time
     put("<DisplayConfig>1</DisplayConfig>", "Graphics", "DisplaySettings.xml");
-    expect((await settings.copyNow()).message).toContain("same already");
+    tellGame(false);
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await settings.status()).copies.length).toBe(n + 1);
     put("<Root/>", "Bindings", "Custom.4.2.binds"); // an update that reset them
     tellGame(false);
     await vi.waitFor(async () => expect((await settings.status()).copies.length).toBe(n + 2));
     s = await settings.status();
     expect(s.copies[1]!.differs).toContain("Bindings");
     expect(s.copies[0]!.differs).toEqual([]);
+  });
+
+  it("are made when asked for as soon as any file is another one", async () => {
+    expect((await settings.copyNow()).message).toBe("Copied.");
+    expect((await settings.copyNow()).message).toContain("same already");
+    put("moved", "Player", "Custom.4.5.misc");
+    expect((await settings.copyNow()).message).toBe("Copied.");
+    expect((await settings.status()).copies[0]!.differs).toEqual([]);
+  });
+
+  it("hold what a put back replaces, also where only a file the game writes all the time is another", async () => {
+    await settings.copyNow();
+    const id = (await settings.status()).copies[0]!.id;
+    put("the options since", "Player", "Custom.4.5.misc");
+    expect((await settings.putBack(id, "Player")).ok).toBe(true);
+    expect(text("Player", "Custom.4.5.misc")).toBe("options");
+    const since = (await settings.status()).copies[0]!.id;
+    expect((await settings.putBack(since, "Player")).ok).toBe(true);
+    expect(text("Player", "Custom.4.5.misc")).toBe("the options since");
+  });
+
+  it("put back a copy that making room for a new one takes away", async () => {
+    for (let i = 0; i < COPIES_KEPT; i++) {
+      put(`<Root>${i}</Root>`, "Bindings", "Custom.4.2.binds");
+      await settings.copyNow();
+    }
+    const second = (await settings.status()).copies.at(-2)!.id;
+    put("<Root>now</Root>", "Bindings", "Custom.4.2.binds");
+    expect((await settings.putBack(second, "Bindings")).ok).toBe(true);
+    expect(text("Bindings", "Custom.4.2.binds")).toBe("<Root>1</Root>");
+  });
+
+  it("put nothing back when how it is now cannot be copied, or a file cannot be written", async () => {
+    await settings.copyNow();
+    const id = (await settings.status()).copies[0]!.id;
+    put("<Root/>", "Bindings", "Custom.4.2.binds");
+    put("own", "Bindings", "Custom.5.0.binds");
+    await settings.copyNow();
+    const later = (await settings.status()).copies[0]!.id;
+    put("<Root>2</Root>", "Bindings", "Custom.4.2.binds");
+    put("own 2", "Bindings", "Custom.5.0.binds");
+    // The second of two files is read-only: the first goes back to how it was.
+    chmodSync(at("Bindings", "Custom.5.0.binds"), 0o444);
+    const r = await settings.putBack(later, "Bindings");
+    chmodSync(at("Bindings", "Custom.5.0.binds"), 0o666);
+    if (process.platform === "win32") {
+      expect(r.ok).toBe(false);
+      expect(r.message).toContain("Custom.5.0.binds cannot be written: it is read-only");
+      expect(r.message).not.toContain(dir);
+      expect(text("Bindings", "Custom.4.2.binds")).toBe("<Root>2</Root>");
+      expect(text("Bindings", "Custom.5.0.binds")).toBe("own 2");
+    }
+    // The folder of the copies cannot be written to: a file in its place.
+    put("<Root>3</Root>", "Bindings", "Custom.4.2.binds");
+    const copies = settings.copiesDir;
+    const real = vi.spyOn(Date.prototype, "getFullYear").mockImplementation(() => {
+      throw new Error("no copy today");
+    });
+    const none = await settings.putBack(id, "Bindings").finally(() => real.mockRestore());
+    expect(none.ok).toBe(false);
+    expect(none.message).toContain("no copy today");
+    expect(existsSync(copies)).toBe(true);
+    expect(text("Bindings", "Custom.4.2.binds")).toBe("<Root>3</Root>");
+  });
+
+  it("put back without a file EDEXO writes: what it knows of the one that stays is kept", async () => {
+    const display = at("Graphics", "DisplaySettings.xml");
+    rmSync(at("Graphics", "GraphicsConfigurationOverride.xml"));
+    rmSync(at("Graphics", "Custom.4.5.fxcfg"));
+    await settings.copyNow(); // from before the update that brought the 4.5 one, and before any colour
+    const id = (await settings.status()).copies[0]!.id;
+    put(preset("1.000000"), "Graphics", "Custom.4.5.fxcfg");
+    await settings.set({ drawDistance: 12, sky: "most" });
+    setGameHudColour(display, null, GAME_HUD_PRESETS.red, clock, null);
+    put("<DisplayConfig>since</DisplayConfig>", "Graphics", "DisplaySettings.xml");
+    const r = await settings.putBack(id, "Graphics");
+    expect(r).toMatchObject({ ok: true, kept: [], draw: "in" });
+    expect(text("Graphics", "DisplaySettings.xml")).toBe("<DisplayConfig />");
+    expect(gameHudColourStatus(display, null, null)).toMatchObject({ hex: GAME_HUD_PRESETS.red, own: false });
+    await settings.set({ drawDistance: null, sky: "off" });
+    setGameHudColour(display, null, null, clock, null);
+    expect(drawn()).toBe("1.000000");
+    expect(override().replace(/\s/g, "")).toBe(PLAIN.replace(/\s/g, "").replace("<GraphicsConfig/>", "<GraphicsConfig></GraphicsConfig>"));
   });
 
   it("put back one folder, only with the game closed, and what was there is in a copy too", async () => {

@@ -13,7 +13,7 @@ import { refresh as refreshDll } from "./hudDllInstall.js";
 /** @typedef {"Bindings" | "Graphics" | "Player" | "Audio"} Folder */
 /** @typedef {{ id: string, at: string, differs: Folder[] }} Copy */
 /** @typedef {{ drawDistance: number | null, sky: string, planets: string }} Tweaks */
-/** @typedef {{ ok?: boolean, message?: string, tweaks: Tweaks, found: boolean, running: boolean | null, preset: string | null, draw: "off" | "in" | "waiting" | "missing", nextStart: boolean, kept: string[], copies: Copy[] }} Status */
+/** @typedef {{ ok?: boolean, message?: string, tweaks: Tweaks, found: boolean, running: boolean | null, preset: string | null, draw: "off" | "in" | "waiting" | "missing", drawProblem: string | null, nextStart: boolean, kept: string[], copies: Copy[] }} Status */
 
 /** @type {Record<Folder, string>} */
 const FOLDERS = { Bindings: "Key binds", Graphics: "Graphics", Player: "Gameplay", Audio: "Audio" };
@@ -38,7 +38,9 @@ function notes(s) {
     lines.push(
       s.running
         ? "The draw distance changes when you close the game, and shows from its next start."
-        : "EDEXO cannot tell whether the game is closed, so the draw distance waits.",
+        : s.running === null
+          ? "EDEXO cannot tell whether the game is closed, so the draw distance waits."
+          : `The draw distance is not in the game's file yet. ${s.drawProblem ?? ""}`.trim(),
     );
   if (s.draw === "missing") lines.push("The draw distance needs the Custom preset: change one setting in the game's graphics menu and apply it, once.");
   if (s.nextStart) lines.push("The sky and the planets change at the game's next start.");
@@ -76,6 +78,9 @@ function backButton(c, f) {
     clearTimeout(sure);
     b.disabled = true;
     await act("/api/game-settings/put-back", { id: c.id, folder: f });
+    b.disabled = false; // still there when nothing was put back
+    b.textContent = FOLDERS[f];
+    sure = 0;
     if (f === "Graphics") void refreshColour();
   });
   return b;

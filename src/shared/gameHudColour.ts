@@ -119,13 +119,15 @@ export function guiColourBlock(m: HudColourMatrix, nl = "\r\n"): string {
   ].join(nl);
 }
 
-const BLOCK_RE = /[ \t]*<GUIColour>[\s\S]*?<\/GUIColour>[ \t]*(\r?\n)?/i;
+/** Where the file's GUIColour block is, its line end with it: not one in a comment, which the game does not read. */
+function blockAt(xml: string): { block: string; start: number; end: number } | null {
+  for (const m of xml.matchAll(/<!--[\s\S]*?-->|([ \t]*<GUIColour>[\s\S]*?<\/GUIColour>)[ \t]*(?:\r?\n)?/gi))
+    if (m[1]) return { block: m[1], start: m.index, end: m.index + m[0].length };
+  return null;
+}
 
 /** The file's GUIColour block (as written there), or null when it has none. */
-export function readGuiColourBlock(xml: string): string | null {
-  const m = /[ \t]*<GUIColour>[\s\S]*?<\/GUIColour>/i.exec(xml);
-  return m ? m[0] : null;
-}
+export const readGuiColourBlock = (xml: string): string | null => blockAt(xml)?.block ?? null;
 
 /**
  * The file with its GUIColour block replaced by `block` (null: taken out), everything else kept. A missing or empty
@@ -133,10 +135,12 @@ export function readGuiColourBlock(xml: string): string | null {
  */
 export function withGuiColour(xml: string, given: string | null): string {
   // The file's own line ends (outside the block it holds); the block is written in them.
-  const nl = !xml.trim() || xml.replace(BLOCK_RE, "").includes("\r\n") ? "\r\n" : "\n";
+  const at = blockAt(xml);
+  const rest = at ? xml.slice(0, at.start) + xml.slice(at.end) : xml;
+  const nl = !xml.trim() || rest.includes("\r\n") ? "\r\n" : "\n";
   const block = given ? given.replace(/\r?\n/g, nl) : null;
+  if (at) return xml.slice(0, at.start) + (block ? block + nl : "") + xml.slice(at.end);
   let s = xml.trim() ? xml : `<?xml version="1.0" encoding="UTF-8" ?>${nl}<GraphicsConfig />${nl}`;
-  if (BLOCK_RE.test(s)) return s.replace(BLOCK_RE, block ? block + nl : "");
   if (!block) return s;
   if (/<GraphicsConfig\s*\/>/i.test(s)) s = s.replace(/<GraphicsConfig\s*\/>/i, `<GraphicsConfig>${nl}</GraphicsConfig>`);
   if (/<\/GraphicsConfig>/i.test(s)) return s.replace(/<\/GraphicsConfig>/i, `${block}${nl}</GraphicsConfig>`);

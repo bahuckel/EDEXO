@@ -41,10 +41,10 @@ export interface SettingsCopyDTO {
   differs: CopiedFolder[];
 }
 
-type Files = Map<string, Buffer>;
+export type Files = Map<string, Buffer>;
 
-/** The folder's files, by name. */
-function read(dir: string): Files {
+/** The folder's files, by name. One that cannot be read is left out, or (`whole`) an error. */
+function read(dir: string, whole = false): Files {
   const out: Files = new Map();
   let names: string[] = [];
   try {
@@ -59,14 +59,15 @@ function read(dir: string): Files {
     const f = path.join(dir, n);
     try {
       if (statSync(f).size <= MOST_BYTES) out.set(n, readFileSync(f));
-    } catch {
+    } catch (e) {
+      if (whole && (e as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`${n} cannot be read right now`);
       /* gone or held at this moment: not in this copy */
     }
   }
   return out;
 }
 
-const readAll = (root: string) => new Map(COPIED_FOLDERS.map((f) => [f, read(path.join(root, f))] as const));
+const readAll = (root: string, whole = false) => new Map(COPIED_FOLDERS.map((f) => [f, read(path.join(root, f), whole)] as const));
 
 function print(all: Map<CopiedFolder, Files>): string {
   const h = createHash("sha256");
@@ -103,14 +104,16 @@ function stampOf(d: Date): string {
 
 /**
  * A copy of `options` into `root`, unless the newest one is the same. Its id; null when there is nothing to copy or
- * nothing new.
+ * nothing new. By itself the files the game writes all the time make no new copy; `whole`: they count too, and a file
+ * that cannot be read is an error. For one asked for, and before files are replaced.
  */
-export function copyGameSettings(options: string, root: string, now: Date, edexo?: unknown): string | null {
-  const all = readAll(options);
+export function copyGameSettings(options: string, root: string, now: Date, edexo?: unknown, whole = false): string | null {
+  const all = readAll(options, whole);
   if (![...all.values()].some((f) => f.size)) return null;
   const mark = print(all);
   const there = ids(root);
-  if (there.length && info(path.join(root, there.at(-1)!))?.print === mark) return null;
+  const last = there.length ? path.join(root, there.at(-1)!) : null;
+  if (last && info(last)?.print === mark && (!whole || [...all].every(([f, files]) => same(files, read(path.join(last, f)))))) return null;
   const stamp = stampOf(now);
   let id = stamp;
   for (let n = 2; existsSync(path.join(root, id)); n++) id = `${stamp}-${n}`;
@@ -149,15 +152,11 @@ export function gameSettingsCopies(options: string, root: string): SettingsCopyD
 }
 
 /**
- * One folder of a copy put back over the game's (which must be closed): the files it holds; others that are there now
- * stay. What EDEXO knew then; null when there is no such copy.
+ * One folder of a copy, to be put back over the game's: the files it holds; others that are there now stay. With what
+ * EDEXO knew then; null when there is no such copy.
  */
-export function putBackGameSettings(options: string, root: string, id: string, folder: CopiedFolder): { files: number; edexo: unknown } | null {
+export function readGameSettingsCopy(root: string, id: string, folder: CopiedFolder): { files: Files; edexo: unknown } | null {
   const dir = path.join(root, id);
   const i = STAMP.test(id) ? info(dir) : null;
-  if (!i) return null;
-  const files = read(path.join(dir, folder));
-  if (files.size) mkdirSync(path.join(options, folder), { recursive: true });
-  for (const [name, body] of files) writeFileAtomic(path.join(options, folder, name), body);
-  return { files: files.size, edexo: i.edexo };
+  return i && { files: read(path.join(dir, folder), true), edexo: i.edexo };
 }

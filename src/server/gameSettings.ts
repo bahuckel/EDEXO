@@ -5,23 +5,22 @@
  * - Off until switched on, and only these values: one the commander wrote into the override file himself stays, and is
  *   named. Off takes ours out again; the draw distance goes back to what the game had there.
  * - The override file is written at once, game running or not: the game reads it at its start and never writes it.
+ * - What is about to be written is kept first, with what was there before: a run cut short between the two still tells its
+ *   own values from the commander's.
  * - The Custom preset is the game's own file and is written only while the game is closed. The game sets the draw distance
  *   back itself (the graphics menu applied, a new version's file), so it is looked at whenever EDEXO starts and whenever
  *   the game has closed.
  * - Before the first change there the files are copied; after that whenever the game has closed and they are others.
+ * - A copy is put back whole or not at all, and only once how the files are now is in a copy of its own.
  */
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { eliteIsRunning } from "./backupService.js";
-import { hudColourBefore, hudColourPutBack, lastGameStart, overrideFile, overrideProblem } from "./gameHudColour.js";
-import {
-  copyGameSettings,
-  gameSettingsCopies,
-  putBackGameSettings,
-  type CopiedFolder,
-  type SettingsCopyDTO,
-} from "./gameSettingsCopies.js";
+import { errorText } from "./errorText.js";
+import { hudColourBefore, hudColourPutBack, hudColourStateFile, lastGameStart, overrideFile, readOverride } from "./gameHudColour.js";
+import { copyGameSettings, gameSettingsCopies, readGameSettingsCopy, type CopiedFolder, type Files, type SettingsCopyDTO } from "./gameSettingsCopies.js";
+import { readGameText, writeGameFile, type GameText } from "./gameTextFile.js";
 import { hudDllGameFolders } from "./hudDllInstall.js";
 import {
   lodText,
@@ -45,10 +44,13 @@ const GONE_TRIES = 40;
 interface Ours {
   /** The override's values, by their place. */
   written: Record<string, string>;
+  /** While others are being written: the ones before them. */
+  was?: Record<string, string>;
   writtenAt: number | null;
-  /** The draw distance EDEXO put in, and what stood there. */
+  /** The draw distance EDEXO put in, and what stood there; `lodWas` as `was`. */
   lod: string | null;
   lodBefore: string | null;
+  lodWas?: string | null;
 }
 interface State extends Ours {
   tweaks: GameTweaks;
@@ -65,6 +67,8 @@ export interface GameSettingsStatus {
   preset: string | null;
   /** The draw distance: in the file, waiting for the game to close, or not possible (the preset's file is not there). */
   draw: "off" | "in" | "waiting" | "missing";
+  /** Why the draw distance could not be written the last time. */
+  drawProblem: string | null;
   /** The sky and the planets were changed after the running game had started: they show from its next start. */
   nextStart: boolean;
   /** Values of the commander's own in the override file, where ours would go: left as they are. */
@@ -134,51 +138,51 @@ export function createGameSettings(o: {
   };
   const writeState = (s: State) => writeFileAtomic(stateFile, JSON.stringify(s, null, 2));
 
-  const copy = (): string | null => {
+  const copy = (whole = false): string | null => {
     const { tweaks: _tweaks, ...ours } = readState();
-    return copyGameSettings(optionsDir(), copiesDir, now(), { settings: ours, hudColour: hudColourBefore() });
-  };
-  const copyFirst = () => {
-    try {
-      copy();
-    } catch (e) {
-      log(`[game settings] no copy made: ${e instanceof Error ? e.message : String(e)}`);
-    }
+    return copyGameSettings(optionsDir(), copiesDir, now(), { settings: ours, hudColour: hudColourBefore() }, whole);
   };
 
+  /** Whether a value in the override file is one EDEXO put there. */
+  const isOurs = (s: Ours, p: ValuePath, there: string | null) => there != null && (there === s.written[p] || there === s.was?.[p]);
   /** The values the choices ask for that are the commander's own by now. */
   const keptOf = (s: State, xml: string): ValuePath[] =>
     [...overrideValues(s.tweaks)].flatMap(([p]) => (s.written[p] === undefined && readOverrideValue(xml, p) != null ? [p] : []));
 
-  /** The override file as these choices ask for it, and the choices kept; or why nothing was changed. */
-  const applyOverride = (tweaks = readState().tweaks): string | null => {
-    const s = { ...readState(), tweaks };
+  /** The override file as these choices ask for it, and the choices kept. Throws why nothing was changed. */
+  const applyOverride = (tweaks = readState().tweaks): void => {
+    const before = readState();
+    const s = { ...before, tweaks };
     const some = tweaks.sky !== "off" || tweaks.planets !== "off";
-    if (!some && !Object.keys(s.written).length) {
-      writeState(s);
-      return null;
-    }
+    const old = Object.keys({ ...s.was, ...s.written }) as ValuePath[];
+    if (!some && !old.length) return writeState(s);
     const file = overrideFile(o.displaySettingsFile());
-    const problem = overrideProblem(file);
-    if (problem) return problem;
-    const xml = readText(file);
+    const { text: xml, encoding, problem } = readOverride(file);
+    if (problem) throw new Error(problem);
     const want = overrideValues(s.tweaks, some ? ownGraphics() : null);
     let next = xml;
     const written: Record<string, string> = {};
-    for (const [p, v] of Object.entries(s.written) as [ValuePath, string][])
-      if (!want.has(p) && readOverrideValue(next, p) === v) next = withOverrideValue(next, p, null);
+    for (const p of old) if (!want.has(p) && isOurs(s, p, readOverrideValue(next, p))) next = withOverrideValue(next, p, null);
     for (const [p, v] of want) {
       const there = readOverrideValue(next, p);
-      if (there != null && there !== s.written[p]) continue; // his own
+      if (there != null && !isOurs(s, p, there)) continue; // the commander's own
       next = withOverrideValue(next, p, v);
       written[p] = v;
     }
-    if (next !== xml) writeFileAtomic(file, next);
-    writeState({ ...s, written, writtenAt: next !== xml ? now().getTime() : s.writtenAt });
-    return null;
+    const then: State = { ...s, written, was: undefined, writtenAt: next !== xml ? now().getTime() : s.writtenAt };
+    if (next !== xml) {
+      writeState({ ...then, was: s.written });
+      try {
+        writeGameFile(file, next, encoding);
+      } catch (e) {
+        writeState(before);
+        throw new Error(`${errorText(e)} Nothing was changed.`);
+      }
+    }
+    writeState(then);
   };
 
-  const custom = (): { file: string; text: string; value: string } | null => {
+  const custom = (): (GameText & { file: string; value: string }) | null => {
     let names: string[] = [];
     try {
       names = readdirSync(graphicsDir());
@@ -188,9 +192,13 @@ export function createGameSettings(o: {
     const name = newestCustom(names);
     if (!name) return null;
     const file = path.join(graphicsDir(), name);
-    const text = readText(file);
-    const value = readLod(text);
-    return value == null ? null : { file, text, value };
+    try {
+      const t = readGameText(file);
+      const value = readLod(t.text);
+      return value == null ? null : { ...t, file, value };
+    } catch {
+      return null;
+    }
   };
   const equal = (a: string | null, b: string | null) => a != null && b != null && Number(a) === Number(b);
 
@@ -201,19 +209,28 @@ export function createGameSettings(o: {
     return s.tweaks.drawDistance ? !equal(c.value, lodText(s.tweaks.drawDistance)) : equal(c.value, s.lod);
   };
 
+  let drawProblem: string | null = null;
   /** The Custom preset; the game must be closed. */
   const applyDraw = (): void => {
+    drawProblem = null;
     const s = readState();
     const c = custom();
     if (!c) return;
     const want = s.tweaks.drawDistance ? lodText(s.tweaks.drawDistance) : null;
-    if (want ? equal(c.value, want) : !equal(c.value, s.lod)) {
-      if (!want && s.lod) writeState({ ...s, lod: null, lodBefore: null }); // set back since, by the game or by hand
+    const ours = equal(c.value, s.lod) || equal(c.value, s.lodWas ?? null);
+    const then: State = { ...s, lod: want, lodBefore: want ? (ours ? s.lodBefore : c.value) : null, lodWas: undefined };
+    if (want ? equal(c.value, want) : !ours) {
+      if (!want && s.lod) writeState(then); // set back since, by the game or by hand
       return;
     }
-    const before = equal(c.value, s.lod) ? s.lodBefore : c.value;
-    writeFileAtomic(c.file, withLod(c.text, want ?? before ?? lodText(1)));
-    writeState({ ...s, lod: want, lodBefore: want ? before : null });
+    if (want) writeState({ ...then, lodWas: s.lod });
+    try {
+      writeGameFile(c.file, withLod(c.text, want ?? s.lodBefore ?? lodText(1)), c.encoding);
+    } catch (e) {
+      if (want) writeState(s);
+      throw new Error((drawProblem = errorText(e)));
+    }
+    writeState(then);
     log(`[game settings] draw distance ${want ?? "back to the game's"} in ${path.basename(c.file)}`);
   };
 
@@ -229,14 +246,18 @@ export function createGameSettings(o: {
     try {
       const running = await isGameRunning();
       if (running === false) {
-        copyFirst();
+        try {
+          copy();
+        } catch (e) {
+          log(`[game settings] no copy made: ${errorText(e)}`);
+        }
         applyDraw();
-      } else if (running && tries > 0) {
+      } else if (tries > 0) {
         timer = setTimeout(() => void look(tries - 1), GONE_MS);
         timer.unref?.();
       }
     } catch (e) {
-      log(`[game settings] ${e instanceof Error ? e.message : String(e)}`);
+      log(`[game settings] ${errorText(e)}`);
     }
   };
 
@@ -251,10 +272,53 @@ export function createGameSettings(o: {
       running,
       preset: /<PresetName>([^<]*)<\/PresetName>/i.exec(readText(path.join(graphicsDir(), "Settings.xml")))?.[1]?.trim() || null,
       draw: drawWaits(s) ? "waiting" : !s.tweaks.drawDistance ? "off" : custom() ? "in" : "missing",
+      drawProblem,
       nextStart: s.writtenAt != null && started != null && started < s.writtenAt,
       kept: keptOf(s, xml),
       copies: gameSettingsCopies(optionsDir(), copiesDir),
     };
+  };
+  const putFiles = (folder: CopiedFolder, files: Files) => {
+    mkdirSync(path.join(optionsDir(), folder), { recursive: true });
+    for (const [name, body] of files) writeGameFile(path.join(optionsDir(), folder, name), body);
+  };
+  /** What else changes with the graphics put back: the files EDEXO's values go into again, and what it knows of them. */
+  const graphicsToo = () => {
+    const c = custom();
+    return [overrideFile(o.displaySettingsFile()), ...(c ? [c.file] : []), stateFile, hudColourStateFile()];
+  };
+  /** These files as they are now; the answer puts them back so, false when one could not be. */
+  const remember = (files: string[]): (() => boolean) => {
+    const were = [...new Set(files)].map((f) => ({ f, body: existsSync(f) ? readFileSync(f) : null }));
+    return () => {
+      let whole = true;
+      for (const { f, body } of were)
+        try {
+          if (!body) rmSync(f, { force: true });
+          else if (!existsSync(f) || !readFileSync(f).equals(body)) writeFileAtomic(f, body);
+        } catch {
+          whole = false;
+        }
+      return whole;
+    };
+  };
+  /**
+   * The graphics of a copy are in: with a file that was put back goes what EDEXO knew of its values then; the others are as
+   * they were, and so is what is known of them. What is chosen now goes in again.
+   */
+  const graphicsBack = (back: { files: Files; edexo: unknown }) => {
+    const then = (back.edexo ?? {}) as { settings?: Partial<Ours>; hudColour?: unknown };
+    const { written, was, writtenAt, lod, lodBefore, lodWas } = { ...NOTHING, ...then.settings };
+    const c = custom();
+    const override = back.files.has(path.basename(overrideFile(o.displaySettingsFile())));
+    writeState({
+      ...readState(),
+      ...(override ? { written, was, writtenAt } : {}),
+      ...(c && back.files.has(path.basename(c.file)) ? { lod, lodBefore, lodWas } : {}),
+    });
+    if (override) hudColourPutBack(o.displaySettingsFile(), o.journalDir(), then.hudColour);
+    applyOverride();
+    applyDraw();
   };
   const result = async (ok: boolean, message: string): Promise<GameSettingsResult> => ({ ok, message, ...(await status()) });
   const NO_FOLDER = "The game's settings folder was not found: start the game once on this PC.";
@@ -263,7 +327,7 @@ export function createGameSettings(o: {
     copiesDir,
     start(onGameRunning) {
       offGame = onGameRunning((running) => (running ? clear() : void look(GONE_TRIES)));
-      void look(0);
+      void look(3);
     },
     stop() {
       offGame?.();
@@ -275,33 +339,45 @@ export function createGameSettings(o: {
       const s = readState();
       const tweaks = readTweaks(change, s.tweaks);
       if (!existsSync(graphicsDir())) return result(false, NO_FOLDER);
-      if (!s.lod && !Object.keys(s.written).length) copyFirst(); // nothing of ours in them yet
-      const problem = applyOverride(tweaks);
-      if (problem) return result(false, problem);
-      if ((await isGameRunning().catch(() => null)) === false) applyDraw();
+      try {
+        if (!s.lod && !Object.keys(s.written).length) copy(); // nothing of ours in them yet
+        applyOverride(tweaks);
+        if ((await isGameRunning().catch(() => null)) === false) applyDraw();
+      } catch (e) {
+        return result(false, errorText(e));
+      }
       return result(true, "");
     },
     async copyNow() {
       if (!existsSync(graphicsDir())) return result(false, NO_FOLDER);
-      return result(true, copy() ? "Copied." : "The newest copy is the same already.");
+      try {
+        return await result(true, copy(true) ? "Copied." : "The newest copy is the same already.");
+      } catch (e) {
+        return result(false, `No copy was made: ${errorText(e)}.`);
+      }
     },
     async putBack(id, folder) {
       const running = await isGameRunning().catch(() => null);
       if (running !== false)
         return result(false, running ? "Close the game first: it writes these files itself." : "EDEXO cannot tell whether the game is closed; nothing was changed.");
-      copyFirst();
-      const back = putBackGameSettings(optionsDir(), copiesDir, id, folder);
-      if (!back) return result(false, "That copy is not there any more.");
-      if (folder === "Graphics") {
-        // The files are those of then, EDEXO's values of then in them; what is chosen now goes in again.
-        const then = (back.edexo ?? {}) as { settings?: Partial<Ours>; hudColour?: unknown };
-        writeState({ ...NOTHING, ...then.settings, tweaks: readState().tweaks });
-        hudColourPutBack(o.displaySettingsFile(), o.journalDir(), then.hudColour);
-        const problem = applyOverride();
-        applyDraw();
-        if (problem) return result(false, problem);
+      let back: ReturnType<typeof readGameSettingsCopy>;
+      try {
+        back = readGameSettingsCopy(copiesDir, id, folder); // before the next copy, which may be one too many for it
+        if (back) copy(true);
+      } catch (e) {
+        return result(false, `Not put back: ${errorText(e)}, so there would be no copy of how it is now.`);
       }
-      return result(true, `Put back: ${back.files} file${back.files === 1 ? "" : "s"}. As it was before is in a copy too.`);
+      if (!back) return result(false, "That copy is not there any more.");
+      const undo = remember([...[...back.files.keys()].map((n) => path.join(optionsDir(), folder, n)), ...(folder === "Graphics" ? graphicsToo() : [])]);
+      try {
+        putFiles(folder, back.files);
+        if (folder === "Graphics") graphicsBack(back);
+      } catch (e) {
+        const whole = undo();
+        return result(false, `Not put back. ${errorText(e)}${whole ? "" : " Some files are the copy's by now; how they were is in the newest copy."}`);
+      }
+      const n = back.files.size;
+      return result(true, `Put back: ${n} file${n === 1 ? "" : "s"}. As it was before is in a copy too.`);
     },
   };
 }

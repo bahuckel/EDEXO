@@ -18,6 +18,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomicWrite.js";
+import { errorText } from "./errorText.js";
+import { readGameText, writeGameFile, type GameText } from "./gameTextFile.js";
 import { filenameUtcMs } from "./journalWatcher.js";
 import { dllSettingsFile, hudDllFolderStatus, hudDllGameFolders } from "./hudDllInstall.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
@@ -30,6 +32,8 @@ interface State {
   hex: string | null;
   /** The GUIColour block EDEXO wrote last, as it stands in the file; null when none of ours is there. */
   written: string | null;
+  /** While a new one is being written: the one before it. A run cut short there finds either of them in the file. */
+  was?: string | null;
   writtenAt: number | null;
   /** The block the file had before EDEXO's first write (null: none); put back on Off. */
   original: string | null;
@@ -59,7 +63,6 @@ export interface GameHudColourStatus {
 }
 
 const dataDir = () => path.dirname(resolveUserSettingsJsonPath());
-const stateFile = () => path.join(dataDir(), "game-hud-colour.json");
 
 export function overrideFile(displaySettingsFile: string): string {
   return path.join(path.dirname(displaySettingsFile), "GraphicsConfigurationOverride.xml");
@@ -67,7 +70,7 @@ export function overrideFile(displaySettingsFile: string): string {
 
 function readState(): State {
   try {
-    const s = JSON.parse(readFileSync(stateFile(), "utf8")) as Partial<State>;
+    const s = JSON.parse(readFileSync(hudColourStateFile(), "utf8")) as Partial<State>;
     return { ...EMPTY, ...s };
   } catch {
     return { ...EMPTY };
@@ -75,7 +78,7 @@ function readState(): State {
 }
 
 function writeState(s: State): void {
-  writeFileAtomic(stateFile(), JSON.stringify(s, null, 2));
+  writeFileAtomic(hudColourStateFile(), JSON.stringify(s, null, 2));
 }
 
 const readText = (f: string) => {
@@ -97,16 +100,19 @@ const PLAIN: HudColourMatrix = [
 const SEEN_MS = 30_000;
 
 /**
- * Why the override file must not be written now: it is there and cannot be read, or is damaged. Taken for an empty one,
- * it would be replaced by a new one, and what the commander has in it would be gone. null: it can be written.
+ * The override file to be edited, read once: its text, and why it must not be written now (it is there and cannot be
+ * read, or is damaged). Taken for an empty one, it would be replaced by a new one, and what the commander has in it would
+ * be gone.
  */
-export function overrideProblem(file: string): string | null {
+export function readOverride(file: string): GameText & { problem: string | null } {
+  const name = path.basename(file);
   try {
-    if (overrideIsSound(readFileSync(file, "utf8"))) return null;
-    return `${path.basename(file)} is damaged (its <GraphicsConfig> is not closed), so nothing was changed. Repair it, or delete it for the game's own values.`;
+    const t = readGameText(file);
+    const problem = `${name} is damaged (its <GraphicsConfig> is not closed), so nothing was changed. Repair it, or delete it for the game's own values.`;
+    return { ...t, problem: overrideIsSound(t.text) ? null : problem };
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
-    return `${path.basename(file)} cannot be read right now, so nothing was changed.`;
+    const gone = (e as NodeJS.ErrnoException).code === "ENOENT";
+    return { text: "", encoding: "utf8", problem: gone ? null : `${name} cannot be read right now, so nothing was changed.` };
   }
 }
 
@@ -195,9 +201,9 @@ const pendingOf = (s: State, started: number | null) => s.writtenAt != null && s
 function current(displaySettingsFile: string) {
   const file = overrideFile(displaySettingsFile);
   const s = readState();
-  const xml = readText(file);
+  const { text: xml, encoding, problem } = readOverride(file);
   const cur = readGuiColourBlock(xml);
-  return { file, s, xml, cur, ours: !!cur && cur === s.written };
+  return { file, s, xml, encoding, problem, cur, ours: !!cur && (cur === s.written || cur === s.was) };
 }
 
 export function gameHudColourStatus(displaySettingsFile: string, journalDir: string | null | undefined, edhm = edhmActiveFolder()): GameHudColourStatus {
@@ -232,12 +238,19 @@ export function previewGameHudColour(hex: string, edhm = edhmActiveFolder()): vo
 /** For a copy of the game's settings: what in them is EDEXO's (gameSettings.ts). */
 export const hudColourBefore = (): unknown => readState();
 
-/** The files of a copy were put back: what EDEXO knew then goes with them, and the colour set now in again. */
+/**
+ * The override file of a copy was put back: what EDEXO knew then goes with it, and the colour set now in again. Throws when
+ * that cannot be written.
+ */
 export function hudColourPutBack(displaySettingsFile: string, journalDir: string | null | undefined, then: unknown): void {
   const hex = readState().hex;
   writeState({ ...EMPTY, ...(then && typeof then === "object" ? (then as Partial<State>) : {}) });
-  setGameHudColour(displaySettingsFile, journalDir, hex);
+  const r = setGameHudColour(displaySettingsFile, journalDir, hex);
+  if (!r.ok && !r.edhm) throw new Error(r.message);
 }
+
+/** What {@link hudColourPutBack} changes beside the game's file. */
+export const hudColourStateFile = (): string => path.join(dataDir(), "game-hud-colour.json");
 
 /**
  * Sets the game's HUD colour to `hex`, or (null) back to what the file had before EDEXO. With EDHM active nothing is
@@ -250,9 +263,15 @@ export function setGameHudColour(
   now = Date.now(),
   edhm = edhmActiveFolder(),
 ): GameHudColourResult {
-  const { file, s, xml, cur, ours } = current(displaySettingsFile);
-  const problem = overrideProblem(file);
-  if (problem) return { ok: false, message: problem, ...gameHudColourStatus(displaySettingsFile, journalDir, edhm) };
+  const { file, s, xml, encoding, problem, cur, ours } = current(displaySettingsFile);
+  if (problem) {
+    // One being picked is in the running game already (previewGameHudColour): back to the one that is set.
+    if (/^colour = 1/m.test(readText(dllSettingsFile("game_colour.ini") ?? ""))) {
+      const kept = cur ?? s.written;
+      tellDll(!!s.hex && !edhm, (kept && parseHudColourMatrix(kept)) || PLAIN);
+    }
+    return { ok: false, message: problem, ...gameHudColourStatus(displaySettingsFile, journalDir, edhm) };
+  }
   const started = lastGameStart(journalDir);
   // What the game shows now: kept while a write still waits for its next start.
   const loaded = pendingOf(s, started) ? s.before : cur;
@@ -267,7 +286,7 @@ export function setGameHudColour(
 
   const restore = () => {
     if (ours) {
-      writeFileAtomic(file, withGuiColour(xml, s.originalSet ? s.original : null));
+      writeGameFile(file, withGuiColour(xml, s.originalSet ? s.original : null), encoding);
       writeState({ ...EMPTY, writtenAt: now, before: loaded });
     } else if (s.written) {
       // The commander changed it since: theirs now, left alone. A write still waiting for the game's next start keeps
@@ -276,12 +295,19 @@ export function setGameHudColour(
     }
   };
 
+  const failed = (e: unknown) => done(false, `${errorText(e)} Nothing was changed.`);
+
+  if (edhm || hex == null) {
+    try {
+      restore();
+    } catch (e) {
+      return failed(e);
+    }
+  }
   if (edhm) {
-    restore();
     return done(hex == null, hex == null ? "Back to the game's own colours." : `EDHM is active (${edhm}): it colours the HUD, so EDEXO leaves the game's colour alone.`);
   }
   if (hex == null) {
-    restore();
     return done(true, ours ? `Back to the game's own colours (or the one the file had before).${shows}` : "Nothing of EDEXO's to take out.");
   }
   const m = matrixForColour(hex);
@@ -295,15 +321,25 @@ export function setGameHudColour(
       /* the block itself is kept in the state file anyway */
     }
   }
-  if (next !== xml) writeFileAtomic(file, next);
-  writeState({
+  const then: State = {
     hex: hex.toLowerCase(),
     written: readGuiColourBlock(next),
     writtenAt: next !== xml ? now : s.writtenAt,
     original,
     originalSet: true,
     before: loaded,
-  });
+  };
+  if (next !== xml) {
+    // Known before it is in the file: a run cut short between the two would take its own block for the commander's.
+    writeState({ ...then, was: s.written });
+    try {
+      writeGameFile(file, next, encoding);
+    } catch (e) {
+      writeState(s);
+      return failed(e);
+    }
+  }
+  writeState(then);
   return done(true, next !== xml ? `Set.${shows}` : "Already set.");
 }
 

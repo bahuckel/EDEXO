@@ -82,6 +82,19 @@ describe("the GUIColour block in GraphicsConfigurationOverride.xml", () => {
     expect(withGuiColour(xml, readGuiColourBlock(own))).toBe(own);
   });
 
+  it("leaves a block in a comment alone: the game reads the other one", () => {
+    const old = "<!-- <GUIColour><Default><MatrixRed>9, 0, 0</MatrixRed></Default></GUIColour> -->";
+    const live = "  <GUIColour><Default><MatrixRed>1, 0, 0</MatrixRed></Default></GUIColour>";
+    const file = `<GraphicsConfig>\n${old}\n${live}\n</GraphicsConfig>\n`;
+    expect(readGuiColourBlock(file)).toBe(live);
+    const ours = guiColourBlock(matrixForColour(GAME_HUD_PRESETS.blue)!, "\n");
+    const next = withGuiColour(file, ours);
+    expect(next).toContain(old);
+    expect(readGuiColourBlock(next)).toBe(ours);
+    expect(withGuiColour(next, live)).toBe(file);
+    expect(readGuiColourBlock(`<GraphicsConfig>\n${old}\n</GraphicsConfig>\n`)).toBeNull();
+  });
+
   it("makes a whole file when there is none", () => {
     const xml = withGuiColour("", block);
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8" ?>')).toBe(true);
