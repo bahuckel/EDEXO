@@ -396,6 +396,9 @@ export function createJournalPipeline({
       releaseSampleSessionFileAfterReplay(projectRoot);
       loadOrganicSampleSessionFromDisk(projectRoot, store, getCachedSpeciesDatabase());
       applyMarksOfSold();
+      // What was worked out while the store was empty or half full is not this history's, nor kept for it.
+      store.historyRevision += 1;
+      notices.invalidate();
       journalBootProgress = null;
       refreshLiveHudFromJournalDir();
       pushFlush();

@@ -62,6 +62,8 @@ async function start(rebuildWorker: string | null = null) {
   const store = new GameStateStore();
   const live: JournalLine[] = [];
   let exchanged = 0;
+  /** What the store held each time the records of the notices were forgotten. */
+  const forgotten: number[] = [];
   const pipeline = createJournalPipeline({
     store,
     projectRoot: path.join(root, "project"),
@@ -72,7 +74,7 @@ async function start(rebuildWorker: string | null = null) {
       live.push(l);
       store.applyLive(l);
     },
-    notices: { invalidate() {} },
+    notices: { invalidate: () => void forgotten.push(store.visitedSystems.size) },
     unknownExobio: { offer: () => {} },
     pushFlush: () => {},
     refreshLiveHudFromJournalDir: () => {},
@@ -87,7 +89,7 @@ async function start(rebuildWorker: string | null = null) {
     open.splice(open.indexOf(pipeline), 1);
     await pipeline.close();
   };
-  return { store, live, pipeline, close, exchanged: () => exchanged, path: () => pipeline.lastBoot()!.path };
+  return { store, live, pipeline, close, exchanged: () => exchanged, forgotten, path: () => pipeline.lastBoot()!.path };
 }
 
 const cacheFile = (name: string) => path.join(root, "userdata", ".edexo-cache", `journal-merge.${name}`);
@@ -120,6 +122,18 @@ describe("which starts read every log again", () => {
     const second = await start();
     expect(second.path()).toBe("cache");
     expect([...second.store.visitedSystems.keys()]).toEqual([1, 2]);
+  });
+
+  it("and each reading, from the cache too, is a history of its own: what was worked out during it is forgotten", async () => {
+    writeFileSync(log("01"), jump(1));
+    writeFileSync(log("02"), jump(2));
+    expect((await start()).forgotten).toEqual([0, 2]);
+    const { store, pipeline, forgotten, path: how } = await start();
+    const before = store.historyRevision;
+    await pipeline.restart();
+    expect(how()).toBe("cache");
+    expect(store.historyRevision).toBe(before + 1);
+    expect(forgotten).toEqual([0, 2, 0, 2]);
   });
 
   it("nor once such a log is no longer the newest", async () => {

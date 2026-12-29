@@ -7,6 +7,7 @@ import * as ownMetal from "../src/server/ownMetal.js";
 
 it("starts after the boot, one thing after the other, and again when the logs were read again", async () => {
   const did: string[] = [];
+  let reading = false;
   const metal = vi.spyOn(ownMetal, "ownMetalReady").mockImplementation(async () => void did.push("metal"));
   let boot!: () => void;
   warmPlayAfterBoot({
@@ -16,6 +17,7 @@ it("starts after the boot, one thing after the other, and again when the logs we
     notices: { prepare: async () => void did.push("records") },
     noticesContext: {} as never,
     achievementWatch: { prime: () => void did.push("achievements") },
+    beingRead: () => reading,
     delayMs: 0,
   });
   await new Promise((r) => setTimeout(r, 20));
@@ -29,4 +31,12 @@ it("starts after the boot, one thing after the other, and again when the logs we
   await vi.waitFor(() => expect(metal).toHaveBeenCalledTimes(2));
   await new Promise((r) => setTimeout(r, 20));
   expect(did).toHaveLength(6);
+  // Another one begins while it waits, or while the records are gathered: nothing is taken from the emptied store.
+  reading = true;
+  emitJournalReread();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(did).toHaveLength(6);
+  reading = false;
+  emitJournalReread();
+  await vi.waitFor(() => expect(did).toHaveLength(9));
 });

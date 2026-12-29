@@ -40,7 +40,8 @@ import { shownSpeciesMatches } from "./matchSpecies.js";
 import { runCandidatePipeline } from "./candidatePipeline.js";
 import { runSliced, runSync } from "./sliced.js";
 import { computeExoPayoutRangeFromMatches, payoutCandidates, resolveOrganicSlotCount } from "./exoPayoutRange.js";
-import { getCachedPrices, getCachedSpeciesDatabase, speciesGeneration } from "./speciesDb.js";
+import { matchCacheEpoch } from "./matchCacheEpoch.js";
+import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { footOrganicLocks } from "./organicLocks.js";
 import { perfTime } from "./perf.js";
 import { getProjectRoot } from "./paths.js";
@@ -289,8 +290,8 @@ function* backlogSteps(store: GameStateStore): Generator<void, BacklogPass> {
   };
 
   const results = new Map<string, BodyResult>();
-  // What every body's answer reads: the species files and his codex.
-  const all = [speciesGeneration(), store.codexRegionLogged.size, backup.size].join("|");
+  // What every body's answer reads: the species files, how rare each is by now, and the codex.
+  const all = [matchCacheEpoch(), store.codexRegionLogged.size, backup.size].join("|");
   let changed = false;
   let system = { addr: NaN, state: "" };
   // Bodies someone else walked are matched too, for their codex entries alone (see `footfallLost`).

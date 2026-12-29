@@ -53,7 +53,7 @@ export function startBootRun(ctx: BootContext): { ready: Promise<void>; booted: 
   startEddnLedgerWatch(getProjectRoot(), booted);
   // The Boxels screen's replaced-stars table and disk index, readied after the boot for a commander with saved boxels.
   const { notices, noticesContext, achievementWatch } = ctx;
-  warmPlayAfterBoot({ booted, store, root: getProjectRoot(), notices, noticesContext, achievementWatch });
+  warmPlayAfterBoot({ booted, store, root: getProjectRoot(), notices, noticesContext, achievementWatch, beingRead: () => ctx.journal.bootProgress() != null });
   warmBoxelsAfterBoot({ booted, root: getProjectRoot(), hasSavedBoxels: () => savedBoxels.list([]).length > 0 });
 
   /** Must await `listening` immediately — if it rejects before a consumer attaches, devEntry's
