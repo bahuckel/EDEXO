@@ -78,7 +78,9 @@ struct SceneRig {
     // On foot: a sky of stars, and a gun in the hands. The game draws what is near first, and the gun is not marked.
     // kWall: the same thing as near as that, but it stands there.
     enum Gun { kNoGun, kSameLens, kOwnLens, kOwnSpace, kWall } gun = kNoGun;
-    enum Stars { kNoStars, kStars, kOddStars } stars = kNoStars;  // odd: with a lens of their own, not drawn as the game does it
+    // kOddStars: with a lens of their own, not drawn as the game does it. kNoCamera: something else in their place, whose
+    // constants hold no camera.
+    enum Stars { kNoStars, kStars, kOddStars, kNoCamera } stars = kNoStars;
     double sway = 0;      // the gun's own way in the hands
   };
 
@@ -310,7 +312,12 @@ struct SceneRig {
       const float bright[16] = {0, 0, 0, 0, 0, 0, 0, 0, 20 * light, 20 * light, 20 * light, 1};
       ctx->UpdateSubresource(object, 0, nullptr, bright, 0, 0);
       ctx->VSSetShader(star, nullptr, 0);
-      if (look.stars == Look::kStars) {
+      if (look.stars == Look::kNoCamera) {
+        D3D11_BUFFER_DESC d{};
+        frame->GetDesc(&d);
+        ctx->UpdateSubresource(frame, 0, nullptr, std::vector<uint8_t>(d.ByteWidth).data(), 0, 0);
+      }
+      if (look.stars != Look::kOddStars) {
         ctx->DrawInstanced(6, 700, 0, 0);
       } else {
         SetCamera(v, 0.62);
@@ -579,6 +586,10 @@ void AaTest(HMODULE hud, const std::wstring& dir) {
     return View{0.3, 0.2, 0, -0.1 + 3 * kPixel * i, 0.55 + 0.6 * kPixel * i};
   }, nullptr, {kNormal, kStrong}, each, walk);
   Check(each[1].left < 0.001 && each[2].left < 0.001, "antialiasing: nor do stars it looks for in the wrong place");
+  Look odd;
+  odd.stars = Look::kNoCamera;
+  const Judged without = Judge(rig, dir, "no camera with the sky", 40, 5, [&](int) { return stand; }, nullptr, {kNormal}, each, odd);
+  Check(without.smooth < without.raw * 0.35, "antialiasing: something without a camera where the stars come: smoothed all the same");
 
   // The HUD's corner is drawn after it: the same to the last bit. The rest of the state is as the game had it.
   AaSwitch(dir, true);

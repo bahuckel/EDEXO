@@ -177,7 +177,7 @@ bool RunningAt(const FILETIME& t) {
 // it is on until the game ends.
 void Tell(const std::wstring& dir) {
   static std::string told;
-  static LONG logged = 0;
+  static LONG logged = 0, lines = 0;
   static ULONGLONG at = 0;
   const LONG seen = g_seen;
   if (!seen && !w_on) return;
@@ -187,7 +187,10 @@ void Tell(const std::wstring& dir) {
     const Matrix game = g_game;
     ReleaseSRWLockShared(&g_lock);
     text += "found = 1\r\ngame = " + Text(game) + "\r\nshown = " + Text(g_colourLive ? w_want : game) + "\r\n";
-    if (seen != logged && logged < 20) Log("game HUD colour: found in the game's constants; its own: %s", Text(game).c_str());
+    if (seen != logged && lines < 20) {
+      ++lines;
+      Log("game HUD colour: found in the game's constants; its own: %s", Text(game).c_str());
+    }
     logged = seen;
   } else {
     if (GetTickCount64() - w_since < kLookMs || g_writes < kLookWrites) return;
@@ -252,7 +255,12 @@ bool ColourCheckFile(const std::wstring& dir) {
 
 void ColourMapped(ID3D11Resource* res, void* data) {
   __try {
-    if (data && r_opened < kOpen && Shared(res)) r_open[r_opened++] = {res, data};
+    if (!data || !Shared(res)) return;
+    int at = 0;
+    while (at < r_opened && r_open[at].res != res) ++at;  // there already: one whose end never came, its memory is gone
+    if (at == kOpen) return;
+    r_open[at] = {res, data};
+    if (at == r_opened) ++r_opened;
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     Fault("at a map");
   }

@@ -71,15 +71,16 @@ Screen VsAa(uint id : SV_VertexID) {
   o.toX = turn[0];
   o.toY = turn[1];
   o.toW = turn[2];
-  o.skyToX = skyTurn[0];
-  o.skyToY = skyTurn[1];
-  o.skyToW = skyTurn[2];
+  // No camera the sky's turn can be read from (what was drawn there brought other constants): the solid things' one.
+  const bool skyFits = all(abs(skyTurn[0]) + abs(skyTurn[1]) + abs(skyTurn[2]) < 1e6);
+  o.skyToX = skyFits ? skyTurn[0] : turn[0];
+  o.skyToY = skyFits ? skyTurn[1] : turn[1];
+  o.skyToW = skyFits ? skyTurn[2] : turn[2];
   const float nearNow = t_cam[3].z;
   o.step = mul(past, t_cam[5].xyz - t_pastCam[5].xyz) / nearNow;
   // Another camera (a cut, a map, another lens), or none that can be read: this frame starts anew.
   const bool same = !g_fresh && nearNow > 0 && nearNow == t_pastCam[3].z && dot(now[2], past[2]) > 0.9 &&
-                    all(abs(o.step) < 1e9) && all(abs(turn[0]) + abs(turn[1]) + abs(turn[2]) < 1e6) &&
-                    all(abs(skyTurn[0]) + abs(skyTurn[1]) + abs(skyTurn[2]) < 1e6);
+                    all(abs(o.step) < 1e9) && all(abs(turn[0]) + abs(turn[1]) + abs(turn[2]) < 1e6);
 
   // How bright the scene is: the mean of 256 points, followed slowly, at once where it is another by far. Kept in the
   // picture's first pixel, as a logarithm: a very dark scene's own value is too small for its half floats to move.

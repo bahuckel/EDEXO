@@ -638,7 +638,7 @@ bool CopyCamera(ID3D11DeviceContext* c, bool sky) {
     const D3D11_BOX box{from, 0, 0, from + kCameraRows * 16, 1, 1};
     g_overlayBusy = true;
     if (!sky) c->CopySubresourceRegion(r_cam[r_now].buf, 0, 0, 0, 0, b, 0, &box);
-    c->CopySubresourceRegion(r_cam[r_now].buf, 0, kCameraRows * 16, 0, 0, b, 0, &box);
+    if (sky || !r_scene.sky) c->CopySubresourceRegion(r_cam[r_now].buf, 0, kCameraRows * 16, 0, 0, b, 0, &box);
     g_overlayBusy = false;
   }
   b->Release();
