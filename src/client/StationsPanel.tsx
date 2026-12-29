@@ -16,6 +16,8 @@ import { fmtLyAway } from "@shared/format";
 import { jsonOrNull } from "./http";
 import { pickRow } from "./ui/pickRow";
 import { EmptyState } from "./ui/EmptyState";
+import { inaraStationUrl } from "../shared/colonize/inaraLinks";
+import { openInEdexoBrowser } from "./tabs/browserOpen";
 import { onServerChange } from "./serverChanges";
 
 interface StationRow {
@@ -543,6 +545,21 @@ export function StationsPanel({
                         title={r.own ? "Your station" : undefined}
                       >
                         {r.name}
+                        {compact ? null : (
+                          <a
+                            className="stations-inara"
+                            href={inaraStationUrl(r.name, r.system)}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            title={`${r.name} on Inara: its market, ships and modules`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (openInEdexoBrowser(e.currentTarget.href)) e.preventDefault();
+                            }}
+                          >
+                            Inara
+                          </a>
+                        )}
                       </td>
                       <td>
                         {r.system} <CopySystemButton system={r.system} />

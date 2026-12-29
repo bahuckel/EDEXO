@@ -1,4 +1,7 @@
-/** Inara's API syncs commander profiles — it does not expose galaxy commodity search. Open the website for manual lookup. */
+/**
+ * Links to Inara's pages. Its API only takes a commander's data in (server/inaraUpload.ts): markets, stations and
+ * systems are looked up on its website, by the commander.
+ */
 
 import { inaraCommodityPa1 } from "./inaraCommodityIds";
 
@@ -7,6 +10,11 @@ export type InaraBuySearchOptions = {
   nearSystem?: string | null;
   excludeFleetCarriers?: boolean;
 };
+
+/** A station's page, in the form Inara's documentation gives for links from other tools: the station, then its system. */
+export function inaraStationUrl(station: string, system: string): string {
+  return `https://inara.cz/elite/station/?search=${encodeURIComponent(`${station} [${system}]`)}`;
+}
 
 /**
  * Buy-search URL that actually runs Inara's commodities form.
