@@ -64,7 +64,7 @@ export const G3D_TABS: { key: G3dTabKey; label: string; hint: string }[] = [
   {
     key: "spansh",
     label: "Spansh route",
-    hint: "Spansh route: paste a route planned on Spansh, compare it with EDEXO's own figures and fly it",
+    hint: "Spansh route: have Spansh plan a route, or paste one planned there, compare it with EDEXO's own figures and fly it",
   },
   {
     key: "stations",
@@ -80,7 +80,8 @@ export const G3D_TABS: { key: G3dTabKey; label: string; hint: string }[] = [
 
 export const G3D_HELP: Record<G3dTabKey, string[]> = {
   spansh: [
-    "Paste the address of a route you planned on Spansh's site (exobiology, road to riches and its variants, neutron plotter, galaxy plotter or fleet carrier) and Read from Spansh: the route is asked from Spansh once and drawn on the map.",
+    "Plan a route on Spansh asks its Neutron plotter (hops between neutron stars) or its Galaxy plotter (every jump, with refuel stops) for you, with your ship's numbers filled in. It is sent when you press the button: the systems and the jump range, for the Galaxy plotter your ship's drive, mass, tank and cargo. The route appears here when Spansh is done.",
+    "Or paste the address of a route you planned on Spansh's site (exobiology, road to riches and its variants, neutron plotter, galaxy plotter or fleet carrier) and Read from Spansh: the route is asked from Spansh once and drawn on the map.",
     "Exobiology and road to riches: each stop's value from Spansh beside EDEXO's. Spansh adds up the species recorded on each body at full price; EDEXO's is its expected value from the bodies Spansh holds, the way the NavRoute and neutron lists value a system. A ▼ marks a stop EDEXO expects under half of Spansh's value; Drop them unticks the stops EDEXO values under the floor you give.",
     "Neutron and galaxy plotter: Plan it with EDEXO too plans the same two ends with EDEXO's neutron planner, your ship and Spansh's range, and puts the jumps side by side.",
     "Fly this route flies the ticked stops the way the Neutron tab's route is flown: after each jump onto a stop the next goes to the clipboard (F6 copies it again) and the HUD's Next jump shows it. Stop ends it. A fleet carrier route is followed with your carrier instead: when it arrives at a stop (whether you are aboard or not), the next stop goes to the clipboard for the carrier's galaxy map.",

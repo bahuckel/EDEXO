@@ -1,7 +1,7 @@
 /**
- * The galaxy map's Spansh drawer (plan 1.3.6 S-1, owner 2026-11-02: "Import spansh routes - yes, we can also compare
- * EDEXO to Spansh with this to optimize route"). Paste a Spansh results link: the route is read once from Spansh
- * (server/spanshRoute.ts), drawn on the map, and compared with EDEXO's own figures:
+ * The galaxy map's Spansh drawer: a route planned on Spansh, asked for from here (SpanshPlanForm.tsx), read from a
+ * pasted results link, or imported from a file saved there (JSON or CSV, server/spanshRouteImport.ts). It is drawn on the
+ * map and compared with EDEXO's own figures:
  *
  * - exobiology and road-to-riches routes: each stop's value from Spansh beside EDEXO's (the route values the NavRoute
  *   finder and the neutron drawer show, `/api/route/system-values`), the stops EDEXO values under a floor can be
@@ -9,24 +9,22 @@
  * - neutron and galaxy plotter routes: EDEXO's neutron planner on the same two ends, at Spansh's range or the ship's:
  *   jumps, supercharges and refuel stops side by side, and EDEXO's line on the map in place of Spansh's on request.
  *
- * A route saved from Spansh can be imported from its file too (JSON or CSV, server/spanshRouteImport.ts, owner
- * 2026-11-04): for a result Spansh has deleted, or one planned on another PC.
- *
- * Every route read is kept on disk (server/spanshRouteFile.ts, owner 2026-11-03): Spansh deletes results within hours,
- * the "Kept routes" list opens one again after that.
+ * Every route read is kept on disk (server/spanshRouteFile.ts): Spansh deletes results within hours, the "Kept routes"
+ * list opens one again after that.
  *
  * "Fly this route" flies the stops kept the way the neutron route is flown (neutronLive.ts): the next stop on the
- * clipboard after each jump onto one, the HUD's Next jump line. A fleet carrier route follows his carrier instead
- * (server/carrierRouteFollow.ts): the next stop is copied when the carrier arrives at one. Stop ends either.
+ * clipboard after each jump onto one, the HUD's Next jump line. A fleet carrier route follows the commander's carrier
+ * instead (server/carrierRouteFollow.ts): the next stop is copied when the carrier arrives at one. Stop ends either.
  */
 import { useEffect, useMemo, useState } from "react";
-import type { SavedSpanshRouteDTO, SpanshRouteAnswer, SpanshRouteDTO, SpanshRouteStopDTO } from "@shared/dto/spanshRoute";
+import type { SavedSpanshRouteDTO, SpanshPlanAsk, SpanshRouteAnswer, SpanshRouteDTO, SpanshRouteStopDTO } from "@shared/dto/spanshRoute";
 import type { RouteSystemValuesDTO } from "@shared/dto/routeSystem";
 import { fmtCrShort } from "@shared/format";
 import { rangeText } from "@shared/jumpRange";
 import { CopySystemButton } from "../CopySystemButton";
 import { useRouteValues } from "../routeValues";
 import { G3D_HELP, MenuHead, MenuRow } from "./G3dMenu";
+import { SpanshPlanForm } from "./SpanshPlanForm";
 import { keepNeutronMarks, type NeutronMark } from "./neutronMarks";
 import { handToNeutron } from "../NeutronDrawer";
 import { LiveRouteBanner, useLiveRoute } from "./LiveRouteBanner";
@@ -41,7 +39,22 @@ const KIND_NAME: Record<SpanshRouteDTO["kind"], string> = {
 };
 
 /** Kept across openings of the drawer (it unmounts when another opens). */
-const kept: { text: string; route: SpanshRouteDTO | null; dropped: number[]; floor: string } = { text: "", route: null, dropped: [], floor: "" };
+const kept: { text: string; route: SpanshRouteDTO | null; dropped: number[]; floor: string; asked: Asked | null } = {
+  text: "",
+  route: null,
+  dropped: [],
+  floor: "",
+  asked: null,
+};
+
+/** A route Spansh is planning: its job, and when it was asked (ms). */
+interface Asked {
+  job: string;
+  at: number;
+}
+/** Spansh searches for up to a minute and may have others waiting; looked at this often, for this long. */
+const LOOK_EVERY_MS = 3_000;
+const LOOK_FOR_MS = 5 * 60_000;
 
 /** A stop's bodies and their species, two lines at most; the whole list on hover. */
 function SpeciesLine({ stop }: { stop: SpanshRouteStopDTO }) {
@@ -124,6 +137,7 @@ export function SpanshRouteDrawer({
   const [edexoOnMap, setEdexoOnMap] = useState(false);
   const [savedRoutes, setSavedRoutes] = useState<SavedSpanshRouteDTO[]>([]);
   const [fromCopy, setFromCopy] = useState(false);
+  const [asked, setAsked] = useState<Asked | null>(kept.asked);
   // The route being flown, this one or the Neutron tab's: its banner and the one Stop (review P10).
   const { view: live, refresh: refreshLive } = useLiveRoute();
 
@@ -144,7 +158,8 @@ export function SpanshRouteDrawer({
     kept.route = route;
     kept.dropped = [...dropped];
     kept.floor = floor;
-  }, [text, route, dropped, floor]);
+    kept.asked = asked;
+  }, [text, route, dropped, floor, asked]);
 
   /**
    * The map's line: a route being flown keeps it (owner, 2026-11-05, review Q2: no second line, and a route only being
@@ -163,7 +178,19 @@ export function SpanshRouteDrawer({
     return true;
   };
 
-  /** Asks for a route (a link read from Spansh, or a file) and shows the answer. */
+  const show = async (a: Extract<SpanshRouteAnswer, { state: "ok" }>) => {
+    setCompare(null);
+    if (a.note) setNote(a.note);
+    setRoute(a.route);
+    setEdexoOnMap(false);
+    setFromCopy(a.saved === true);
+    loadSaved();
+    setDropped(new Set());
+    if (await drawUnlessFlying(marksOf(a.route.stops))) onFocus(a.route.stops[0]!);
+    else if (a.note) setNote(`${a.note} ${NOT_DRAWN}`);
+  };
+
+  /** Asks for a route (planned on Spansh, a link read from it, or a file) and shows the answer. */
   const answer = async (ask: () => Promise<Response>) => {
     setBusy(true);
     setError(null);
@@ -173,24 +200,53 @@ export function SpanshRouteDrawer({
       const r = await ask();
       const a = (await r.json()) as SpanshRouteAnswer;
       if (a.state === "ok") {
-        if (a.note) setNote(a.note);
-        setRoute(a.route);
-        setEdexoOnMap(false);
-        setFromCopy(a.saved === true);
-        loadSaved();
-        setDropped(new Set());
-        if (await drawUnlessFlying(marksOf(a.route.stops))) onFocus(a.route.stops[0]!);
-        else if (a.note) setNote(`${a.note} ${NOT_DRAWN}`);
-      } else if (a.state === "pending") setNote("Spansh is still planning this route: read it again in a moment.");
-      else setError(a.error);
+        // Another route opened meanwhile leaves the one being planned going.
+        setAsked((cur) => (cur?.job === a.route.job ? null : cur));
+        await show(a);
+      } else if (a.state === "pending") {
+        // Its job in the link field: read again from there after a wait given up.
+        setText(a.job);
+        setAsked({ job: a.job, at: Date.now() });
+      } else setError(a.error);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
+  const plan = (ask: SpanshPlanAsk) => void answer(() => sendJson("/api/spansh-route/plan", ask));
+
+  // While Spansh plans: its result looked at every few seconds until it is there. Goes on when the drawer opens again.
+  useEffect(() => {
+    if (!asked) return;
+    let gone = false;
+    let timer = 0;
+    const stop = (why: string) => {
+      setAsked(null);
+      setError(why);
+    };
+    const look = async () => {
+      const a = await fetch(`/api/spansh-route?q=${asked.job}`)
+        .then(jsonOrNull<SpanshRouteAnswer>)
+        .catch(() => null);
+      if (gone) return;
+      if (a?.state === "ok") {
+        setAsked(null);
+        void show(a);
+      } else if (a?.state === "error") stop(a.error);
+      else if (Date.now() - asked.at > LOOK_FOR_MS) stop("Spansh has not finished this route after five minutes: Read from Spansh looks again.");
+      else timer = window.setTimeout(() => void look(), LOOK_EVERY_MS);
+    };
+    timer = window.setTimeout(() => void look(), LOOK_EVERY_MS);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per job asked
+  }, [asked]);
+
   const read = (q = text) => answer(() => fetch(`/api/spansh-route?q=${encodeURIComponent(q.trim())}`));
-  // A route saved from Spansh (owner, 2026-11-04): its JSON or its "Download as CSV" (server/spanshRouteImport.ts).
+  // A route saved from Spansh: its JSON or its "Download as CSV" (server/spanshRouteImport.ts).
   const importFile = async (f: File) => {
     const content = await f.text();
     await answer(() =>
@@ -358,9 +414,25 @@ export function SpanshRouteDrawer({
       <MenuHead title="Spansh route" help={G3D_HELP.spansh} />
       {live ? <LiveRouteBanner view={live} onStop={() => void stopFlying()} /> : null}
       <div className={`g3d-menu__section${live ? "" : " g3d-menu__section--first"}`}>
+        <details className="g3d-spansh-plan" open={!route}>
+          <summary>Plan a route on Spansh</summary>
+          <SpanshPlanForm busy={busy || asked != null} onAsk={plan} />
+        </details>
+        {asked ? (
+          <p className="g3d-panel__note" role="status" data-testid="spansh-waiting">
+            Spansh is planning the route: this can take a minute or two.{" "}
+            <button type="button" className="g3d-linkbtn" onClick={() => setAsked(null)}>
+              Stop waiting
+            </button>
+          </p>
+        ) : null}
+        {error ? <p className="g3d-panel__note g3d-panel__note--warn">{error}</p> : null}
+        {note ? <p className="g3d-panel__note">{note}</p> : null}
+      </div>
+      <div className="g3d-menu__section">
         <MenuRow label="Spansh link" hint="The address of a Spansh results page (exobiology, road to riches, neutron, galaxy plotter or fleet carrier), or its job id">
           <input
-            className="g3d-input g3d-row__val"
+            className="g3d-input g3d-input--wide g3d-row__val"
             value={text}
             placeholder="https://spansh.co.uk/…/results/…"
             aria-label="Spansh link"
@@ -391,8 +463,6 @@ export function SpanshRouteDrawer({
             />
           </label>
         </div>
-        {error ? <p className="g3d-panel__note g3d-panel__note--warn">{error}</p> : null}
-        {note ? <p className="g3d-panel__note">{note}</p> : null}
         {savedRoutes.length ? (
           <details className="g3d-spansh-saved" open={!route}>
             <summary title="Every route read is kept here: Spansh deletes its results within hours">

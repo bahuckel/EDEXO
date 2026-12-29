@@ -43,7 +43,7 @@ export const API_SERVICES: readonly ApiService[] = [
     id: "spansh",
     name: "Spansh",
     hosts: ["spansh.co.uk", "www.spansh.co.uk"],
-    receives: "Look-ups when EDEXO-API can't answer or is still thin, Spansh routes, Colonize searches and station markets",
+    receives: "Look-ups when EDEXO-API can't answer or is still thin, routes you read or have planned there, Colonize searches and station markets",
   },
   {
     id: "edsm",

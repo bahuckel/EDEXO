@@ -347,7 +347,8 @@ there named it (✓).
   each jump and plots again from your ship if you leave the route; **Stop** clears it everywhere. The route
   you fly has one banner in both route tabs, its stops ahead listed, progress as "jump 37 of 112 ·
   destination 1 of 2".
-- **Spansh route** tab: paste a Spansh results link (exobiology, road to riches and its variants, neutron, galaxy
+- **Spansh route** tab: have Spansh plan a route with its neutron or galaxy plotter, your ship's numbers filled
+  in and sent only when you press the button; or paste a Spansh results link (exobiology, road to riches and its variants, neutron, galaxy
   plotter, fleet carrier) or import its result JSON or CSV file, and the route is drawn on the map and kept; exobiology and riches stops show Spansh's value beside
   EDEXO's (drop the ones EDEXO values under a floor), neutron and plotter routes are compared with EDEXO's
   own plan (jumps, supercharges, refuel stops). **Fly this route** works as in the Neutron tab; a fleet carrier route can follow

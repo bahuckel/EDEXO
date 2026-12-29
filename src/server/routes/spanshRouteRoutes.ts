@@ -1,21 +1,26 @@
 /**
- * `/api/spansh-route` — a route planned on Spansh (plan 1.3.6 S-1, server/spanshRoute.ts): `GET ?q=<link or job id>`
- * reads it from Spansh once and keeps it on disk (server/spanshRouteFile.ts: Spansh deletes results within hours),
- * `POST /api/spansh-route/import { name, text }` reads one from a file saved from Spansh (JSON or CSV,
- * server/spanshRouteImport.ts) and keeps it the same way, `GET /api/spansh-route/saved` lists the kept ones, `DELETE /api/spansh-route/saved?job=` forgets one, and
- * `POST /api/spansh-route/fly { job, keep, kind, stops }` flies it as the live route, the stops in `keep` (indexes; all when
- * absent); `kind` and `stops` stand in for a route no longer kept on disk.
+ * `/api/spansh-route` — a route planned on Spansh:
+ *
+ * - `POST /plan` asks Spansh to plan one (server/spanshPlan.ts) and answers with its job, `GET /ship` gives the ship's
+ *   numbers that form starts from;
+ * - `GET ?q=<link or job id>` reads a result once and keeps it on disk (server/spanshRouteFile.ts: Spansh deletes
+ *   results within hours);
+ * - `POST /import { name, text }` reads one from a file saved from Spansh (server/spanshRouteImport.ts), kept the same way;
+ * - `GET /saved` lists the kept ones, `DELETE /saved?job=` forgets one;
+ * - `POST /fly { job, keep, kind, stops }` flies it as the live route, the stops in `keep` (indexes; all when absent);
+ *   `kind` and `stops` stand in for a route no longer kept on disk.
  */
 import type express from "express";
 import { localOnly } from "../lanAuth.js";
 import { fetchSpanshRoute, spanshJobFromText, spanshRouteHops } from "../spanshRoute.js";
+import { askSpanshPlan, spanshShip } from "../spanshPlan.js";
 import { openSpanshRouteFile, resolveSpanshRoutesPath, type SpanshRouteFile } from "../spanshRouteFile.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { carrierHereOf } from "../carrierRouteFollow.js";
 import { importSpanshRouteFile } from "../spanshRouteImport.js";
 import { resolveCoordMapForSystems } from "../colonize/galaxySystemCoords.js";
 import { normSystemName } from "../../shared/colonize/stationFilter.js";
-import type { SpanshRouteDTO, SpanshRouteKind, SpanshRouteStopDTO } from "../../shared/dto/spanshRoute.js";
+import type { SpanshPlanAsk, SpanshRouteDTO, SpanshRouteKind, SpanshRouteStopDTO } from "../../shared/dto/spanshRoute.js";
 
 const KINDS: readonly SpanshRouteKind[] = ["exobiology", "riches", "neutron", "plotter", "carrier"];
 const MAX_STOPS = 5000;
@@ -67,6 +72,15 @@ export function registerSpanshRouteRoutes(app: express.Express, opts: HttpServer
     const answer = await fetchSpanshRoute(q);
     if (answer.state === "ok") routes().put(answer.route);
     res.json(answer);
+  });
+
+  app.get("/api/spansh-route/ship", (_req, res) => {
+    const store = opts.getJournalStore?.() ?? null;
+    res.json({ ship: store ? spanshShip(store) : null });
+  });
+
+  app.post("/api/spansh-route/plan", async (req, res) => {
+    res.json(await askSpanshPlan((req.body ?? {}) as Partial<SpanshPlanAsk>, opts.getJournalStore?.() ?? null));
   });
 
   app.post("/api/spansh-route/import", async (req, res) => {

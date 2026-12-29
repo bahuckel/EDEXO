@@ -1,6 +1,6 @@
 /**
- * Routes planned on Spansh, brought into EDEXO (plan 1.3.6 S-1, owner 2026-11-02). The commander pastes a Spansh
- * results link or job id; this asks Spansh for that one result (`/api/results/<job>`, the same JSON its own pages
+ * Routes planned on Spansh, brought into EDEXO. The commander pastes a Spansh results link or job id, or has EDEXO ask
+ * for the route (spanshPlan.ts); this asks Spansh for that one result (`/api/results/<job>`, the same JSON its own pages
  * read) and turns its five shapes into one {@link SpanshRouteDTO}:
  *
  * - exobiology: `result[]` systems with bodies and their `landmarks` (species, value)
@@ -12,8 +12,7 @@
  *
  * Flying it reuses the neutron route's live follow (neutronLive.ts): the next stop on the clipboard after each jump
  * onto one, the HUD's next-jump line, the galaxy map's line. A carrier route follows the commander's carrier instead of
- * the ship (owner, 2026-11-02): the next stop is copied when the carrier arrives at one, for its own galaxy map.
- * Nothing is fetched until a link is pasted.
+ * the ship: the next stop is copied when the carrier arrives at one, for its own galaxy map.
  */
 import type { LiveHop } from "./neutronLive.js";
 import type { SpanshRouteAnswer, SpanshRouteBodyDTO, SpanshRouteDTO, SpanshRouteKind, SpanshRouteStopDTO } from "../shared/dto/spanshRoute.js";
@@ -144,20 +143,21 @@ export function parseSpanshResult(job: string, data: unknown): SpanshRouteDTO | 
   if (!stops.length) return null;
   // The first stop is where the route starts: no jumps to it.
   stops[0]!.jumps = 0;
-  // The exact plotter names its ends by system address ("10477373803"): the stop with that address gives the name
-  // (owner's Sol > Colonia file, 2026-11-05: the drawer showed the numbers).
-  const named = (v: string | null): string | null => {
-    if (v == null || !/^\d+$/.test(v)) return v;
-    return stops.find((s) => s.id64 === v)?.name ?? v;
+  // The ends as Spansh was asked: a name, `{ id64, name }`, or a bare system address, which the stop there names.
+  const named = (v: unknown): string | null => {
+    const end = v && typeof v === "object" ? (v as { name?: unknown; id64?: unknown }) : null;
+    const text = end ? (str(end.name) ?? id64(end.id64)) : (str(v) ?? id64(v));
+    if (text == null || !/^\d+$/.test(text)) return text;
+    return stops.find((s) => s.id64 === text)?.name ?? text;
   };
-  const from = named(str(p.from) ?? str(p.source) ?? str(p.source_system)) ?? stops[0]!.name;
+  const from = named(p.from) ?? named(p.source) ?? named(p.source_system) ?? stops[0]!.name;
   const last = (v: unknown) => (Array.isArray(v) ? v[v.length - 1] : v);
   const toRaw = p.to ?? p.destination ?? p.destination_system ?? last(p.destinations) ?? last(p.destination_systems);
   return {
     job,
     kind,
     from,
-    to: named(str(toRaw)),
+    to: named(toRaw),
     rangeLy: num(p.range),
     stops,
     totalJumps: stops.reduce((a, s) => a + s.jumps, 0),

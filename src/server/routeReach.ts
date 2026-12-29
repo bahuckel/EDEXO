@@ -141,6 +141,8 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/scan-route/body": "lan",
   // routes/spanshRouteRoutes.ts
   "GET /api/spansh-route": "lan",
+  "GET /api/spansh-route/ship": "lan",
+  "POST /api/spansh-route/plan": "lan",
   "POST /api/spansh-route/import": "lan",
   "GET /api/spansh-route/saved": "lan",
   "DELETE /api/spansh-route/saved": "pc",

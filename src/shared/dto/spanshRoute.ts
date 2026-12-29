@@ -74,3 +74,40 @@ export type SpanshRouteAnswer =
   | { state: "ok"; route: SpanshRouteDTO; saved?: boolean; note?: string }
   | { state: "pending"; job: string }
   | { state: "error"; error: string };
+
+/** The two of Spansh's planners EDEXO can start (server/spanshPlan.ts). */
+export type SpanshPlanner = "neutron" | "plotter";
+
+export interface SpanshPlanSystem {
+  name: string;
+  address?: number;
+}
+
+/** What `POST /api/spansh-route/plan` takes; what is left out goes by the ship. */
+export interface SpanshPlanAsk {
+  planner: SpanshPlanner;
+  /** Null: where the ship is. */
+  from: SpanshPlanSystem | null;
+  to: SpanshPlanSystem;
+  /** Neutron plotter: stops on the way, the jump range, and what a supercharge multiplies it by. */
+  via?: SpanshPlanSystem[];
+  rangeLy?: number | null;
+  boost?: 4 | 6;
+  /** Galaxy plotter: cargo aboard and fuel never to be jumped with (t), and how it may route. */
+  cargoT?: number | null;
+  reserveT?: number | null;
+  neutrons?: boolean;
+  injections?: "off" | "needed" | "always";
+  refuelAll?: boolean;
+  mainStarsOnly?: boolean;
+}
+
+/** `GET /api/spansh-route/ship`: the ship's numbers the form starts from. */
+export interface SpanshShipDTO {
+  system: string | null;
+  rangeLy: number | null;
+  boost: 4 | 6;
+  cargoT: number;
+  /** Its drive, mass and tank are known: the Galaxy Plotter can be asked. */
+  plotter: boolean;
+}
