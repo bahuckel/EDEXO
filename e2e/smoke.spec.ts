@@ -396,6 +396,8 @@ test("colonize: settings live on the server, so two windows with their own stora
   // Put it back for the other tests.
   await spansh(c).click();
   await expect(spansh(c)).toHaveAttribute("aria-pressed", on(before));
+  // Left open they go on drawing, and every test after this one takes three times as long.
+  for (const p of [a, b, c]) await p.context().close();
   expect(errors).toEqual([]);
 });
 

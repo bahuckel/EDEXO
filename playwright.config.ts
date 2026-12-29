@@ -46,8 +46,9 @@ export default defineConfig({
     baseURL: "http://localhost:5199",
     channel: "chrome",
     headless: true,
-    // Drawn in software: on the real graphics card the 3D map's tests froze the desktop, once for 14 s.
-    launchOptions: { args: ["--use-angle=swiftshader", "--disable-gpu-compositing"] },
+    // Drawn in software: on the real graphics card the 3D map's tests froze the desktop, once for 14 s. And no
+    // page put on a low priority: with all cores busy it never gets one, and what it holds then holds up the desktop.
+    launchOptions: { args: ["--use-angle=swiftshader", "--disable-gpu-compositing", "--disable-renderer-priority-management"] },
     viewport: { width: 1500, height: 950 },
     screenshot: "off",
     trace: "retain-on-failure",
