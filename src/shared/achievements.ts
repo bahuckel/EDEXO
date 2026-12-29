@@ -431,8 +431,33 @@ export function isEntryDone(
   return slotDone(set, slot, p) !== undefined;
 }
 
+/** A set's slots as the progress holds them: a key, or a group's keys. Made once a set; making them is most of a count. */
+const slotKeys = new WeakMap<AchievementSet, (string | string[])[]>();
+
+function slotKeysOf(set: AchievementSet): (string | string[])[] {
+  let keys = slotKeys.get(set);
+  if (!keys) {
+    const full = (k: string): string => (set.region && set.source !== "visit" ? `${set.region.key}|${k}` : k);
+    const groups = set.groups && new Map(set.groups.map((g) => [g.key, g.anyOf.map(full)]));
+    keys = set.entries.map((slot) => (groups ? (groups.get(slot) ?? []) : full(slot)));
+    slotKeys.set(set, keys);
+  }
+  return keys;
+}
+
+/** How many of a set's slots are done: {@link isEntryDone} of each, for all sets after every jump. */
+export function doneCount(set: AchievementSet, p: AchievementProgress): number {
+  const source = set.source ?? "plant";
+  if (source === "codex" && !set.region) return 0;
+  const done: { has(key: string): boolean } =
+    source === "visit" ? p.visited : source === "codex" ? p.codex : set.region ? p.plants : p.plantsAnywhere;
+  let n = 0;
+  for (const k of slotKeysOf(set)) if (typeof k === "string" ? done.has(k) : k.some((x) => done.has(x))) n++;
+  return n;
+}
+
 export function achievementDto(set: AchievementSet, p: AchievementProgress): AchievementDTO {
-  const n = set.entries.filter((k) => isEntryDone(set, k, p)).length;
+  const n = doneCount(set, p);
   const total = set.entries.length;
   return {
     id: set.id,

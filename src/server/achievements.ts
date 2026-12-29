@@ -363,18 +363,30 @@ function catalogue(
   return memo;
 }
 
-let visitedMemo: { from: ReadonlyMap<number, string>; size: number; value: Set<string> } | null = null;
+/** The names of the systems visited, as they came, and as the sets compare them. */
+let visitedMemo: { names: string[]; keys: Set<string> } = { names: [], keys: new Set() };
+
+/** A jump adds one name to thousands; after another start (a re-read, another commander) all are taken anew. */
+function visitedKeys(systems: ReadonlyMap<number, string>): Set<string> {
+  let i = 0;
+  for (const name of systems.values()) {
+    if (i < visitedMemo.names.length && visitedMemo.names[i] !== name) break;
+    if (i === visitedMemo.names.length) {
+      visitedMemo.names.push(name);
+      visitedMemo.keys.add(systemNameKey(name));
+    }
+    i++;
+  }
+  if (i < systems.size || i < visitedMemo.names.length) {
+    const names = [...systems.values()];
+    visitedMemo = { names, keys: new Set(names.map(systemNameKey)) };
+  }
+  return visitedMemo.keys;
+}
 
 /** Everything the sets read progress from, off the store. */
 export function progressOf(store: AchievementStoreView): AchievementProgress {
-  const v = store.visitedSystems;
-  let visited: Set<string> = new Set();
-  if (v) {
-    if (visitedMemo?.from !== v || visitedMemo.size !== v.size) {
-      visitedMemo = { from: v, size: v.size, value: new Set([...v.values()].map(systemNameKey)) };
-    }
-    visited = visitedMemo.value;
-  }
+  const visited = store.visitedSystems ? visitedKeys(store.visitedSystems) : new Set<string>();
   return achievementProgress(store.achievementDone, store.codexMapLogged ?? new Set(), visited);
 }
 

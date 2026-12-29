@@ -9,6 +9,8 @@ import {
   achievementThresholds,
   buildAchievementSets,
   closestToMedal,
+  doneCount,
+  isEntryDone,
   nextMedal,
   achievementProgress,
   groupCodexKeys,
@@ -19,6 +21,7 @@ import {
   plantEntry,
   type PlantEntry,
 } from "../src/shared/achievements.js";
+import { progressOf } from "../src/server/achievements.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import type { JournalLine } from "../src/shared/types.js";
 
@@ -362,5 +365,42 @@ describe("what the journal records", () => {
     const t = new GameStateStore();
     expect(t.hydrateJournalMergePayload(s.serializeJournalMergePayload())).toBe(true);
     expect([...t.achievementDone]).toEqual([...s.achievementDone]);
+  });
+});
+
+describe("counting a set", () => {
+  const region = { name: "Inner Orion Spur", key: "inner orion spur" };
+  const p = achievementProgress(
+    new Map([["inner orion spur|a", "2026-01-02T00:00:00Z"], ["the veils|b", "2026-01-01T00:00:00Z"]]),
+    new Set(["inner orion spur|star_o", "the veils|star_b"]),
+    new Set(["sol"]),
+  );
+  const base = { id: "x", kind: "galaxy" as const, name: "X" };
+  it("is one more for each slot done, whatever the progress is read from", () => {
+    const sets = [
+      { ...base, entries: ["a", "b", "c"] },
+      { ...base, region, entries: ["a", "b", "c"] },
+      { ...base, region, source: "codex" as const, entries: ["o", "b", "none"], groups: [{ key: "o", anyOf: ["star_x", "star_o"] }, { key: "b", anyOf: ["star_b"] }] },
+      { ...base, source: "codex" as const, entries: ["star_o"] },
+      { ...base, region, source: "visit" as const, entries: ["sol", "colonia"] },
+    ] as unknown as Parameters<typeof doneCount>[0][];
+    expect(sets.map((s) => doneCount(s, p))).toEqual([2, 1, 1, 0, 1]);
+    for (const s of sets) expect(doneCount(s, p)).toBe(s.entries.filter((k) => isEntryDone(s, k, p)).length);
+  });
+
+  it("knows the systems visited after a jump, a re-read in another order and a new name", () => {
+    const store = new GameStateStore();
+    const visited = () => [...progressOf(store).visited].sort();
+    store.rememberVisitedSystem("Sol", 1);
+    expect(visited()).toEqual(["sol"]);
+    store.rememberVisitedSystem("Sag  A*", 2);
+    expect(visited()).toEqual(["sag a*", "sol"]);
+    store.visitedSystems.clear();
+    for (const [n, id] of [["Colonia", 3], ["Sag  A*", 2], ["Sol", 1]] as const) store.rememberVisitedSystem(n, id);
+    expect(visited()).toEqual(["colonia", "sag a*", "sol"]);
+    store.rememberVisitedSystem("Colonia Prime", 3);
+    expect(visited()).toEqual(["colonia prime", "sag a*", "sol"]);
+    store.visitedSystems.clear();
+    expect(visited()).toEqual([]);
   });
 });
