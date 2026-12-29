@@ -5,6 +5,7 @@
  * among equals.
  */
 import type { KnownBodyDTO, KnownSystemDTO } from "./dto/expedition.js";
+import { jumpsToReach } from "./jumpRange.js";
 
 type Xyz = { x: number; y: number; z: number };
 
@@ -40,7 +41,7 @@ export function rerankKnownSystems(systems: readonly KnownSystemDTO[], o: KnownR
     const bodies = o.genus ? s.bodies.filter((b) => bodyHasGenus(b, o.genus!)) : s.bodies;
     if (!bodies.length) continue;
     const distanceLy = o.from ? Math.round(Math.hypot(s.x - o.from.x, s.y - o.from.y, s.z - o.from.z) * 100) / 100 : s.distanceLy;
-    const jumps = o.from && range ? Math.max(1, Math.ceil(distanceLy / range)) : s.jumps;
+    const jumps = o.from && range ? jumpsToReach(distanceLy, range) : s.jumps;
     const valueCr = bodies.reduce((a, b) => a + b.valueCr, 0);
     out.push({ ...s, bodies, distanceLy, jumps, valueCr, valuePerJump: Math.round(valueCr / jumps) });
   }

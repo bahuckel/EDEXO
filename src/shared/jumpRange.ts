@@ -147,5 +147,8 @@ export function jumpsForLy(ly: number, rangeLy: number): number {
   return 1 + Math.max(0, Math.ceil((ly / rangeLy - 1) / NEXT_JUMP_SHARE - 1e-9));
 }
 
+/** The jumps to a place that is flown to: one at least, however near. The one count behind every "per jump". */
+export const jumpsToReach = (ly: number, rangeLy: number): number => Math.max(1, jumpsForLy(ly, Math.max(1, rangeLy)));
+
 /** A jump range as the game writes it: to the hundredth. A tenth said more than the ship has (43.06 as 43.1). */
 export const rangeText = (ly: number): string => ly.toFixed(2);

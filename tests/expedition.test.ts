@@ -147,7 +147,7 @@ describe("expedition: what a boxel is worth", () => {
     const half = boxelEV(box(), { table, region: "Inner Orion Spur", genusValue, visited: 100 });
     expect(half.remaining).toBe(100);
     expect(half.ev).toBeCloseTo(full.ev / 2, -2);
-    expect(evPerJump(half, 100, 50).jumps).toBe(2 + 100);
+    expect(evPerJump(half, 98, 50).jumps).toBe(2 + 100);
   });
 
   it("takes off the systems flown since 2025 without biology, or his own visits, whichever is more", () => {
@@ -164,7 +164,8 @@ describe("expedition: what a boxel is worth", () => {
   });
 
   it("per jump: the jumps to reach it plus one per system in it", () => {
-    expect(evPerJump({ ev: 1000, systems: 9 }, 100, 50)).toEqual({ jumps: 11, evPerJump: 1000 / 11 });
+    // 100 ly at 50 ly is three jumps in the game, star to star (shared/jumpRange.ts).
+    expect(evPerJump({ ev: 1000, systems: 9 }, 100, 50)).toEqual({ jumps: 12, evPerJump: 1000 / 12 });
   });
 
   it("values a genus by its species, weighted by how often each is logged", () => {

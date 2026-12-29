@@ -9,11 +9,12 @@
  * - the rest of the leg (leaving X, supercruise to Y, docking) plus the stay at Y (trading, refuel): the stop. The
  *   supercruise part grows with the station's distance from its star (SUPERCRUISE): it is taken out, so a stop costs
  *   the commander's own fixed time plus the supercruise to that station.
- * A route's leg at that pace: jumps (ly / laden range, rounded up) x seconds per jump + supercruise to the station +
- * the stop.
+ * A route's leg at that pace: jumps (`jumpsForLy` at the laden range) x seconds per jump + supercruise to the station
+ * + the stop.
  */
 import fs from "node:fs";
 import { stationBuyPriceOf } from "../shared/colonize/marketPrice.js";
+import { jumpsForLy } from "../shared/jumpRange.js";
 import { supercruiseSeconds } from "../shared/tradeTime.js";
 import { listJournalFilesChronological } from "./journalWatcher.js";
 
@@ -345,7 +346,7 @@ function okLeg(l: Leg): boolean {
  */
 export function legSeconds(pace: TraderPace | null, ly: number, ls: number | null, rangeLy: number | null): number | null {
   if (!pace) return null;
-  const jumps = ly < 0.01 ? 0 : rangeLy && rangeLy > 0 ? Math.ceil(ly / rangeLy) : null;
+  const jumps = ly < 0.01 ? 0 : rangeLy && rangeLy > 0 ? jumpsForLy(ly, rangeLy) : null;
   if (jumps == null) return null;
   if (jumps > 0 && pace.secondsPerJump == null) return null;
   return jumps * (pace.secondsPerJump ?? 0) + supercruiseSeconds(ls) + pace.stopSeconds;

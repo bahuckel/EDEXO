@@ -25,6 +25,7 @@ import { SECTOR_ORIGIN } from "../shared/sectorName.js";
 import { boxelNameAt, boxelsPerAxis, boxelCubeLy, MASS_CODE_LETTERS, type MassCode } from "../shared/boxelAdvice.js";
 import { evaluateSpatialGate, gateForSpeciesId, type SpatialCatalogue } from "../shared/spatialGates.js";
 import { FIRST_FOOTFALL_FACTOR } from "../shared/gameLimits.js";
+import { jumpsToReach } from "../shared/jumpRange.js";
 
 export interface EvCell {
   systems: number;
@@ -403,7 +404,7 @@ export function evPerJump(
   distanceLy: number,
   jumpRangeLy: number,
 ): { jumps: number; evPerJump: number } {
-  const jumps = Math.max(1, Math.ceil(distanceLy / Math.max(1, jumpRangeLy))) + Math.max(1, Math.round(score.remaining ?? score.systems));
+  const jumps = jumpsToReach(distanceLy, jumpRangeLy) + Math.max(1, Math.round(score.remaining ?? score.systems));
   return { jumps, evPerJump: score.ev / jumps };
 }
 

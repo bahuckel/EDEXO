@@ -11,6 +11,7 @@ import {
   jumpRangeLoadout,
   jumpsCoverLy,
   jumpsForLy,
+  jumpsToReach,
   rangeText,
 } from "../src/shared/jumpRange.js";
 
@@ -115,6 +116,11 @@ describe("the jumps the game takes for a distance (GitHub issue 4)", () => {
         expect(jumpsForLy(far, range)).toBeGreaterThanOrEqual(Math.ceil(far / range - 1e-9));
       }
     expect(jumpsCoverLy(0, 50)).toBe(0);
+  });
+
+  it("to a place flown to: one at least, whatever the range said", () => {
+    expect([jumpsToReach(0, 50), jumpsToReach(3, 50), jumpsToReach(98, 50), jumpsToReach(100, 50)]).toEqual([1, 1, 2, 3]);
+    expect(jumpsToReach(10, 0)).toBe(jumpsForLy(10, 1));
   });
 
   it("writes a range to the hundredth, as the game does", () => {

@@ -55,7 +55,8 @@ describe("known bodies ranked again", () => {
     expect(r.map((s) => [s.id64, s.distanceLy, s.jumps, s.valuePerJump])).toEqual([
       ["2", 0, 1, 50_000_000],
       ["1", 250, 5, 8_000_000],
-      ["3", 180, 3, 6_666_667],
+      // Three full ranges to the light year: the game needs a fourth jump, star to star.
+      ["3", 180, 4, 5_000_000],
     ]);
     expect(rerankKnownSystems(answer, { from: { x: 300, y: 0, z: 0 }, jumpRangeLy: 60, skip: (s) => s.id64 === "2" })[0]!.id64).toBe("1");
   });

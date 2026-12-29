@@ -5,6 +5,7 @@
 import type { SystemContentsDTO } from "@shared/dto/routeSystem";
 import type { SystemKind } from "@shared/types";
 import { fmtLyAway } from "@shared/format";
+import { jumpsForLy } from "@shared/jumpRange";
 import { starTypeLabel } from "@shared/starTypeNames";
 import { dist } from "./mapConstants";
 import type { PickedSystem } from "./pickedSystem";
@@ -78,7 +79,7 @@ export function SystemMore({ system, ship }: { system: PickedSystem; ship: { x: 
   const values = useSystemValues(a?.addr ?? system.addr, system.name);
   const contents = values && typeof values === "object" ? values.contents : undefined;
   const ly = ship ? dist(ship, system) : null;
-  const jumps = ly != null && ly >= 1 && a?.jumpLy ? Math.ceil(ly / a.jumpLy) : null;
+  const jumps = ly != null && ly >= 1 && a?.jumpLy ? jumpsForLy(ly, a.jumpLy) : null;
   const yours = a
     ? [
         a.visitedAt ? `you were here on ${day(a.visitedAt)}` : a.visited ? "you were here" : null,

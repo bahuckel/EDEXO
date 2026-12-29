@@ -30,6 +30,7 @@ import { computeBodyUncached } from "./bodyComputeCore.js";
 import { getCachedPrices, getCachedSpeciesDatabase } from "./speciesDb.js";
 import { triageInputsFromBodies, triageRow } from "../shared/systemTriage.js";
 import { FIRST_FOOTFALL_FACTOR } from "../shared/gameLimits.js";
+import { jumpsToReach } from "../shared/jumpRange.js";
 
 type Xyz = { x: number; y: number; z: number };
 type Obj = Record<string, unknown>;
@@ -207,7 +208,6 @@ export function rankKnownSystems(
   predictionOf: (h: KnownBodyHit) => BodyPrediction | null,
   jumpRangeLy: number,
 ): KnownSystemDTO[] {
-  const range = Math.max(1, jumpRangeLy);
   const bySystem = new Map<string, KnownSystemDTO>();
   for (const h of hits) {
     let s = bySystem.get(h.id64);
@@ -219,7 +219,7 @@ export function rankKnownSystems(
         y: h.y,
         z: h.z,
         distanceLy: Math.round(h.distanceLy * 100) / 100,
-        jumps: Math.max(1, Math.ceil(h.distanceLy / range)),
+        jumps: jumpsToReach(h.distanceLy, jumpRangeLy),
         valueCr: 0,
         valuePerJump: 0,
         bodies: [],

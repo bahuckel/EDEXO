@@ -11,6 +11,7 @@ import { starHeightFactor } from "../shared/starHeightMix.js";
 import { starTargetKeys } from "../shared/starGroups.js";
 import { predictedShareOf, predictedStarLabel } from "../shared/predictedStarWords.js";
 import { boxelTouchesBubble } from "../shared/bubble.js";
+import { jumpsToReach } from "../shared/jumpRange.js";
 import type { PredictedStarDTO } from "../shared/boxel.js";
 import { runSliced } from "./sliced.js";
 import { regionForCoords } from "../shared/regionMap.js";
@@ -211,7 +212,6 @@ function rankGalaxy(
   by: "matches" | "species" | "ev",
   limit: number,
 ): ExpeditionBoxelDTO[] {
-  const jr = Math.max(1, jumpRangeLy);
   const scoreOf = (d: ExpeditionBoxelDTO, jumps: number) =>
     by === "matches" ? (d.matches ?? 0) / jumps : by === "species" ? (d.speciesBodies ?? 0) / jumps : d.ev / jumps;
   // The best `limit` by a running insertion (the HUD asks for 1; the drawer for up to MAX_FIELD_BOXELS).
@@ -219,7 +219,7 @@ function rankGalaxy(
   for (const row of rows) {
     const c = row.d.center;
     const dist = Math.hypot(c.x - from.x, c.y - from.y, c.z - from.z);
-    const jumps = Math.max(1, Math.ceil(dist / jr)) + row.own;
+    const jumps = jumpsToReach(dist, jumpRangeLy) + row.own;
     const v = scoreOf(row.d, jumps);
     if (best.length >= limit && v <= best[best.length - 1]!.v) continue;
     let i = best.length;
@@ -535,7 +535,7 @@ export async function expeditionField(
   if (galaxy) {
     const rows = reuse
       ? kept!.rows
-      : scored.map((d) => ({ d, own: d.jumps - Math.max(1, Math.ceil((galaxyDist.get(d) ?? d.distanceLy) / Math.max(1, jumpRangeLy))) }));
+      : scored.map((d) => ({ d, own: d.jumps - jumpsToReach(galaxyDist.get(d) ?? d.distanceLy, jumpRangeLy) }));
     if (!reuse) {
       /*
         Kept: the newest two, none past their ten minutes (review 2026-12-11 H2: each finished hunt look-up changes the
@@ -612,7 +612,7 @@ export function expeditionPlan(
   const out = order.map((i) => {
     const b = stops[i]!;
     const legLy = Math.hypot(b.center.x - prev.x, b.center.y - prev.y, b.center.z - prev.z);
-    const legJumps = Math.max(1, Math.ceil(legLy / jumpRangeLy));
+    const legJumps = jumpsToReach(legLy, jumpRangeLy);
     prev = b.center;
     totalLy += legLy;
     totalJumps += legJumps;

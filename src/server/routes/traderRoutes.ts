@@ -10,6 +10,7 @@ import type express from "express";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import type { GameStateStore } from "../gameState.js";
 import { fsdFuelModel, maxJumpLy } from "../../shared/fsdFuel.js";
+import { jumpsForLy } from "../../shared/jumpRange.js";
 import { shipPad, shipTypeName, type PadSize } from "../../shared/shipNames.js";
 import { edexoApiTradeRoutes, type TradeSearch } from "../edexoApiReads.js";
 import { legSeconds, readTraderJournal, type LastLoadout, type TraderPace } from "../traderPace.js";
@@ -140,7 +141,7 @@ export function withPace(answer: Obj, pace: TraderPace | null, rangeLy: number |
       ? list.map((r: Obj) => {
           const s = time(r, round);
           const ly = Number(r.ly);
-          const jumps = rangeLy && rangeLy > 0 && Number.isFinite(ly) ? (ly < 0.01 ? 0 : Math.ceil(ly / rangeLy)) : null;
+          const jumps = rangeLy && rangeLy > 0 && Number.isFinite(ly) ? (ly < 0.01 ? 0 : jumpsForLy(ly, rangeLy)) : null;
           return { ...r, jumps, seconds: s != null ? Math.round(s) : null, perHour: s ? Math.round((Number(r.profit) * 3600) / s) : null };
         })
       : list;

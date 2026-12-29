@@ -69,6 +69,8 @@ describe("trader pace", () => {
     expect(legSeconds(p, 50, 1000, null)).toBeNull(); // no range: jumps unknown
     expect(legSeconds(p, 0, 1000, null)).toBe(supercruiseSeconds(1000) + p.stopSeconds); // same system
     expect(legSeconds(p, 41, 1000, 20)).toBe(3 * 30 + supercruiseSeconds(1000) + p.stopSeconds);
+    // Three full ranges to the light year take a fourth jump, star to star.
+    expect(legSeconds(p, 60, 1000, 20)).toBe(4 * 30 + supercruiseSeconds(1000) + p.stopSeconds);
   });
 });
 
