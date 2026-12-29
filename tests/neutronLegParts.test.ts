@@ -1,5 +1,5 @@
 /** A leg planned in parts, and its stretches made shorter (server/neutronLegParts.ts). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { NeutronStar } from "../src/server/neutronIndex.js";
 import { legInParts, legLists, shorterStretches } from "../src/server/neutronLegParts.js";
 import { searchLeg } from "../src/server/neutronLegSearch.js";
@@ -59,6 +59,26 @@ describe("a leg in parts", () => {
   it("is nothing where no part can get on: out of fuel, or out of time", async () => {
     expect(await legInParts({ within: () => [] }, from, to, { ...ship, jumpsNow: 0 }, 0, { weight: 1.2, steps: 60 })).toBeNull();
     expect(await legInParts(field(1), from, to, ship, 5, { weight: 1.2, steps: 60 }, Date.now() - 1)).toBeNull();
+  });
+});
+
+describe("the server while a leg is planned", () => {
+  it("gets its turns though every part is over in no time", async () => {
+    // A clock of its own: 1 ms at each look, so a part of 60 steps is over before 15 ms are.
+    let clock = Date.now();
+    const now = vi.spyOn(Date, "now").mockImplementation(() => ++clock);
+    let turns = 0;
+    let done = false;
+    const others = () => void (done || (turns++, setImmediate(others)));
+    try {
+      setImmediate(others);
+      await legInParts(field(1), from, to, ship, 5, { weight: 1.2, steps: 40 });
+      done = true;
+      expect(turns).toBeGreaterThan(2);
+    } finally {
+      done = true;
+      now.mockRestore();
+    }
   });
 });
 

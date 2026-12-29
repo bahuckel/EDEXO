@@ -20,6 +20,8 @@ export type LegLists = { kept: Map<string, Kept>; first: Map<string, Picked> };
 
 /** A search hands the server's event loop back this often (ms): the HUD and status keep flowing during a plan. */
 const YIELD_MS = 15;
+/** When a search last did. One clock for all of them: a plan is many short searches, each over before its own would be up. */
+let handedBack = 0;
 
 /** Filled in by a search that found no route: what it came to, for the search in parts (neutronLegParts.ts). */
 export interface Searched {
@@ -65,7 +67,6 @@ export async function searchLeg(
   const candidates = legCandidates({ index, to, lists: lists.kept, firstLists: lists.first, boost, maxR, minR, bound });
   pushStartStates(open, from, fuel, tank, ship, h);
   let expansions = 0;
-  let lastYield = Date.now();
   let far: Node | null = null;
   let farLeft = Infinity;
   while (open.size && expansions < maxExpansions) {
@@ -82,13 +83,12 @@ export async function searchLeg(
       )
     )
       continue;
-    expansions++;
-    if ((expansions & 63) === 0) {
+    if ((expansions++ & 3) === 0) {
       const now = Date.now();
       if (now > deadline) break;
-      if (now - lastYield >= YIELD_MS) {
+      if (now - handedBack >= YIELD_MS) {
         await new Promise((r) => setImmediate(r));
-        lastYield = Date.now();
+        handedBack = Date.now();
         // Looked at after the yield: that is when a closed request's abort can have arrived.
         signal?.throwIfAborted();
       }
