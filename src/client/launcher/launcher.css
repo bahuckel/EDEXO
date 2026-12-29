@@ -1721,8 +1721,12 @@ input[type="checkbox"] {
 #gameModal .modal-actions {
   margin-top: 18px;
 }
+#gameHudNote {
+  overflow-wrap: anywhere; /* a game folder's path */
+}
 /* The colour in use, said by its name too: the swatches' cut corners leave little of a frame. */
-#gameHudSwatches .hud-scheme:has([aria-pressed="true"]) {
+#gameHudSwatches .hud-scheme:has([aria-pressed="true"]),
+#hudSwatches .hud-scheme:has([aria-pressed="true"]) {
   color: var(--hud-hi);
   font-weight: 700;
   text-decoration: underline;

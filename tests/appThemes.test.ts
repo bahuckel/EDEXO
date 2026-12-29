@@ -27,6 +27,13 @@ describe("colour schemes", () => {
     expect(isAppThemeChoice({ custom: "#abcdef" })).toBe(true);
   });
 
+  it("the game's colour is the one handed in, and the default orange without one", () => {
+    expect(resolveAppTheme({ preset: "game" }, { game: "#3d9cff" })).toMatchObject({ key: "game", rgb: "61, 156, 255", lifted: false });
+    expect(resolveAppTheme({ preset: "game" }, { game: null })).toMatchObject({ key: "orange" });
+    expect(resolveAppTheme({ preset: "game" }, { game: "#000020" }).lifted).toBe(true);
+    expect(resolveAppTheme({ preset: "blue" }, { game: "#3d9cff" }).key).toBe("blue"); // asked for by no other scheme
+  });
+
   it("a custom colour gets a lighter tint and a darker shade", () => {
     const c = coloursFromHex("#000000")!;
     expect(c).toEqual({ rgb: "0, 0, 0", bright: "#737373", deep: "#000000" });

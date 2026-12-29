@@ -5,8 +5,11 @@
   Electron (setCockpitHud { look }), which hands it to each slot's page (hudCockpit.cjs, theme.ts serverPref). The first
   time, it starts from the window HUD's look; "Same as the HUD over the game" copies it again.
 */
-import { PRESETS } from "../hud/presets";
+import { PRESETS, schemeColours } from "../hud/presets";
+import { GAME_THEME, GAME_THEME_LABEL } from "../../shared/appThemes";
 import { sanitizeHudPrefs } from "../../shared/hudPrefsSanitize";
+import { askGameColour } from "../gameColour";
+import { apiUrl } from "./network.js";
 import { hudPrefsNow } from "./hudSettings.js";
 
 const LS_LOOK = "edexoCockpitLook";
@@ -86,8 +89,8 @@ function render(look) {
   const compact = /** @type {HTMLInputElement | null} */ (el("ckLookCompact"));
   const caps = /** @type {HTMLInputElement | null} */ (el("ckLookCaps"));
   const credit = /** @type {HTMLSelectElement | null} */ (el("ckLookCredit"));
-  const name = look.theme.preset && (look.theme.preset === "custom" || PRESETS[look.theme.preset]) ? look.theme.preset : "orange";
-  const scheme = name === "custom" ? null : PRESETS[name];
+  const scheme = schemeColours(look.theme.preset);
+  const name = look.theme.preset && (look.theme.preset === "custom" || scheme) ? look.theme.preset : "orange";
   if (type) type.value = look.hudType;
   if (preset) preset.value = name;
   if (accent) accent.value = (name === "custom" ? look.theme.accent : scheme && scheme.accent) || "#ff8a1f";
@@ -125,14 +128,17 @@ export function start() {
     o.textContent = name.charAt(0).toUpperCase() + name.slice(1);
     preset.appendChild(o);
   }
-  const custom = document.createElement("option");
-  custom.value = "custom";
-  custom.textContent = "Custom accent";
-  preset.appendChild(custom);
+  for (const [value, label] of [[GAME_THEME, GAME_THEME_LABEL], ["custom", "Custom accent"]]) {
+    const o = document.createElement("option");
+    o.value = value;
+    o.textContent = label;
+    preset.appendChild(o);
+  }
 
   let look = readLook();
   render(look);
   send(look); // Electron keeps no copy of its own: it gets the Look at every start
+  void askGameColour(apiUrl("/api/game-colour")).then(() => render(look));
 
   update = (change) => {
     look = change(look);

@@ -3,21 +3,26 @@
  */
 import { tabStore, useTabState } from "../tabs/tabStore";
 import { readBackdropOn, setBackdropOn } from "../HexSignals";
-import { APP_THEME_PRESETS, resolveAppTheme, rgbToHex, type AppThemeChoice, type SavedAppTheme } from "@shared/appThemes";
+import { APP_THEME_PRESETS, DEFAULT_APP_THEME, GAME_THEME, GAME_THEME_LABEL, rgbToHex, type AppThemeChoice, type SavedAppTheme } from "@shared/appThemes";
 import {
+  APP_THEME_EVENT,
+  followsGame,
   readAppContrast,
   readAppTheme,
   readSavedThemes,
   setAppContrast,
   setAppTheme,
+  themeColours,
   writeSavedThemes,
   type AppContrast,
 } from "../appTheme";
-import { useState } from "react";
+import { askGameColour, gameColour } from "../gameColour";
+import { useEffect, useReducer, useState } from "react";
 import { OptionMore, OptionRow, OptionSwitch } from "./OptionParts";
 
 /**
- * The app's colour scheme: presets to pick from, a colour of your own, and your own saved under a name. Everything drawn
+ * The app's colour scheme: presets to pick from, the game's own HUD colour (followed as it changes, EDHM's themes
+ * included), a colour of your own, and your own saved under a name. Everything drawn
  * in the accent follows; colours that mean something (live green, done blue, warnings, rarity, the ×5 badge) stay as
  * they are. Per device.
  */
@@ -25,13 +30,21 @@ export function ColourSchemePanel() {
   const [choice, setChoice] = useState<AppThemeChoice>(() => readAppTheme());
   const [saved, setSaved] = useState<SavedAppTheme[]>(() => readSavedThemes());
   const [name, setName] = useState("");
-  const current = resolveAppTheme(choice);
+  // The game's colour, for its swatch: asked for as the panel opens, and drawn again whenever the page's colours change.
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    void askGameColour().then(redraw);
+    window.addEventListener(APP_THEME_EVENT, redraw);
+    return () => window.removeEventListener(APP_THEME_EVENT, redraw);
+  }, []);
+  const game: AppThemeChoice = { preset: GAME_THEME };
+  const current = themeColours(choice);
   const [contrast, setContrast] = useState<AppContrast>(() => readAppContrast());
   const changeContrast = (c: AppContrast) => {
     setContrast(c);
     setAppContrast(c);
   };
-  const lifted = contrast.readable && resolveAppTheme(choice, { readable: true }).lifted === true;
+  const lifted = contrast.readable && current.lifted === true;
   const currentHex = "custom" in choice ? choice.custom : rgbToHex(current.rgb);
   const pick = (c: AppThemeChoice) => {
     setChoice(c);
@@ -52,7 +65,7 @@ export function ColourSchemePanel() {
     setSaved(next);
     writeSavedThemes(next);
   };
-  const presetLabel = APP_THEME_PRESETS.find((p) => p.key === current.key)?.label;
+  const presetLabel = followsGame(choice) ? "the colour of the game's HUD" : APP_THEME_PRESETS.find((p) => p.key === current.key)?.label;
   return (
     <>
       <OptionRow
@@ -75,6 +88,18 @@ export function ColourSchemePanel() {
                 {p.label}
               </button>
             ))}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isOn(game)}
+              className={`theme-swatch${isOn(game) ? " theme-swatch--on" : ""}`}
+              style={{ ["--swatch" as string]: gameColour() ?? `rgb(${DEFAULT_APP_THEME.rgb})` }}
+              title="The colour of the game's own HUD, EDHM's themes included. Changes with it."
+              onClick={() => pick(game)}
+            >
+              <span className="theme-swatch__dot" />
+              {GAME_THEME_LABEL}
+            </button>
             {saved.map((s) => (
               <span key={s.name} className="theme-saved">
                 <button

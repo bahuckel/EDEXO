@@ -31,6 +31,10 @@ export const APP_THEME_PRESETS: readonly AppThemePreset[] = [
 
 export const DEFAULT_APP_THEME = APP_THEME_PRESETS[0]!;
 
+/** The preset that is no colour of its own: the one the game's HUD has now, in the app and in the HUDs alike. */
+export const GAME_THEME = "game";
+export const GAME_THEME_LABEL = "Same as the game";
+
 /** What is stored: a preset, or a custom colour (saved under a name or not). */
 export type AppThemeChoice = { preset: string } | { custom: string; name?: string };
 
@@ -229,16 +233,21 @@ export function hexOk(hex: string): boolean {
   return hexToRgb(hex) != null;
 }
 
-/** The colours a stored choice stands for; anything unreadable is the default. */
+/**
+ * The colours a stored choice stands for; anything unreadable is the default. `game`: the game's HUD colour for
+ * {@link GAME_THEME}, null for its orange, which is the default here.
+ */
 export function resolveAppTheme(
   choice: AppThemeChoice | null | undefined,
-  opts: { readable?: boolean } = {},
+  opts: { readable?: boolean; game?: string | null } = {},
 ): AppThemeColours & { key: string; lifted?: boolean } {
-  if (choice && "custom" in choice) {
-    const raw = hexToRgb(choice.custom);
+  const follows = !!choice && "preset" in choice && choice.preset === GAME_THEME;
+  const hex = choice && "custom" in choice ? choice.custom : follows ? opts.game : null;
+  if (hex) {
+    const raw = hexToRgb(hex);
     const r = raw && opts.readable !== false ? readableAccent(raw) : null;
-    const c = coloursFromHex(r ? toHex(r.rgb) : choice.custom);
-    if (c) return { ...c, key: "custom", lifted: r?.lifted ?? false };
+    const c = coloursFromHex(r ? toHex(r.rgb) : hex);
+    if (c) return { ...c, key: follows ? GAME_THEME : "custom", lifted: r?.lifted ?? false };
   }
   if (choice && "preset" in choice) {
     const p = APP_THEME_PRESETS.find((x) => x.key === choice.preset);

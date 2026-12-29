@@ -1787,6 +1787,37 @@ test("launcher: Settings, Game changes the game's own files, keeps the choice, a
   expect(errors).toEqual([]);
 });
 
+test("colours: Same as the game follows the game's HUD colour in the app, on a HUD and in the launcher", async ({ page, request }) => {
+  const errors = watchErrors(page);
+  expect(await (await request.get("/api/game-colour")).json()).toHaveProperty("hex");
+  // The game's colour as this PC has it is not the test's to change: a stand-in answers.
+  let hex: string | null = "#3d9cff";
+  await page.route("**/api/game-colour", (r) => r.fulfill({ json: { hex } }));
+  const drawn = (name: string) => page.evaluate((n) => document.documentElement.style.getPropertyValue(n), name);
+  await page.goto("/");
+  await openFromMenu(page, "Options");
+  const same = page.getByRole("radio", { name: "Same as the game" });
+  await same.click();
+  await expect(same).toBeChecked();
+  await expect.poll(() => drawn("--accent-rgb")).toBe("61, 156, 255");
+  await page.screenshot({ path: `${OUT}/options-same-as-the-game.png` });
+  hex = "#ffd21f";
+  await expect.poll(() => drawn("--accent-rgb"), { timeout: 10_000 }).toBe("255, 210, 31");
+  await page.evaluate(() => {
+    localStorage.setItem("edexoHudTheme", JSON.stringify({ preset: "game" }));
+    localStorage.setItem("edexo.launcher.wizardDone", "1");
+  });
+  await page.goto("/hud-overlay.html?s=fss");
+  await expect.poll(() => drawn("--hud")).toBe("#ffd21f");
+  hex = "#3d9cff";
+  await expect.poll(() => drawn("--hud"), { timeout: 10_000 }).toBe("#3d9cff");
+  await page.goto("/launcher.html");
+  await page.locator("#btnSettings").click();
+  await page.locator("#btnGame").click();
+  await expect(page.locator('#gameHudSwatches button[aria-label="Same as EDEXO\'s HUD"]')).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
 test("launcher: Backups backs up into the chosen folder and lists it for restore", async ({ page, request }) => {
   const errors = watchErrors(page);
   // Never the default (the commander's Documents): a temporary folder, set before anything runs.

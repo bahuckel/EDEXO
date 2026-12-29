@@ -10,7 +10,7 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { linuxCheckForThisMachine } from "../linuxProbes.js";
 import { perfCount } from "../perf.js";
 import { readEdhmColours } from "../edhmColours.js";
-import { effectiveHudMatrix, gameHudColourStatus, previewGameHudColour, setGameHudColour } from "../gameHudColour.js";
+import { effectiveHudMatrix, forgetGameColour, gameColourNow, gameHudColourStatus, previewGameHudColour, setGameHudColour } from "../gameHudColour.js";
 import { hudColourSupport } from "../../shared/hudColourMatrix.js";
 import { localOnly } from "../lanAuth.js";
 import { systemAbout } from "../systemAbout.js";
@@ -108,9 +108,16 @@ export function registerSystemInfoRoutes(
       }
       const journalDir = opts.getSnapshot().journalDir;
       res.json(setGameHudColour(eliteDisplaySettingsPath(journalDir), journalDir, raw));
+      forgetGameColour();
     } catch (e) {
       res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
     }
+  });
+
+  // The colour of the game's HUD, for the app and the HUDs set to "Same as the game" (client/gameColour.ts).
+  app.get("/api/game-colour", (_req, res) => {
+    const journalDir = opts.getJournalDir?.() ?? opts.getStatus().journalDir;
+    res.json({ hex: gameColourNow(eliteDisplaySettingsPath(journalDir), journalDir, opts.getJournalStore?.()?.gameRunning ?? null) });
   });
 
   // EDHM's HUD colours from its own ini (edhmColours.ts), hints for the screen marker's pitch and distance readers; null without EDHM.

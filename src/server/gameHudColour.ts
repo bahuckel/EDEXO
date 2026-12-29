@@ -21,10 +21,12 @@ import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
 import { readGameText, writeGameFile, type GameText } from "./gameTextFile.js";
 import { filenameUtcMs } from "./journalWatcher.js";
+import { edhmGameFolder, readEdhmMainText } from "./edhmColours.js";
 import { dllSettingsFile, hudDllFolderStatus, hudDllGameFolders } from "./hudDllInstall.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
+import { rgbToHex } from "../shared/appThemes.js";
 import { overrideIsSound } from "../shared/gameTweaks.js";
-import { colourSupport, guiColourBlock, matrixForColour, readGuiColourBlock, withGuiColour } from "../shared/gameHudColour.js";
+import { colourSupport, guiColourBlock, matrixForColour, orangeDrawnWith, readGuiColourBlock, withGuiColour } from "../shared/gameHudColour.js";
 import { isIdentityHudMatrix, parseHudColourMatrix, type HudColourMatrix, type HudColourSupport } from "../shared/hudColourMatrix.js";
 
 interface State {
@@ -151,10 +153,10 @@ function tellDll(on: boolean, m: HudColourMatrix): void {
   }
 }
 
-/** EDHM's game folder when EDHM is the active d3d11 mod there; null otherwise. */
-export function edhmActiveFolder(folders: () => string[] = hudDllGameFolders): string | null {
-  for (const d of folders()) if (hudDllFolderStatus(d, null).way === "edhm") return d;
-  return null;
+/** EDHM's game folder when EDHM is the active d3d11 mod there, of several the one EDHM-UI is set to; null otherwise. */
+export function edhmActiveFolder(folders: () => string[] = hudDllGameFolders, named: string | null = edhmGameFolder()): string | null {
+  const active = folders().filter((d) => hudDllFolderStatus(d, null).way === "edhm");
+  return active.find((d) => named && path.normalize(named) === path.normalize(d)) ?? active[0] ?? null;
 }
 
 /**
@@ -360,3 +362,41 @@ export function effectiveHudMatrix(
   if (pendingOf(s, lastGameStart(journalDir))) return { matrix: s.before ? parseHudColourMatrix(s.before) : null, managed: true };
   return { matrix: fileMatrix, managed: current(displaySettingsFile).ours };
 }
+
+/** Every page that follows the game's colour asks every few seconds; the files are read for the first of them. */
+const FOLLOW_MS = 2_000;
+let followed: { at: number; hex: string | null } | null = null;
+
+/**
+ * The colour of the game's HUD ("#rrggbb"), for EDEXO's own colours set to "Same as the game"; null for its orange. EDHM's
+ * main text with EDHM active, else the orange as the game's settings (or EDEXO's DLL) have it drawn. A game that is not
+ * running shows at its next start what is in the file, so that counts. A file that cannot be read just now (one being
+ * written) leaves the last answer.
+ */
+export function gameColourNow(
+  displaySettingsFile: string,
+  journalDir: string | null | undefined,
+  running: boolean | null,
+  now = Date.now(),
+  edhm: () => string | null = edhmActiveFolder,
+): string | null {
+  if (followed && now >= followed.at && now - followed.at < FOLLOW_MS) return followed.hex;
+  let hex = followed?.hex ?? null;
+  try {
+    const folder = edhm();
+    const text = folder ? readEdhmMainText(folder) : null;
+    if (text) hex = rgbToHex(text.join(","));
+    else {
+      const { cur, problem } = current(displaySettingsFile);
+      const inFile = cur ? parseHudColourMatrix(cur) : null;
+      if (!problem) hex = orangeDrawnWith(running === false ? inFile : effectiveHudMatrix(displaySettingsFile, journalDir, inFile).matrix);
+    }
+  } catch {
+    /* the last answer */
+  }
+  followed = { at: now, hex };
+  return hex;
+}
+
+/** A colour was set just now: the next one to ask reads the files. */
+export const forgetGameColour = (): void => void (followed = null);

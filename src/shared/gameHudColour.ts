@@ -13,8 +13,8 @@
  * A matrix moves every colour at once: the blue opposite the orange (the shields) moves the other way, so with a blue
  * HUD the shields turn orange. Only a shader mod such as EDHM changes one element and not the others.
  */
-import { hudColourSupport, invertHudMatrix, toLight, type HudColourMatrix, type HudColourSupport } from "./hudColourMatrix.js";
-import { hexToRgb } from "./appThemes.js";
+import { applyHudMatrix, hudColourSupport, invertHudMatrix, isIdentityHudMatrix, toLight, type HudColourMatrix, type HudColourSupport } from "./hudColourMatrix.js";
+import { hexToRgb, rgbToHex } from "./appThemes.js";
 
 export { hexToRgb };
 
@@ -95,6 +95,11 @@ export function matrixForColour(hex: string): HudColourMatrix | null {
   const w = [0.2126, 0.7152, 0.0722];
   const o = HUD_ORANGE.reduce((sum, v, i) => sum + toLight(v) * w[i]!, 0);
   return tidy(w.map((wi) => t.map((v) => (wi * toLight(v)) / o)) as M3);
+}
+
+/** The HUD's orange as the game draws it with `m`, "#rrggbb"; null when that is the orange itself. */
+export function orangeDrawnWith(m: HudColourMatrix | null): string | null {
+  return m && !isIdentityHudMatrix(m) ? rgbToHex(applyHudMatrix(m, ...HUD_ORANGE).join(",")) : null;
 }
 
 /** What the screen readers make of the HUD in `hex` (hudColourMatrix.ts); "unsupported" leaves them unread. */

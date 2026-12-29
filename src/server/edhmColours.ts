@@ -59,6 +59,11 @@ export function parseEdhmIni(text: string): Map<string, number> {
   return out;
 }
 
+type Ini = Map<string, number>;
+
+/** An EDHM ini's keys, empty when the file is missing. */
+const readIni = (file: string): Ini => (existsSync(file) ? parseEdhmIni(readFileSync(file, "utf8")) : new Map());
+
 /** The game's own text orange, linear (EDHM's "Elite default" x77). */
 const GAME_ORANGE: readonly number[] = [1, 0.3763, 0];
 
@@ -94,10 +99,13 @@ export function edhmTargetText(startup: Map<string, number>, advanced: Map<strin
   return [out[0]!, out[1]!, out[2]!];
 }
 
-let memo: { key: string; value: EdhmColours | null } | null = null;
+/** The colour the EDHM in this game folder writes its main text in, or null when that is the game's own orange. */
+export function readEdhmMainText(game: string): Rgb | null {
+  const [startup, advanced, xml] = ["Startup-Profile.ini", "Advanced.ini", "XML-Profile.ini"].map((f) => readIni(path.join(game, "EDHM-ini", f))) as [Ini, Ini, Ini];
+  return edhmTargetText(startup, advanced, xml);
+}
 
-/** An EDHM ini's keys, empty when the file is missing. */
-const readIni = (file: string) => (existsSync(file) ? parseEdhmIni(readFileSync(file, "utf8")) : new Map<string, number>());
+let memo: { key: string; value: EdhmColours | null } | null = null;
 
 /** EDHM's pitch box and text colours on this PC, or null (no EDHM-UI, no EDHM in the game folder, keys missing). */
 export function readEdhmColours(home = os.homedir()): EdhmColours | null {

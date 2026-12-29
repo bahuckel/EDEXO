@@ -6,8 +6,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { effectiveHudMatrix, gameHudColourStatus, previewGameHudColour, setGameHudColour } from "../src/server/gameHudColour";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { edhmActiveFolder, effectiveHudMatrix, forgetGameColour, gameColourNow, gameHudColourStatus, previewGameHudColour, setGameHudColour } from "../src/server/gameHudColour";
 import { GAME_HUD_PRESETS, matrixForColour } from "../src/shared/gameHudColour";
 import { parseHudColourMatrix } from "../src/shared/hudColourMatrix";
 
@@ -129,6 +129,78 @@ describe("effectiveHudMatrix (what the screen readers undo)", () => {
     writeFileSync(override, OWN);
     const m = parseHudColourMatrix(OWN);
     expect(effectiveHudMatrix(display, journals, m)).toEqual({ matrix: m, managed: false });
+  });
+});
+
+describe("gameColourNow (what EDEXO's own colours follow)", () => {
+  beforeEach(() => forgetGameColour());
+  const empty = '<?xml version="1.0" encoding="UTF-8" ?>\r\n<GraphicsConfig />\r\n';
+  const none = () => null;
+  /** The channels of "#rrggbb". */
+  const rgb = (hex: string | null) => [1, 3, 5].map((i) => parseInt(hex!.slice(i, i + 2), 16));
+
+  it("is null for the game's own orange, and the colour the orange is drawn in otherwise", () => {
+    writeFileSync(override, empty);
+    expect(gameColourNow(display, journals, false, 1_000, none)).toBeNull();
+    setGameHudColour(display, journals, GAME_HUD_PRESETS.blue, Date.now(), null);
+    forgetGameColour();
+    const [r, g, b] = rgb(gameColourNow(display, journals, false, 1_000, none));
+    const want = rgb(GAME_HUD_PRESETS.blue);
+    const k = b! / want[2]!; // dimmed at most (matrixForColour)
+    expect(k).toBeGreaterThan(0.84);
+    expect(Math.abs(r! - want[0]! * k) + Math.abs(g! - want[1]! * k)).toBeLessThan(4);
+  });
+
+  it("reads a colour of the commander's own too, and none when there is no file at all", () => {
+    expect(gameColourNow(display, journals, null, 1_000, none)).toBeNull();
+    writeFileSync(override, OWN);
+    expect(gameColourNow(display, journals, null, 9_000, none)).toBe("#00c0ff");
+  });
+
+  it("waits with a change the running game shows only at its next start", () => {
+    writeFileSync(override, empty);
+    setGameHudColour(display, journals, GAME_HUD_PRESETS.red, Date.now() + 60_000, null);
+    forgetGameColour();
+    expect(gameColourNow(display, journals, true, 1_000, none)).toBeNull();
+    expect(gameColourNow(display, journals, false, 9_000, none)).not.toBeNull(); // closed: the next start's
+  });
+
+  it("is EDHM's main text with EDHM active, and the last colour while a file cannot be read", () => {
+    const edhm = path.join(dir, "game");
+    mkdirSync(path.join(edhm, "EDHM-ini"), { recursive: true });
+    writeFileSync(path.join(edhm, "EDHM-ini", "Startup-Profile.ini"), "w75 = 100\n");
+    writeFileSync(path.join(edhm, "EDHM-ini", "Advanced.ini"), "x77 = 0\ny77 = 0.5\nz77 = 1\n");
+    writeFileSync(override, OWN); // EDHM's comes first
+    expect(gameColourNow(display, journals, true, 1_000, () => edhm)).toBe("#00bcff");
+    const fails = () => {
+      throw new Error("busy");
+    };
+    expect(gameColourNow(display, journals, true, 9_000, fails)).toBe("#00bcff");
+    writeFileSync(override, empty);
+    writeFileSync(path.join(edhm, "EDHM-ini", "Startup-Profile.ini"), "w75 = 200\n"); // the game's own orange
+    expect(gameColourNow(display, journals, true, 19_000, () => edhm)).toBeNull();
+  });
+
+  it("reads the files once for everybody who asks within two seconds", () => {
+    writeFileSync(override, empty);
+    const edhm = vi.fn(none);
+    for (const at of [1_000, 1_500, 2_900]) gameColourNow(display, journals, false, at, edhm);
+    expect(edhm).toHaveBeenCalledTimes(1);
+    gameColourNow(display, journals, false, 3_100, edhm);
+    expect(edhm).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes the EDHM that EDHM-UI is set to when two games have one", () => {
+    const [a, b] = ["horizons", "odyssey"].map((n) => {
+      const d = path.join(dir, n);
+      mkdirSync(d);
+      writeFileSync(path.join(d, "d3d11.dll"), "3DMigoto");
+      writeFileSync(path.join(d, "d3dx.ini"), "[System]\r\n");
+      return d;
+    }) as [string, string];
+    expect(edhmActiveFolder(() => [a, b], b)).toBe(b);
+    expect(edhmActiveFolder(() => [a, b], null)).toBe(a);
+    expect(edhmActiveFolder(() => [], b)).toBeNull();
   });
 });
 

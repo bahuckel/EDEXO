@@ -1,11 +1,12 @@
 // @ts-check
 /*
   The game's own HUD colour, in Settings, Game: the game's orange (off), red, blue, yellow, the same colour as EDEXO's
-  HUD, or one's own. The server writes it into the game's settings file and hands it to EDEXO's DLL
-  (server/gameHudColour.ts): with the DLL in the running game it shows at once, without it from the game's next start.
-  A colour of one's own counts from the first move in the palette: chosen, in the field beside it and in the game at
-  once, and kept as soon as it rests. With EDHM active the palette is off and says why.
+  HUD (not while that one takes the game's), or one's own. The server writes it into the game's settings file and hands
+  it to EDEXO's DLL (server/gameHudColour.ts): with the DLL in the running game it shows at once, without it from the
+  game's next start. A colour of one's own counts from the first move in the palette: chosen, in the field beside it and
+  in the game at once, and kept as soon as it rests. With EDHM active the palette is off and says why.
 */
+import { GAME_THEME, GAME_THEME_LABEL } from "../../shared/appThemes";
 import { GAME_HUD_PRESETS } from "../../shared/gameHudColour";
 import { sendJson } from "../http";
 import { HUD_PRESETS, readTheme } from "./hudSettings.js";
@@ -51,6 +52,9 @@ function writeChoice(c) {
   }
 }
 
+/** EDEXO's HUD takes the game's colour: the game cannot take EDEXO's at the same time. */
+const hudFollowsGame = () => readTheme().preset === GAME_THEME;
+
 /** EDEXO's HUD accent now (hudSettings.js's theme: a preset or a custom accent). @returns {string} */
 function hudAccent() {
   const t = readTheme();
@@ -68,6 +72,16 @@ function hexOf(c) {
 
 /** @type {Status | null} */
 let status = null;
+
+/** The choice, with "Same as EDEXO's HUD" ended by EDEXO's HUD taking the game's colour: the game keeps the one it has. */
+function settledChoice() {
+  const c = readChoice();
+  if (c.mode !== "follow" || !hudFollowsGame() || !status) return c;
+  /** @type {Choice} */
+  const kept = status.hex ? { mode: "custom", hex: status.hex } : { mode: "off", hex: c.hex };
+  writeChoice(kept);
+  return kept;
+}
 
 /** The DLL finds the game's colour within a second of the first one set: asked again then, for the note. */
 let again = 0;
@@ -88,7 +102,7 @@ function showNote(s, message) {
   /** @type {string[]} */
   const lines = [];
   if (!s) lines.push("EDEXO's server did not answer; nothing was changed.");
-  else if (s.edhm) lines.push(`EDHM is active (${s.edhm}): it colours the HUD, so EDEXO leaves the game's colour alone.`);
+  else if (s.edhm) lines.push(`EDHM is active (${s.edhm}): it colours the HUD, so EDEXO leaves the game's colour alone. EDEXO can match it: pick "${GAME_THEME_LABEL}" as the colour in Overlay, Look, and in the app's Options, Look.`);
   else {
     if (message) lines.push(message);
     else if (s.hex) lines.push(s.live ? "The game shows it now." : s.pending ? "Shows from the next game start." : "Set in the game's settings file.");
@@ -111,8 +125,9 @@ function render() {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "hud-swatch";
-    b.title = sw.title;
-    b.disabled = off;
+    const circle = sw.mode === "follow" && hudFollowsGame();
+    b.title = circle ? "Not now: EDEXO's HUD is set to \"Same as the game\"." : sw.title;
+    b.disabled = off || circle;
     const colour = hexOf({ mode: sw.mode, hex: c.hex }) ?? ORANGE;
     b.style.background = sw.mode === "follow" ? `linear-gradient(135deg, ${colour} 58%, ${ORANGE} 58%)` : colour;
     b.setAttribute("role", "radio");
@@ -196,10 +211,10 @@ export async function refresh() {
   } catch (e) {
     status = null;
   }
+  const c = settledChoice();
   render();
   // The colour picked and the file apart (EDEXO's HUD colour changed while the launcher was closed, EDHM went, or an
   // earlier EDEXO worked the colour out another way): written again, or taken out while EDHM is active.
-  const c = readChoice();
   const want = hexOf(c);
   if (!resting && status && !status.edhm && want && (status.old || status.hex !== want.toLowerCase())) return void choose(c);
   showNote(status);
@@ -224,9 +239,9 @@ export function start() {
   });
   // EDEXO's HUD colour changed (hudSettings.js writeTheme): the game's follows when it is set to.
   window.addEventListener("edexo:hud-theme", () => {
-    const c = readChoice();
+    const c = settledChoice();
     render();
-    if (c.mode === "follow" && !status?.edhm) void choose(c);
+    if (c.mode === "follow" && !hudFollowsGame() && !status?.edhm) void choose(c);
   });
   void refresh();
 }

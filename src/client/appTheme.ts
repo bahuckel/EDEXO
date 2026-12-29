@@ -5,6 +5,7 @@
  */
 import {
   DEFAULT_APP_THEME,
+  GAME_THEME,
   isAppThemeChoice,
   resolveAppTheme,
   hexOk,
@@ -14,6 +15,7 @@ import {
   type AppThemeChoice,
   type SavedAppTheme,
 } from "@shared/appThemes";
+import { followGameColour, gameColour } from "./gameColour";
 
 const LS_THEME = "edexo.appTheme";
 const LS_SAVED = "edexo.appThemesSaved";
@@ -83,9 +85,16 @@ function hexGridUrl(rgb: string): string {
   return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 27.7128 48'%3E%3Cpath d='M13.8564 0L27.7128 8L27.7128 24L13.8564 32L0 24L0 8ZM13.8564 32L13.8564 48' fill='none' stroke='${stroke}' stroke-opacity='0.16' stroke-width='0.75'/%3E%3C/svg%3E")`;
 }
 
+/** Whether a choice takes the colour of the game's own HUD. */
+export const followsGame = (choice: AppThemeChoice): boolean => "preset" in choice && choice.preset === GAME_THEME;
+
+/** The colours of a choice as this page draws them now. */
+export const themeColours = (choice: AppThemeChoice, readable = true) => resolveAppTheme(choice, { readable, game: gameColour() });
+
 export function applyAppTheme(choice: AppThemeChoice = readAppTheme()): void {
+  followGameColour(followsGame(choice), () => applyAppTheme());
   const contrast = readAppContrast();
-  const t = resolveAppTheme(choice, { readable: contrast.readable });
+  const t = themeColours(choice, contrast.readable);
   const root = document.documentElement.style;
   if (t.key === DEFAULT_APP_THEME.key) {
     // The default is what tokens.css already says: leave the page exactly as it was.
@@ -133,7 +142,7 @@ export function setAppTheme(choice: AppThemeChoice): void {
 
 /** The accent for the backdrop, or null for the default (the backdrop keeps its own warmer orange). */
 export function backdropAccentRgb(): string | null {
-  const t = resolveAppTheme(readAppTheme(), { readable: readAppContrast().readable });
+  const t = themeColours(readAppTheme(), readAppContrast().readable);
   return t.key === DEFAULT_APP_THEME.key ? null : t.rgb;
 }
 

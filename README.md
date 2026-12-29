@@ -473,7 +473,7 @@ their own, and there the guess stays. Nothing in the game is changed.
   map fix, and each put back when you switch it off.
   - **The game's HUD colour**: red, blue, yellow, the colour of EDEXO's own HUD, or any other. With EDEXO's DLL in the
     game it changes while you play, also while you move about in the palette; without it, from the game's next start.
-    With EDHM active it stays off.
+    With EDHM active it stays off; EDEXO can take EDHM's colour instead (**Colour scheme**, below).
   - **More than the graphics menu offers**: a farther **draw distance** for rocks and plants (2 to 12 times; needs the
     Custom preset), a **sky** with more stars and nebulas, and planets that are **sharp sooner**, or finer too. They
     show from the game's next start. Values you put into `GraphicsConfigurationOverride.xml` yourself are left alone.
@@ -513,8 +513,9 @@ their own, and there the guess stays. Nothing in the game is changed.
   — what the prediction would have been before you arrived, why, what the star was, and the planets you saw — into
   `edexo-star-checks.jsonl` beside your settings, and your older journals once in the background (5,454 systems in
   about 30 seconds on the developer's PC). It stays on your PC and is what the predictions are corrected from.
-- **Colour scheme** for the app and the HUD (a dark colour is lightened until it reads, and the text can take
-  a colour of its own); **key binds** in one place (one clears the current
+- **Colour scheme** for the app and the HUDs (a dark colour is lightened until it reads, and the text can take
+  a colour of its own). **Same as the game** takes the colour of the game's own HUD, or the main text colour of your
+  EDHM theme, and changes with it; **key binds** in one place (one clears the current
   planet's radar marks), live only while Elite or the app is in front; **snapshot images** that render what you see without taking a screenshot of your
   screen; **About this install** for a bug report with paths masked.
 - **Opt-ins**, each off by default: EDSM look-ups and journal upload (your own API key), Canonn, EDDN upload, the EDDN watch.

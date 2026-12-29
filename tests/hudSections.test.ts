@@ -20,7 +20,7 @@ describe("the HUD's section names", () => {
     expect(overlays).toMatch(/var HUD_SECTION_ORDER = HUD_SECTION_KEYS\.slice\(\);/);
     expect(overlays).not.toMatch(/HUD_SECTION_ORDER = \[/);
     const settings = readFileSync(path.resolve(__dirname, "../src/client/launcher/hudSettings.js"), "utf8");
-    expect(settings).toContain('import { PRESETS } from "../hud/presets";');
+    expect(settings).toMatch(/import \{ PRESETS\b[^}]*\} from "\.\.\/hud\/presets";/);
     expect(settings).not.toMatch(/orange: "#/);
   });
 

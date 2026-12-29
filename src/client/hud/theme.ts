@@ -1,5 +1,7 @@
-import { HUD, ls } from "./core";
-import { PRESETS } from "./presets";
+import { GAME_THEME } from "../../shared/appThemes";
+import { followGameColour } from "../gameColour";
+import { HUD, api, ls } from "./core";
+import { PRESETS, schemeColours } from "./presets";
 
 export { PRESETS };
 
@@ -109,14 +111,14 @@ export function pref(key: string, def: string): string {
   if (v == null) v = serverPref(key);
   return v == null ? def : v;
 }
-export function readTheme(): { accent: Rgb; text: Rgb } {
+export function readTheme(): { accent: Rgb; text: Rgb; game: boolean } {
   let t: { preset?: string; accent?: string; text?: string } = {};
   try {
     t = (JSON.parse(pref("edexoHudTheme", "{}")) as typeof t) || {};
   } catch {
     t = {};
   }
-  const preset = (t.preset && PRESETS[t.preset]) || null;
+  const preset = schemeColours(t.preset);
   const accent =
     hexRgb(t.preset === "custom" ? t.accent : preset ? preset.accent : PRESETS.orange!.accent) ||
     hexRgb(PRESETS.orange!.accent)!;
@@ -125,7 +127,7 @@ export function readTheme(): { accent: Rgb; text: Rgb } {
     hexRgb(t.text) ||
     hexRgb(t.preset === "custom" ? undefined : preset ? preset.text : PRESETS.orange!.text) ||
     mix(accent, [255, 255, 255], 0.78);
-  return { accent, text };
+  return { accent, text, game: t.preset === GAME_THEME };
 }
 /*
   Size and panel opacity (owner, 2026-09-13): two sliders in the launcher, remembered like the
@@ -280,5 +282,6 @@ export function applyTheme(opts?: { quiet?: boolean }): void {
   const halfLift = (Math.tan((Math.abs(slant) * Math.PI) / 180) * (window.innerWidth || 420)) / 2;
   st.setProperty("--hud-slant-pad", Math.ceil(halfLift + 4) + "px");
   if (opts?.quiet) return;
+  followGameColour(th.game, () => applyTheme(), api("/api/game-colour"));
   for (const l of themeListeners) l();
 }
