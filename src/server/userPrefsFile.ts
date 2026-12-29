@@ -7,8 +7,7 @@ import type { GameStateStore } from "./gameState.js";
 import type { PhotoStampPrefs } from "../shared/types.js";
 import { parseJournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import { parseStarPredictionMode } from "../shared/starPredictions.js";
-import { readEdsmCredentials } from "./edsmCredentials.js";
-import { readInaraCredentials } from "./inaraCredentials.js";
+import { adoptEdsmSwitches } from "./edsmCredentials.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
 export function persistUserPreferences(store: GameStateStore, file: string): void {
@@ -28,19 +27,13 @@ export function persistUserPreferences(store: GameStateStore, file: string): voi
           exoMapTierPlusMinCr: store.exoMapTierPlusMinCr,
           exoMapTierPlusPlusMinCr: store.exoMapTierPlusPlusMinCr,
           journalHistoryPreset: store.journalHistoryPreset,
-          // The toggle only. The EDSM key lives in its own file (edsmCredentials.ts) precisely so
-          // it never lands in a settings JSON that gets pasted into bug reports.
-          edsmAutoFetchEnabled: store.edsmAutoFetchEnabled,
           canonnUploadEnabled: store.canonnUploadEnabled,
           eddnUploadEnabled: store.eddnUploadEnabled,
-          inaraUploadEnabled: store.inaraUploadEnabled,
           edexoApiUploadEnabled: store.edexoApiUploadEnabled,
           lookupBackupEnabled: store.lookupBackupEnabled,
           lookupMode: store.lookupMode,
           edsmLookupsEnabled: store.edsmLookupsEnabled,
           contributePromptAnsweredIn: store.contributePromptAnsweredIn,
-          edsmUploadEnabled: store.edsmUploadEnabled,
-          edsmLiveUploadEnabled: store.edsmLiveUploadEnabled,
           statusPollMs: store.statusPollMs,
           journalPollMs: store.journalPollMs,
           minimapRadiusM: store.minimapRadiusM,
@@ -75,7 +68,6 @@ export type PersistedUserPrefs = {
   edsmAutoFetchEnabled?: boolean;
   canonnUploadEnabled?: boolean;
   eddnUploadEnabled?: boolean;
-  inaraUploadEnabled?: boolean;
   edexoApiUploadEnabled?: boolean;
   lookupBackupEnabled?: boolean;
   /** Options' choice of three (2026-12-11); a file with only `lookupBackupEnabled` is read through that. */
@@ -125,18 +117,19 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   if (typeof j.journalHistoryPreset === "string") {
     store.setJournalHistoryPreset(parseJournalHistoryPreset(j.journalHistoryPreset));
   }
-  // Restored only alongside a stored key: a settings file carried to a machine without one must
-  // not switch outbound traffic back on by itself.
-  if (j.edsmAutoFetchEnabled === true && readEdsmCredentials()) {
-    store.setEdsmAutoFetchEnabled(true);
+  // EDSM's switches from before they stood beside each commander's key (edsmCredentials.ts).
+  if ([j.edsmAutoFetchEnabled, j.edsmUploadEnabled, j.edsmLiveUploadEnabled].some((v) => typeof v === "boolean")) {
+    adoptEdsmSwitches({
+      autoFetch: j.edsmAutoFetchEnabled === true,
+      upload: j.edsmUploadEnabled === true,
+      live: j.edsmLiveUploadEnabled === true,
+    });
   }
-  // Restored as written. There is no second factor to check the way the EDSM key is checked —
-  // the switch is the whole consent — so a settings file that says on means the commander said on.
+  // Restored as written: these need no key, so the switch is the whole consent, and a settings file that says on means
+  // the commander said on.
   if (j.canonnUploadEnabled === true) store.setCanonnUploadEnabled(true);
   if (j.eddnUploadEnabled === true) store.setEddnUploadEnabled(true);
   if (j.edexoApiUploadEnabled === true) store.setEdexoApiUploadEnabled(true);
-  // Only with its key, like EDSM's.
-  if (j.inaraUploadEnabled === true && readInaraCredentials()) store.setInaraUploadEnabled(true);
   // On by default (owner 2026-12-10): only an explicit false turns the backup off.
   if (j.lookupMode === "api-then-others" || j.lookupMode === "api-only" || j.lookupMode === "others-only") store.setLookupMode(j.lookupMode);
   else if (j.lookupBackupEnabled === false) store.setLookupBackupEnabled(false);
@@ -146,10 +139,6 @@ export function applyPersistedUserPrefs(store: GameStateStore, j: PersistedUserP
   if (typeof j.contributePromptAnsweredIn === "string") store.setContributePromptAnsweredIn(j.contributePromptAnsweredIn);
   // The flag from before it was asked once per update: answered in an earlier version, so a new one asks again.
   else if (j.contributePromptAnswered === true) store.setContributePromptAnsweredIn("before 1.4.6");
-  // As the look-up on jump above: only beside a stored key.
-  if (j.edsmUploadEnabled === true && readEdsmCredentials()) store.setEdsmUploadEnabled(true);
-  // Only meaningful with the upload on; a settings file saying otherwise is a file that was edited.
-  if (j.edsmLiveUploadEnabled === true && store.edsmUploadEnabled) store.setEdsmLiveUploadEnabled(true);
 }
 
 export function tryReadUserPrefs(file: string): PersistedUserPrefs | null {

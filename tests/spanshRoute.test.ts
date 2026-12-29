@@ -99,7 +99,12 @@ describe("a Spansh route", () => {
       state: "pending",
       job: "AD7B6374-D6DF-11F1-9EF1-8B05C8FD45EC",
     });
-    expect((await fetchSpanshRoute("AD7B6374-D6DF-11F1-9EF1-8B05C8FD45EC", answer(404, {}) as typeof fetch)).state).toBe("error");
+    // Gone is gone; busy or down may pass, and a wait for the route goes on.
+    const passing = async (status: number) => {
+      const a = await fetchSpanshRoute("AD7B6374-D6DF-11F1-9EF1-8B05C8FD45EC", answer(status, {}) as typeof fetch);
+      return [a.state, a.state === "error" && a.passing === true];
+    };
+    expect([await passing(404), await passing(400), await passing(429), await passing(502)]).toEqual([["error", false], ["error", false], ["error", true], ["error", true]]);
     let asked = false;
     const none = await fetchSpanshRoute("no link here", (async () => {
       asked = true;

@@ -73,7 +73,8 @@ export interface SavedSpanshRouteDTO {
 export type SpanshRouteAnswer =
   | { state: "ok"; route: SpanshRouteDTO; saved?: boolean; note?: string }
   | { state: "pending"; job: string }
-  | { state: "error"; error: string };
+  /** `passing`: Spansh could not answer just now; asked again it may. */
+  | { state: "error"; error: string; passing?: true };
 
 /** The two of Spansh's planners EDEXO can start (server/spanshPlan.ts). */
 export type SpanshPlanner = "neutron" | "plotter";

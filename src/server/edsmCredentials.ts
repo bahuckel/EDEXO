@@ -25,15 +25,31 @@
  * UI, and never sent anywhere but `https://www.edsm.net` over TLS. What the UI gets back is
  * {@link EdsmCredentialsStatus}: the commander name, whether a key is present, and its last four
  * characters, which is enough to recognise "yes, that is the key I pasted" and not enough to use.
+ *
+ * EDSM's three switches stand beside the key: the settings file is one for all commanders on this PC, the key is not,
+ * and what one commander switches must not switch the other's.
  */
-import { chmodSync, existsSync, readFileSync, unlinkSync } from "node:fs";
-import { resolveEdsmCredentialsPath } from "./paths.js";
+import { chmodSync, existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { resolveEdsmCredentialsPath, resolveUserSettingsJsonPath } from "./paths.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
 export interface EdsmCredentials {
   commanderName: string;
   apiKey: string;
 }
+
+/** All off by default, and off without a key. */
+export interface EdsmSwitches {
+  /** Look the next system up at every jump: EDSM learns the name of each system entered. */
+  autoFetch: boolean;
+  /** Send the journal, minus the events EDSM does not want. Apart from looking up: a commander may want only one. */
+  upload: boolean;
+  /** Keep sending while playing. Only with `upload` on. */
+  live: boolean;
+}
+
+const ALL_OFF: Readonly<EdsmSwitches> = { autoFetch: false, upload: false, live: false };
 
 /** What the client is allowed to know. Deliberately not the key. */
 export interface EdsmCredentialsStatus {
@@ -53,22 +69,44 @@ export function isPlausibleEdsmApiKey(key: string): boolean {
   return KEY_PATTERN.test(key.trim());
 }
 
-let cached: EdsmCredentials | null | undefined;
+interface Stored {
+  credentials: EdsmCredentials;
+  switches: EdsmSwitches;
+  /** False for a file from before the switches stood in it. */
+  hasSwitches: boolean;
+}
 
-export function readEdsmCredentials(): EdsmCredentials | null {
-  if (cached !== undefined) return cached;
-  cached = null;
+let cached: Stored | null | undefined;
+
+/** Null for no file, and for a damaged one: that means the feature is off, not that the app fails to start. */
+function readStored(file: string): Stored | null {
   try {
-    const file = resolveEdsmCredentialsPath();
-    if (!existsSync(file)) return cached;
-    const j = JSON.parse(readFileSync(file, "utf8")) as Partial<EdsmCredentials>;
+    if (!existsSync(file)) return null;
+    const j = JSON.parse(readFileSync(file, "utf8")) as Partial<EdsmCredentials & EdsmSwitches>;
     const commanderName = typeof j.commanderName === "string" ? j.commanderName.trim() : "";
     const apiKey = typeof j.apiKey === "string" ? j.apiKey.trim() : "";
-    if (commanderName && apiKey) cached = { commanderName, apiKey };
+    if (!commanderName || !apiKey) return null;
+    return {
+      credentials: { commanderName, apiKey },
+      switches: { autoFetch: j.autoFetch === true, upload: j.upload === true, live: j.upload === true && j.live === true },
+      hasSwitches: [j.autoFetch, j.upload, j.live].some((v) => typeof v === "boolean"),
+    };
   } catch {
-    // A corrupt credentials file means the feature is off, not that the app fails to start.
+    return null;
   }
+}
+
+function stored(): Stored | null {
+  if (cached === undefined) cached = readStored(resolveEdsmCredentialsPath());
   return cached;
+}
+
+export function readEdsmCredentials(): EdsmCredentials | null {
+  return stored()?.credentials ?? null;
+}
+
+export function edsmSwitches(): Readonly<EdsmSwitches> {
+  return stored()?.switches ?? ALL_OFF;
 }
 
 export function edsmCredentialsStatus(): EdsmCredentialsStatus {
@@ -97,9 +135,60 @@ export function saveEdsmCredentials(commanderName: string, apiKey: string): Save
     };
   }
 
-  const file = resolveEdsmCredentialsPath();
+  // A changed key keeps the switches: they are this commander's, not the key's.
+  return write({ commanderName: name, apiKey: key }, edsmSwitches());
+}
+
+/** Switch one or more of the three; the rest stays. */
+export function setEdsmSwitches(change: Partial<EdsmSwitches>): SaveEdsmCredentialsResult {
+  const had = stored();
+  if (!had) {
+    return Object.values(change).includes(true)
+      ? { ok: false, error: "Store your EDSM commander name and API key first." }
+      : { ok: true };
+  }
+  const next = { ...had.switches, ...change };
+  // Sending off takes "while you play" with it, or it would be on by itself the next time sending is switched on.
+  next.live &&= next.upload;
+  const r = write(had.credentials, next);
+  // Off is off at once, also when the file cannot be written: then until the next start, and the error says so.
+  if (!r.ok && !Object.values(change).includes(true)) cached = { ...had, switches: next };
+  return r;
+}
+
+/**
+ * The switches as the settings file had them, for all commanders in one: given to every commander on this PC who has a
+ * key and no switches beside it yet, so each starts with what they had. All of them at once, since the settings file is
+ * written without them from here on.
+ */
+export function adoptEdsmSwitches(old: EdsmSwitches): void {
+  const base = dirname(resolveUserSettingsJsonPath());
+  const name = basename(resolveEdsmCredentialsPath());
+  let folders: string[] = [];
   try {
-    writeFileAtomic(file, `${JSON.stringify({ commanderName: name, apiKey: key }, null, 2)}\n`, {
+    folders = readdirSync(join(base, "commanders"));
+  } catch {
+    /* no commander has a folder yet */
+  }
+  for (const file of [join(base, name), ...folders.map((f) => join(base, "commanders", f, name))]) {
+    const had = readStored(file);
+    if (!had || had.hasSwitches) continue;
+    const r = writeStored(file, had.credentials, old);
+    if (!r.ok) console.warn("[edsm] could not keep the switches beside the key:", r.error);
+  }
+  // Somebody may have asked before the settings file was read.
+  cached = undefined;
+}
+
+function write(credentials: EdsmCredentials, switches: EdsmSwitches): SaveEdsmCredentialsResult {
+  const r = writeStored(resolveEdsmCredentialsPath(), credentials, switches);
+  if (r.ok) cached = { credentials, switches, hasSwitches: true };
+  return r;
+}
+
+function writeStored(file: string, credentials: EdsmCredentials, switches: EdsmSwitches): SaveEdsmCredentialsResult {
+  try {
+    writeFileAtomic(file, `${JSON.stringify({ ...credentials, ...switches }, null, 2)}\n`, {
       encoding: "utf8",
       mode: 0o600,
     });
@@ -111,11 +200,10 @@ export function saveEdsmCredentials(commanderName: string, apiKey: string): Save
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Could not write the credentials file." };
   }
-  cached = { commanderName: name, apiKey: key };
   return { ok: true };
 }
 
-/** Delete the stored key. Auto-fetch has no credentials afterwards and therefore does not run. */
+/** Delete the stored key, and the switches with it: a key stored later must not start sending by itself. */
 export function forgetEdsmCredentials(): void {
   cached = null;
   try {

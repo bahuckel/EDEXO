@@ -34,7 +34,9 @@ export async function askGameColour(url = URL_PATH): Promise<string | null> {
     .then(jsonOrNull<{ hex?: string | null }>)
     .catch(() => null);
   if (!j || j.hex === undefined) return had;
-  known = isHex(j.hex) ? j.hex : null;
+  const now = isHex(j.hex) ? j.hex : null;
+  if (now === had) return had;
+  known = now;
   try {
     localStorage.setItem(LS, known ?? "");
   } catch {
@@ -44,6 +46,8 @@ export async function askGameColour(url = URL_PATH): Promise<string | null> {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
+/** What the page is drawn in: a swatch may have asked, and heard of a new colour, before the page did. */
+let drawn: string | null = null;
 
 /** Keep asking while `on`, and say when the colour changed. Called on every change of the scheme: one that is on stays on. */
 export function followGameColour(on: boolean, changed: () => void, url = URL_PATH): void {
@@ -53,12 +57,13 @@ export function followGameColour(on: boolean, changed: () => void, url = URL_PAT
     return;
   }
   if (timer !== undefined) return;
-  const ask = () => {
-    const had = gameColour();
+  drawn = gameColour();
+  const ask = () =>
     void askGameColour(url).then((now) => {
-      if (now !== had && timer !== undefined) changed();
+      if (now === drawn || timer === undefined) return;
+      drawn = now;
+      changed();
     });
-  };
   timer = setInterval(ask, EVERY_MS);
   ask();
 }

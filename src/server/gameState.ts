@@ -193,20 +193,12 @@ export class GameStateStore extends GameStateSessionFields {
     return prefs.setHudPrefs(this, raw);
   }
 
-  setEdsmAutoFetchEnabled(value: boolean): void {
-    this.edsmAutoFetchEnabled = value;
-  }
-
   setCanonnUploadEnabled(value: boolean): void {
     this.canonnUploadEnabled = value;
   }
 
   setEddnUploadEnabled(value: boolean): void {
     this.eddnUploadEnabled = value;
-  }
-
-  setInaraUploadEnabled(value: boolean): void {
-    this.inaraUploadEnabled = value;
   }
 
   setEdexoApiUploadEnabled(value: boolean): void {
@@ -232,14 +224,6 @@ export class GameStateStore extends GameStateSessionFields {
 
   setContributePromptAnsweredIn(version: string | null): void {
     this.contributePromptAnsweredIn = version;
-  }
-
-  setEdsmUploadEnabled(value: boolean): void {
-    this.edsmUploadEnabled = value;
-  }
-
-  setEdsmLiveUploadEnabled(value: boolean): void {
-    this.edsmLiveUploadEnabled = value;
   }
 
   setEdsmUploadProgress(p: import("./edsmCatchUp.js").EdsmCatchUpProgress | null): void {

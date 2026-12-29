@@ -242,7 +242,7 @@ describe("how things are", () => {
 
   it("ships and modules in store, with their place; one on its way has none", () => {
     const at = { StarSystem: "Inara", StationName: "Koontz Port", MarketID: 77 };
-    const { state } = session(
+    const { s, state } = session(
       line("StoredShips", { ...at, ShipsHere: [{ ShipID: 5, ShipType: "asp", Hot: false }], ShipsRemote: [{ ShipID: 6, ShipType: "adder", Name: "Test Ship", StarSystem: "Lave", ShipMarketID: 8, Hot: true }, { ShipID: 7, ShipType: "eagle", InTransit: true }] }),
       line("StoredModules", {
         ...at,
@@ -254,7 +254,8 @@ describe("how things are", () => {
       }),
     );
     const here = { starsystemName: "Inara", stationName: "Koontz Port", marketID: 77 };
-    expect(state("ships")).toEqual([
+    const stored = () => [...s.state.keys()].filter((k) => k.startsWith("stored "));
+    expect(stored().flatMap((k) => state(k)!)).toEqual([
       ["setCommanderShip", { shipType: "asp", shipGameID: 5, ...here }],
       ["setCommanderShip", { shipType: "adder", shipGameID: 6, shipName: "Test Ship", isHot: true, starsystemName: "Lave", marketID: 8 }],
       ["setCommanderShip", { shipType: "eagle", shipGameID: 7 }],
@@ -271,6 +272,21 @@ describe("how things are", () => {
     ]);
   });
 
+  it("a stored ship sold, renamed, moved or taken out since the list was read is not told as it was", () => {
+    const list = line("StoredShips", { StarSystem: "Inara", MarketID: 77, ShipsHere: [1, 2, 3, 4, 5, 6].map((ShipID) => ({ ShipID, ShipType: "asp" })), ShipsRemote: [] });
+    const { s, run } = session(docked, list);
+    run(line("ShipyardSell", { ShipType: "asp", SellShipID: 1 }));
+    run(line("SellShipOnRebuy", { ShipType: "asp", SellShipId: 2 }));
+    run(line("SetUserShipName", { Ship: "asp", ShipID: 3, UserShipName: "New" }));
+    run(line("ShipyardTransfer", { ShipType: "asp", ShipID: 4 }));
+    run(line("ShipyardSwap", { ShipType: "asp", ShipID: 5, StoreOldShip: "adder", StoreShipID: 9 }));
+    const stored = () => [...s.state.keys()].filter((k) => k.startsWith("stored "));
+    expect(stored()).toEqual(["stored 6"]);
+    // The next list replaces the one before it.
+    run(line("StoredShips", { ShipsHere: [{ ShipID: 9, ShipType: "adder" }], ShipsRemote: [] }));
+    expect(stored()).toEqual(["stored 9"]);
+  });
+
   it("community goals, and a progress only where something was brought", () => {
     const goal = { CGID: 726, Title: "Alliance Research Initiative", SystemName: "Kaushpoos", MarketName: "Neville Horizons", Expiry: "2026-12-28T14:58:14Z", IsComplete: false, CurrentTotal: 10062, NumContributors: 101, TopTier: { Name: "Tier 8", Bonus: "" }, TopRankSize: 10, PlayerInTopRank: false, TierReached: "Tier 1", PlayerPercentileBand: 50, Bonus: 200000 };
     const { state } = session(line("CommunityGoal", { CurrentGoals: [{ ...goal, PlayerContribution: 562 }, { ...goal, CGID: 727, PlayerContribution: 0 }] }));
@@ -281,15 +297,18 @@ describe("how things are", () => {
 
   it("cargo from the game's file, the stolen part by itself; materials by the game's names", () => {
     const cargo = { timestamp: T, event: "Cargo", Vessel: "Ship", Inventory: [{ Name: "modularterminals", Count: 8, Stolen: 2 }, { Name: "cobalt", Count: 6, Stolen: 0, MissionID: 170577201 }] };
-    expect(inaraCargo(cargo)).toEqual({
+    expect(inaraCargo(cargo, T)).toEqual({
       eventName: "setCommanderInventoryCargo",
       eventTimestamp: T,
       eventData: [{ itemName: "modularterminals", itemCount: 6 }, { itemName: "modularterminals", itemCount: 2, isStolen: true }, { itemName: "cobalt", itemCount: 6, missionGameID: 170577201 }],
     });
     // An empty hold is told too: it empties the one on Inara.
-    expect(inaraCargo({ ...cargo, Inventory: [] })!.eventData).toEqual([]);
-    expect(inaraCargo({ ...cargo, Vessel: "SRV" })).toBeNull();
-    expect(inaraCargo(null)).toBeNull();
+    expect(inaraCargo({ ...cargo, Inventory: [] }, T)!.eventData).toEqual([]);
+    expect(inaraCargo({ ...cargo, Vessel: "SRV" }, T)).toBeNull();
+    expect(inaraCargo(null, T)).toBeNull();
+    // Every commander on the PC writes this file: only the one of the journal's own last line counts.
+    expect(inaraCargo(cargo, "2026-12-20T09:00:00Z")).toBeNull();
+    expect(inaraCargo(cargo, null)).toBeNull();
     expect(inaraMaterials({ iron: 3, arsenic: 0, carbon: 2 }, T)!.eventData).toEqual([{ itemName: "carbon", itemCount: 2 }, { itemName: "iron", itemCount: 3 }]);
     expect(inaraMaterials(null, T)).toBeNull();
   });

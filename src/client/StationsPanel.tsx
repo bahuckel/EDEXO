@@ -25,7 +25,7 @@ interface StationRow {
   system: string;
   type: string;
   pad: "L" | "M" | "S" | "";
-  distanceLs: number;
+  distanceLs: number | null;
   services: string[];
   updated: string | null;
   distanceLy: number;
@@ -212,6 +212,8 @@ export function StationsPanel({
   }, [status, loadStatus]);
 
   const live = !!status?.live;
+  /** The last search asked EDEXO-API and got no answer: the file's stations. */
+  const [unanswered, setUnanswered] = useState(false);
   /** Something can answer: EDEXO-API or the file. */
   const ready = !!status?.present || live;
   // The file's services as a string: a status poll hands a new array each time and must not start a search.
@@ -256,8 +258,10 @@ export function StationsPanel({
         total?: number;
         corridorLy?: number;
         spread?: boolean;
+        live?: boolean;
       };
       if (n !== seq.current) return;
+      if (!along) setUnanswered(live && j.live === false);
       if (along && (j.code === "no-route" || j.code === "route-end")) {
         setRows([]);
         setAlongRoute(null);
@@ -280,12 +284,20 @@ export function StationsPanel({
     } finally {
       if (n === seq.current) setQuerying(false);
     }
-  }, [ready, status?.present, fileServicesKey, services, mode, pad, maxLs, settlements, construction, fromKey, along, routeSrc, corridor]);
+  }, [ready, live, status?.present, fileServicesKey, services, mode, pad, maxLs, settlements, construction, fromKey, along, routeSrc, corridor]);
   useEffect(() => {
     void search();
   }, [search]);
   // Near the ship: the nearest ones are others after a jump (near a picked point nothing moves).
-  useAfterJump(() => void search(), useTabInFront() && !along && !fromKey);
+  const inFront = useTabInFront();
+  useAfterJump(() => void search(), inFront && !along && !fromKey);
+  // Nothing to answer yet, and EDEXO-API may only be starting: looked at again while the tab is in front.
+  const nothing = !!status && !ready && !status.downloading;
+  useEffect(() => {
+    if (!nothing || !inFront) return;
+    const t = setInterval(() => void loadStatus(), 30_000);
+    return () => clearInterval(t);
+  }, [nothing, inFront, loadStatus]);
   // Along a route: searched again when the route or the ship's place on it changes.
   useEffect(() => {
     if (!along || !status?.present) return;
@@ -334,7 +346,7 @@ export function StationsPanel({
         ) : null}
         <span className="dim">
           {status?.present
-            ? `${live ? "Live from EDEXO-API (commanders' dockings), with " : ""}${(status.stations ?? 0).toLocaleString("en-US")} stations, settlements and colony sites · data of ${status.dump ?? "an unknown date"} · from Spansh`
+            ? `${unanswered ? "EDEXO-API did not answer just now, so from the file: " : live ? "Live from EDEXO-API (commanders' dockings), with " : ""}${(status.stations ?? 0).toLocaleString("en-US")} stations, settlements and colony sites · data of ${status.dump ?? "an unknown date"} · from Spansh`
             : live
               ? `Live from EDEXO-API: what the last commander to dock there saw. The station file${
                   rel ? ` (${rel.stations.toLocaleString("en-US")} stations, Spansh's data of ${rel.dump ?? "?"})` : ""
@@ -579,7 +591,7 @@ export function StationsPanel({
                       <td>{r.pad || "—"}</td>
                       {compact ? null : (
                         <>
-                          <td>{r.distanceLs.toLocaleString("en-US")} ls</td>
+                          <td>{r.distanceLs == null ? "—" : `${r.distanceLs.toLocaleString("en-US")} ls`}</td>
                           <td>{r.type || "—"}</td>
                           <td className="dim" title={r.updated?.includes("T") ? new Date(r.updated).toLocaleString(undefined) : undefined}>{seenText(r.updated)}</td>
                         </>

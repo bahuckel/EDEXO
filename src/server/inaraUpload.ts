@@ -8,6 +8,7 @@
  * - **The app's name has to be accepted by Inara first** ({@link INARA_APP_ACCEPTED}).
  * - **The live galaxy only**: nothing of a Legacy or beta client, nothing older than 30 days.
  * - **Batched, on the moments it names**: the start and end of a session, a docking, a jump; a minute apart at least.
+ *   EDEXO closing sends what is left ({@link InaraUploader.close}).
  * - **Nothing twice**: how things are goes only when it differs from what Inara took last.
  * - **No hammering**: when it cannot be reached the gap grows from 1 to 30 minutes and what happened waits; a key it
  *   refuses is not tried again until it is changed or Send is ticked anew.
@@ -92,13 +93,14 @@ export class InaraUploader {
   /** When the next batch goes; null: nothing to send. Tests read it. */
   dueAt: number | null = null;
   private happened: InaraEvent[] = [];
-  /** What Inara took last, by kind of state. */
+  /** What Inara took last, by kind of state, and with which key: another one is another profile, which has nothing yet. */
   private readonly taken = new Map<string, string>();
+  private takenBy: string | null = null;
   private lastLineAt = "";
   private lastSendAt = -Infinity;
   private notBefore = -Infinity;
   private backoff = 0;
-  private sending = false;
+  private sending: Promise<void> | null = null;
   /** It came due while a batch was under way. */
   private again = false;
   private refusedKey: string | null = null;
@@ -194,15 +196,18 @@ export class InaraUploader {
     this.timer.unref?.();
   }
 
-  /** How things are, by kind, where it differs from what Inara took last. */
-  private changed(): StateBatch[] {
+  /** How things are, by kind, where it differs from what Inara took last; what is too old waits for a newer line. */
+  private changed(oldest: number): StateBatch[] {
     const kinds: [string, InaraEvent[]][] = [...this.session.state];
     const materials = inaraMaterials(this.deps.materials(), this.lastLineAt);
-    const cargo = inaraCargo(this.deps.readCargo());
+    const cargo = inaraCargo(this.deps.readCargo(), this.session.cargoAt);
     if (materials) kinds.push(["materials", [materials]]);
     if (cargo) kinds.push(["cargo", [cargo]]);
     return kinds
-      .map(([kind, events]) => ({ kind, events, print: printOf(events) }))
+      .map(([kind, all]) => {
+        const events = all.filter((e) => Date.parse(e.eventTimestamp) >= oldest);
+        return { kind, events, print: printOf(events) };
+      })
       .filter((s) => s.events.length > 0 && this.taken.get(s.kind) !== s.print);
   }
 
@@ -213,14 +218,39 @@ export class InaraUploader {
       this.again = true;
       return;
     }
+    // A timer set before Inara asked to wait.
+    if (this.now() < this.notBefore) return this.arm(this.notBefore);
+    this.sending = this.sendDue();
+    try {
+      await this.sending;
+    } finally {
+      this.sending = null;
+      if (this.again) this.arm(this.now());
+      this.again = false;
+    }
+  }
+
+  /** EDEXO is closing: what happened since the last batch goes now or never. Inara's answer is waited for this long. */
+  async close(waitMs = 3_000): Promise<void> {
+    const rest = async (): Promise<void> => {
+      await this.sending;
+      if (this.happened.length) await this.flush();
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([rest().catch(() => undefined), new Promise<void>((done) => (timer = setTimeout(done, waitMs)))]);
+    clearTimeout(timer);
+    this.disarm();
+  }
+
+  private async sendDue(): Promise<void> {
     const apiKey = this.key();
     if (!apiKey) return;
-    const states = this.changed();
-    const happened = this.happened.slice(0, BATCH_MAX);
+    if (apiKey !== this.takenBy) this.taken.clear();
+    this.takenBy = apiKey;
     const oldest = this.now() - MAX_AGE_MS;
-    const events = [...states.flatMap((s) => s.events), ...happened]
-      .filter((e) => Date.parse(e.eventTimestamp) >= oldest)
-      .sort((a, b) => Date.parse(a.eventTimestamp) - Date.parse(b.eventTimestamp));
+    const states = this.changed(oldest);
+    const happened = this.happened.slice(0, BATCH_MAX);
+    const events = [...states.flatMap((s) => s.events), ...happened.filter((e) => Date.parse(e.eventTimestamp) >= oldest)].sort((a, b) => Date.parse(a.eventTimestamp) - Date.parse(b.eventTimestamp));
     const done = (): void => {
       for (const s of states) this.taken.set(s.kind, s.print);
       const gone = new Set(happened);
@@ -228,7 +258,6 @@ export class InaraUploader {
     };
     if (!events.length) return done();
 
-    this.sending = true;
     this.lastSendAt = this.now();
     try {
       const res = await (this.deps.post ?? defaultPost)(
@@ -270,9 +299,6 @@ export class InaraUploader {
         if (this.happened.length >= BATCH_MAX) this.arm(this.lastSendAt + GAP_MS);
       }
     } finally {
-      this.sending = false;
-      if (this.again) this.arm(this.now());
-      this.again = false;
       this.deps.onChange?.();
     }
   }

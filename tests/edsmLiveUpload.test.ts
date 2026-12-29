@@ -8,7 +8,7 @@ let creds = { commanderName: "CMDR", apiKey: "a" };
 let fatal = true;
 const runs = vi.fn(async () => ({ fatal, error: fatal ? "refused" : null, eventsSent: 0 }));
 vi.mock("../src/server/edsmCatchUp.js", () => ({ runEdsmCatchUp: runs }));
-vi.mock("../src/server/edsmCredentials.js", () => ({ readEdsmCredentials: () => creds }));
+vi.mock("../src/server/edsmCredentials.js", () => ({ readEdsmCredentials: () => creds, edsmSwitches: () => ({ autoFetch: false, upload: true, live: true }) }));
 const { createCommunityUploads } = await import("../src/server/communityUploads.js");
 
 const TICK = 3 * 60_000;
@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const uploads = () => {
-  const store = { edsmUploadEnabled: true, edsmLiveUploadEnabled: true, setEdsmUploadProgress() {} };
+  const store = { setEdsmUploadProgress() {} };
   return createCommunityUploads({
     store: store as unknown as GameStateStore,
     push: () => {},

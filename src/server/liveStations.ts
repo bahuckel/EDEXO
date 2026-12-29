@@ -11,6 +11,9 @@ import { TtlCache } from "../shared/colonize/ttlCache.js";
 
 type Point = { x: number; y: number; z: number };
 
+/** The file's row; the distance from the arrival star may be unknown (a station heard of from its market alone). */
+export type NearStationRow = Omit<StationRow, "distanceLs"> & { distanceLs: number | null };
+
 /** The services a search can ask for: the file's words and the journal's, which EDEXO-API speaks. */
 const ASKED: Readonly<Record<string, string>> = {
   Refuel: "refuel",
@@ -108,7 +111,7 @@ export async function edexoApiNearest(
   return Array.isArray(value?.stations) ? value.stations : undefined;
 }
 
-function rowOf(s: ApiStation, index: StationsIndex | null): StationRow {
+function rowOf(s: ApiStation, index: StationsIndex | null): NearStationRow {
   const type = s.type ?? "";
   return {
     name: displayStationName(s.name),
@@ -118,7 +121,7 @@ function rowOf(s: ApiStation, index: StationsIndex | null): StationRow {
     z: s.z,
     type: TYPES[type] ?? type,
     pad: s.pad,
-    distanceLs: Math.round(s.distLs ?? 0),
+    distanceLs: s.distLs == null ? null : Math.round(s.distLs),
     services: Object.keys(NAMED).filter((n) => s.services?.includes(NAMED[n]!)),
     updated: lastSeen(s),
     distanceLy: Math.round(s.distanceLy * 10) / 10,
@@ -126,14 +129,15 @@ function rowOf(s: ApiStation, index: StationsIndex | null): StationRow {
   };
 }
 
-const cache = new TtlCache<string, StationRow[]>({ max: 20, ttlMs: 60_000 });
+const cache = new TtlCache<string, NearStationRow[]>({ max: 20, ttlMs: 60_000 });
 export function clearLiveStations(): void {
   cache.clear();
 }
 
-const keyOf = (r: StationRow) => `${r.system}|${r.name}`.toLowerCase();
-/** The file says the day only: on the same day the docking counts. */
-const newer = (live: StationRow, filed: StationRow) => ((filed.updated ?? "") > (live.updated ?? "").slice(0, 10) ? filed : live);
+const keyOf = (r: NearStationRow) => `${r.system}|${r.name}`.toLowerCase();
+/** The file says the day only: on the same day the docking counts. A distance only the file knows is taken from there. */
+const newer = (live: NearStationRow, filed: NearStationRow): NearStationRow =>
+  (filed.updated ?? "") > (live.updated ?? "").slice(0, 10) ? filed : { ...live, distanceLs: live.distanceLs ?? filed.distanceLs };
 
 /**
  * The nearest stations that pass, and whether EDEXO-API answered (`live`); null when neither it nor a file could.
@@ -142,10 +146,11 @@ export async function nearestStations(
   index: StationsIndex | null,
   q: StationFilter & { from: Point; limit?: number },
   api: EdexoApiClient = sharedEdexoApi(),
-): Promise<{ rows: StationRow[]; live: boolean } | null> {
+): Promise<{ rows: NearStationRow[]; live: boolean } | null> {
   const limit = Math.max(1, Math.min(200, Math.floor(q.limit ?? 30) || 30));
   const key = JSON.stringify([q, limit, !!index]);
-  let live = cache.get(key);
+  // Switched off or not answering: its kept answers count no more either.
+  let live = edexoApiFirst("markets") ? cache.get(key) : undefined;
   if (!live) {
     live = (await edexoApiNearest({ ...q, limit }, api))?.map((s) => rowOf(s, index));
     if (live) cache.set(key, live);
@@ -153,5 +158,5 @@ export async function nearestStations(
   if (live && (!index || !askBothFor("markets"))) return { rows: live, live: true };
   if (!index) return null;
   const filed = index.nearest({ ...q, limit });
-  return live ? { rows: mergeNearest(live, filed, keyOf, newer, limit), live: true } : { rows: filed, live: false };
+  return live ? { rows: mergeNearest<NearStationRow>(live, filed, keyOf, newer, limit), live: true } : { rows: filed, live: false };
 }

@@ -15,7 +15,7 @@ import path from "node:path";
 import { TtlCache } from "../shared/colonize/ttlCache.js";
 import type { EdexoApiClient } from "./edexoApiClient.js";
 import { edexoApiNearest, lastSeen, type ApiStation } from "./liveStations.js";
-import { askBothFor } from "./lookupPolicy.js";
+import { askBothFor, edexoApiFirst } from "./lookupPolicy.js";
 import { getProjectRoot } from "./paths.js";
 
 export type StationWhat = "trader" | "broker";
@@ -126,7 +126,8 @@ export function kindOf(what: StationWhat, s: Pick<ApiStation, "economy" | "econo
   return second ? "human" : null;
 }
 
-const live = new TtlCache<string, Row[]>({ max: 10, ttlMs: 10 * 60_000 });
+/** The question itself while it runs: the shopping list asks for every kind of trader at once. */
+const live = new TtlCache<string, Promise<Row[] | null>>({ max: 10, ttlMs: 10 * 60_000 });
 export function clearLiveEngStations(): void {
   live.clear();
 }
@@ -136,19 +137,20 @@ export function clearLiveEngStations(): void {
  * question for all kinds and pads: the nearest 200 hold every kind wherever the ship is.
  */
 export async function withLiveStations(data: EngStations, what: StationWhat, from: NearestQuery["from"], api?: EdexoApiClient): Promise<EngStations> {
+  // Switched off or not answering: its kept answers count no more either.
+  if (!edexoApiFirst("markets")) return data;
   const list = what === "trader" ? "traders" : "brokers";
   const key = [what, ...[from.x, from.y, from.z].map(Math.round)].join(",");
-  let rows = live.get(key);
-  if (!rows) {
+  const ask = async (): Promise<Row[] | null> => {
     const found = await edexoApiNearest({ services: [what === "trader" ? "Material Trader" : "Technology Broker"], from, limit: 200, settlements: true }, api);
-    if (!found?.length) return data;
+    if (!found?.length) return null;
     const filed = new Map(data[list].map((r) => [r.marketId, r]));
     // The file knows the second economy too, and which of two as big comes first: its kind holds while the main one is the same.
     const kindAt = (s: ApiStation) => {
       const was = filed.get(Number(s.marketId));
       return was?.kind && (!s.economy || word(was.economy) === word(s.economy)) ? was.kind : kindOf(what, s);
     };
-    rows = found.map((s) => ({
+    return found.map((s) => ({
       name: s.name,
       system: s.system,
       x: s.x,
@@ -163,7 +165,13 @@ export async function withLiveStations(data: EngStations, what: StationWhat, fro
       updated: lastSeen(s) ?? "",
       state: null,
     }));
-    live.set(key, rows);
+  };
+  let asked = live.get(key);
+  if (!asked) live.set(key, (asked = ask()));
+  const rows = await asked.catch(() => null);
+  if (!rows) {
+    if (live.get(key) === asked) live.delete(key);
+    return data;
   }
   const heard = new Set(rows.map((r) => r.marketId));
   return { ...data, [list]: askBothFor("markets") ? [...rows, ...data[list].filter((r) => !heard.has(r.marketId))] : rows };

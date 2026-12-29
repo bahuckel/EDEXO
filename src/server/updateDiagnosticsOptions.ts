@@ -4,6 +4,7 @@
 */
 import path from "node:path";
 import os from "node:os";
+import { edsmSwitches } from "./edsmCredentials.js";
 import type { GameStateStore } from "./gameState.js";
 import type { HttpServerOptions } from "./httpServerTypes.js";
 import type { createUpdateChecker } from "./updateCheck.js";
@@ -93,11 +94,11 @@ export function updateDiagnosticsOptions({
         gameRunning: process.env.EDEXO_ELECTRON === "1" ? gamePresence.running() : null,
         uploads: {
           edsmLookups: store.edsmLookupsEnabled,
-          edsmFetch: store.edsmAutoFetchEnabled,
-          edsmUpload: store.edsmUploadEnabled,
+          edsmFetch: edsmSwitches().autoFetch,
+          edsmUpload: edsmSwitches().upload,
           canonn: store.canonnUploadEnabled,
           eddn: store.eddnUploadEnabled,
-          inara: store.inaraUploadEnabled,
+          inara: store.inaraUploadStatus?.().enabled === true,
           // What is really sent: nothing while EDEXO-API is not answering, whatever the stored switch says.
           edexoApi: store.edexoApiUploadEnabled && edexoApiAvailable(),
         },

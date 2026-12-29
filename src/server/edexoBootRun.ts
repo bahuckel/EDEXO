@@ -180,6 +180,8 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
 
   const shutdown = async () => {
     if (ctx.warmUpTimer != null) clearTimeout(ctx.warmUpTimer);
+    // Beside the rest: the desktop app ends this process after a few seconds.
+    const inaraSent = ctx.uploads?.inaraUploader.close();
     // Closed while the journals were being read: what waited for the end of it first, the newer states below after it.
     releaseReplayWrites();
     // The foot catalog writes at most once a second; closing must not drop the last second. Nor the other
@@ -212,6 +214,7 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
     await new Promise<void>((res) => {
       server.close(() => res());
     });
+    await inaraSent;
   };
 
   return {

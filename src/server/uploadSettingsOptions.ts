@@ -5,13 +5,8 @@ import type { GameStateStore } from "./gameState.js";
 import { edexoApiAvailable } from "./edexoApiAddress.js";
 import type { HttpServerOptions } from "./httpServerTypes.js";
 import type { createCommunityUploads } from "./communityUploads.js";
-import {
-  edsmCredentialsStatus,
-  forgetEdsmCredentials,
-  readEdsmCredentials,
-  saveEdsmCredentials,
-} from "./edsmCredentials.js";
-import { forgetInaraCredentials, readInaraCredentials, saveInaraCredentials } from "./inaraCredentials.js";
+import { edsmCredentialsStatus, edsmSwitches, forgetEdsmCredentials, saveEdsmCredentials, setEdsmSwitches } from "./edsmCredentials.js";
+import { forgetInaraCredentials, saveInaraCredentials, setInaraSend } from "./inaraCredentials.js";
 import { APP_VERSION } from "./appVersion.js";
 import { LOOKUP_MODES, type LookupMode } from "./lookupPolicy.js";
 
@@ -53,52 +48,23 @@ export function uploadSettingsOptions({
 }): Pick<HttpServerOptions, UploadSettingsKeys> {
   return {
     getEdsmCredentialsStatus: () => edsmCredentialsStatus(),
-    setEdsmCredentials: (commanderName, apiKey) => {
-      const r = saveEdsmCredentials(commanderName, apiKey);
-      if (r.ok) persistUserPreferences();
-      return r;
-    },
+    setEdsmCredentials: (commanderName, apiKey) => saveEdsmCredentials(commanderName, apiKey),
     forgetEdsmCredentials: () => {
       forgetEdsmCredentials();
-      // No key, no consent: what needs it goes off with it, or a key stored later would start sending by itself.
       uploads.cancelEdsmRun();
-      store.setEdsmAutoFetchEnabled(false);
-      store.setEdsmUploadEnabled(false);
-      store.setEdsmLiveUploadEnabled(false);
-      persistUserPreferences();
     },
-    setEdsmAutoFetchEnabled: (enabled) => {
-      if (enabled && !readEdsmCredentials()) {
-        return { ok: false, error: "Store your EDSM commander name and API key first." };
-      }
-      store.setEdsmAutoFetchEnabled(enabled);
-      persistUserPreferences();
-      return { ok: true };
-    },
+    setEdsmAutoFetchEnabled: (enabled) => setEdsmSwitches({ autoFetch: enabled }),
     setEdsmUploadEnabled: (enabled) => {
-      if (enabled && !readEdsmCredentials()) {
-        return { ok: false, error: "Store your EDSM commander name and API key first." };
-      }
-      store.setEdsmUploadEnabled(enabled);
-      // Switching the upload off takes the live loop with it, the way deleting the key takes
-      // auto-fetch down. A "keep sending" left on under a switch that says off is a lie waiting to
-      // be believed the next time the upload is turned back on.
-      if (!enabled) {
-        store.setEdsmLiveUploadEnabled(false);
-        // A run under way ends before its next batch.
-        uploads.cancelEdsmRun();
-      }
-      persistUserPreferences();
-      return { ok: true };
+      // A run under way ends before its next batch, also when the switch cannot be written.
+      if (!enabled) uploads.cancelEdsmRun();
+      return setEdsmSwitches({ upload: enabled });
     },
     startEdsmCatchUp: (scope) => uploads.startEdsmRun(scope),
     setEdsmLiveUploadEnabled: (enabled) => {
-      if (enabled && !store.edsmUploadEnabled) {
+      if (enabled && !edsmSwitches().upload) {
         return { ok: false, error: "Turn EDSM upload on first." };
       }
-      store.setEdsmLiveUploadEnabled(enabled);
-      persistUserPreferences();
-      return { ok: true };
+      return setEdsmSwitches({ live: enabled });
     },
     cancelEdsmCatchUp: uploads.cancelEdsmRun,
     setCanonnUploadEnabled: (enabled) => {
@@ -120,20 +86,16 @@ export function uploadSettingsOptions({
       return r;
     },
     forgetInaraKey: () => {
+      // The switch goes with it: a key stored later must not start sending by itself.
       forgetInaraCredentials();
-      // As EDSM's: a key stored later must not start sending by itself.
-      store.setInaraUploadEnabled(false);
       uploads.inaraUploader.stop();
-      persistUserPreferences();
     },
     setInaraUploadEnabled: (enabled) => {
       if (enabled && !uploads.inaraUploader.status().available) return { ok: false, error: "Inara has not accepted EDEXO yet." };
-      if (enabled && !readInaraCredentials()) return { ok: false, error: "Store your Inara API key first." };
-      store.setInaraUploadEnabled(enabled);
-      persistUserPreferences();
-      if (enabled) uploads.inaraUploader.start();
-      else uploads.inaraUploader.stop();
-      return { ok: true };
+      if (!enabled) uploads.inaraUploader.stop();
+      const r = setInaraSend(enabled);
+      if (r.ok && enabled) uploads.inaraUploader.start();
+      return r;
     },
     setEdexoApiUploadEnabled: (enabled) => {
       if (enabled && !edexoApiAvailable()) return { ok: false, error: "EDEXO-API is not answering right now." };

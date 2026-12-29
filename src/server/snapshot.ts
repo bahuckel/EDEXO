@@ -28,7 +28,7 @@ import { buildExoMinimapDto, buildExoOrganicOverlayDto } from "./exoOrganicTrack
 import { timingFromSamples } from "../shared/systemTriage.js";
 import { exoOutlierTally } from "./exoOutlierLog.js";
 import { edsmUploadLedgerSummary } from "./edsmUploadLedger.js";
-import { edsmCredentialsStatus } from "./edsmCredentials.js";
+import { edsmCredentialsStatus, edsmSwitches } from "./edsmCredentials.js";
 import { autoScanOnlyBodies } from "./autoScanOnly.js";
 import {
   firstFootfallLookupFor,
@@ -339,12 +339,12 @@ export function buildSnapshot(
     // Once per update, only while both sendings are off (owner 2026-12-10).
     contributePromptDue: contributePromptDue(store),
     edsmAutoFetch: {
-      enabled: store.edsmAutoFetchEnabled,
+      enabled: edsmSwitches().autoFetch,
       ...edsmCredentialsStatus(),
     },
     edsmUpload: {
-      enabled: store.edsmUploadEnabled,
-      live: store.edsmLiveUploadEnabled,
+      enabled: edsmSwitches().upload,
+      live: edsmSwitches().live,
       progress: store.edsmUploadProgress,
       ledger: edsmUploadLedgerSummary(),
     },

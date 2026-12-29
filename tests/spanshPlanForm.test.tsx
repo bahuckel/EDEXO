@@ -30,6 +30,8 @@ let planned: unknown = { state: "pending", job: JOB };
 let result: unknown = { state: "pending", job: JOB };
 const asks: Record<string, unknown>[] = [];
 let looks = 0;
+/** Holds back the answer to "Plan on Spansh". */
+let gate: Promise<void> | null = null;
 let root: Root | null = null;
 let host: HTMLDivElement;
 const onRoute = vi.fn();
@@ -45,6 +47,7 @@ beforeEach(() => {
   result = { state: "pending", job: JOB };
   asks.length = 0;
   looks = 0;
+  gate = null;
   onRoute.mockClear();
   vi.stubGlobal(
     "fetch",
@@ -56,6 +59,7 @@ beforeEach(() => {
       else if (url === `/api/spansh-route?q=${OTHER}`) body = { state: "ok", saved: true, route: { ...ROUTE, job: OTHER, from: "Maia", to: "Merope" } };
       else if (url === "/api/spansh-route/plan") {
         asks.push(JSON.parse(String(init?.body)));
+        await gate;
         body = planned;
       } else if (url.startsWith("/api/spansh-route?q=")) {
         looks++;
@@ -142,6 +146,65 @@ describe("a route planned on Spansh from the drawer", () => {
     await wait(30_000);
     expect(looks).toBe(1);
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Spansh link"]')!.value).toBe(JOB);
+  });
+
+  it.each([
+    ["the job", { state: "pending", job: JOB }, true, "Spansh"],
+    ["a refusal", { state: "error", error: "Spansh could not plan it: No route" }, false, "Spansh could not plan it: No route"],
+  ])("closed before Spansh answered: %s is there when it opens again", async (_what, body, waits, says) => {
+    let release: () => void = () => {};
+    gate = new Promise((done) => (release = done));
+    planned = body;
+    await open();
+    await pick("To");
+    await click(button("Plan on Spansh"));
+    act(() => root!.unmount());
+    release();
+    await wait(1_000);
+    await open();
+    expect(!!host.querySelector('[data-testid="spansh-waiting"]')).toBe(waits);
+    expect(host.textContent).toContain(says);
+    expect(asks).toHaveLength(1);
+    result = { state: "ok", route: ROUTE };
+    await wait(3_100);
+    expect(looks).toBe(waits ? 1 : 0);
+    // Shown once: the next opening starts no wait of its own.
+    act(() => root!.unmount());
+    await open();
+    expect(host.querySelector('[data-testid="spansh-waiting"]')).toBeNull();
+  });
+
+  it("a look Spansh could not answer does not end the wait; a refusal does", async () => {
+    await open();
+    await pick("To");
+    await click(button("Plan on Spansh"));
+    result = { state: "error", error: "Spansh answered 502.", passing: true };
+    await wait(3_100);
+    expect([looks, !!host.querySelector('[data-testid="spansh-waiting"]')]).toEqual([1, true]);
+    expect(host.textContent).not.toContain("502");
+    // Asked less often while it is in trouble.
+    await wait(9_000);
+    expect(looks).toBe(1);
+    result = { state: "error", error: "No route found" };
+    await wait(1_100);
+    expect([looks, !!host.querySelector('[data-testid="spansh-waiting"]')]).toEqual([2, false]);
+    expect(host.textContent).toContain("No route found");
+  });
+
+  it("the start can be the ship again after another system was picked, and after a search given up", async () => {
+    await open();
+    const from = () => [...host.querySelectorAll(".g3d-row")].find((r) => r.querySelector(".g3d-row__label")?.textContent === "From")!.querySelector("button")!;
+    const rows = () => [...host.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+    const ofShip = from().textContent!;
+    expect(ofShip).toContain("Sol");
+    await click(from());
+    await type(host.querySelector<HTMLInputElement>('input[placeholder="Search a system"]')!, "Colonia");
+    await act(async () => void host.querySelector('input[placeholder="Search a system"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(from().textContent).toBe(ofShip);
+    await pick("From");
+    expect(from().textContent).toContain("Colonia");
+    await click(from());
+    expect(rows()).toEqual([ofShip]);
   });
 
   it("goes on while a kept route is opened, and then shows its own", async () => {

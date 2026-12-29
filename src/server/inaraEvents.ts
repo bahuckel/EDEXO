@@ -25,8 +25,11 @@ export interface InaraEvent {
   eventData: Obj | Obj[];
 }
 
-/** One kind of state; the materials and the cargo are added when it is sent (inaraUpload.ts). */
-export type InaraStateKind = "credits" | "statistics" | "ranks" | "reputation" | "engineers" | "power" | "ship" | "ships" | "modules" | "goals" | "place";
+/**
+ * One kind of state, a stored ship each for itself (one sold, moved or renamed since the list was read must not go out
+ * as it was). The materials and the cargo are added when it is sent (inaraUpload.ts).
+ */
+export type InaraStateKind = "credits" | "statistics" | "ranks" | "reputation" | "engineers" | "power" | "ship" | `stored ${number}` | "modules" | "goals" | "place";
 
 export interface InaraSession {
   gameversion: string | null;
@@ -42,6 +45,8 @@ export interface InaraSession {
   ship: { type: string; id: number } | null;
   ranks: Obj;
   engineers: Map<string, Obj>;
+  /** The time of this commander's last `Cargo` line for the ship: `Cargo.json` has the same, or is not theirs. */
+  cargoAt: string | null;
   state: Map<InaraStateKind, InaraEvent[]>;
 }
 
@@ -59,6 +64,7 @@ export function newInaraSession(): InaraSession {
     ship: null,
     ranks: {},
     engineers: new Map(),
+    cargoAt: null,
     state: new Map(),
   };
 }
@@ -99,6 +105,8 @@ export function inaraLine(s: InaraSession, line: JournalLine): InaraEvent[] {
     eventData: Array.isArray(eventData) ? eventData : known(eventData),
   });
   const keep = (kind: InaraStateKind, ...events: InaraEvent[]): void => void s.state.set(kind, events);
+  /** What the last list of stored ships said of this one holds no more. */
+  const notStored = (id: number | undefined): void => void s.state.delete(`stored ${id ?? -1}`);
   const shipNow = (): Obj => (s.ship && !isRide(line) ? { shipType: s.ship.type, shipGameID: s.ship.id } : {});
   const travel = (): Obj => ({
     starsystemName: s.system,
@@ -268,19 +276,20 @@ export function inaraLine(s: InaraSession, line: JournalLine): InaraEvent[] {
       );
       return [];
     }
+    case "Cargo":
+      if (line.Vessel === "Ship") s.cargoAt = at;
+      return [];
     case "StoredShips": {
       const here = { starsystemName: str(line.StarSystem), stationName: str(line.StationName), marketID: num(line.MarketID) };
-      const one = (x: Obj, where: Obj): InaraEvent[] => {
+      const one = (x: Obj, where: Obj): void => {
         const shipType = str(x.ShipType);
         const shipGameID = num(x.ShipID);
-        return shipType && shipGameID !== undefined ? [event("setCommanderShip", { shipType, shipGameID, shipName: str(x.Name), isHot: yes(x.Hot), ...where })] : [];
+        if (shipType && shipGameID !== undefined) keep(`stored ${shipGameID}`, event("setCommanderShip", { shipType, shipGameID, shipName: str(x.Name), isHot: yes(x.Hot), ...where }));
       };
-      keep(
-        "ships",
-        ...objects(line.ShipsHere).flatMap((x) => one(x, here)),
-        // One on its way has no place yet.
-        ...objects(line.ShipsRemote).flatMap((x) => one(x, { starsystemName: str(x.StarSystem), marketID: num(x.ShipMarketID) })),
-      );
+      for (const kind of [...s.state.keys()]) if (kind.startsWith("stored ")) s.state.delete(kind);
+      for (const x of objects(line.ShipsHere)) one(x, here);
+      // One on its way has no place yet.
+      for (const x of objects(line.ShipsRemote)) one(x, { starsystemName: str(x.StarSystem), marketID: num(x.ShipMarketID) });
       return [];
     }
     case "StoredModules":
@@ -305,6 +314,7 @@ export function inaraLine(s: InaraSession, line: JournalLine): InaraEvent[] {
       const id = num(line.ShipID);
       if (line.event === "ShipyardSwap" && type && id !== undefined) {
         s.ship = { type, id };
+        notStored(id);
         out.push(event("setCommanderShip", { shipType: type, shipGameID: id, isCurrentShip: true }));
       }
       return out;
@@ -313,6 +323,8 @@ export function inaraLine(s: InaraSession, line: JournalLine): InaraEvent[] {
       const type = str(line.ShipType);
       const id = num(line.NewShipID);
       if (!type || id === undefined) return [];
+      // The game gives a sold ship's number to the next one.
+      notStored(id);
       s.ship = { type, id };
       return [event("addCommanderShip", { shipType: type, shipGameID: id })];
     }
@@ -320,11 +332,13 @@ export function inaraLine(s: InaraSession, line: JournalLine): InaraEvent[] {
     case "SellShipOnRebuy": {
       const type = str(line.ShipType);
       const id = num(line.SellShipID) ?? num(line.SellShipId);
+      notStored(id);
       return type && id !== undefined ? [event("delCommanderShip", { shipType: type, shipGameID: id })] : [];
     }
     case "ShipyardTransfer": {
       const type = str(line.ShipType);
       const id = num(line.ShipID);
+      notStored(id);
       // To where the commander is; the line's own System is where the ship comes from.
       return type && id !== undefined && s.system && s.station
         ? [event("setCommanderShipTransfer", { shipType: type, shipGameID: id, starsystemName: s.system, stationName: s.station, marketID: s.marketId, transferTime: num(line.TransferTime) })]
@@ -333,6 +347,7 @@ export function inaraLine(s: InaraSession, line: JournalLine): InaraEvent[] {
     case "SetUserShipName": {
       const type = str(line.Ship);
       const id = num(line.ShipID);
+      notStored(id);
       return type && id !== undefined ? [event("setCommanderShip", { shipType: type, shipGameID: id, shipName: str(line.UserShipName) ?? "", shipIdent: str(line.UserShipId) ?? "" })] : [];
     }
 
@@ -493,11 +508,14 @@ function storedModuleOf(x: Obj, line: JournalLine): Obj[] {
   ];
 }
 
-/** `Cargo.json` as Inara's cargo event; null for another vessel's hold, or a file that is not one. */
-export function inaraCargo(file: unknown): InaraEvent | null {
+/**
+ * `Cargo.json` as Inara's cargo event; null for another vessel's hold, a file that is not one, or one written at another
+ * time than this commander's last `Cargo` line: every commander on the PC writes the same file.
+ */
+export function inaraCargo(file: unknown, lineAt: string | null): InaraEvent | null {
   if (!isObj(file) || file.event !== "Cargo" || file.Vessel !== "Ship" || !Array.isArray(file.Inventory)) return null;
   const at = str(file.timestamp);
-  if (!at) return null;
+  if (!at || at !== lineAt) return null;
   const items = objects(file.Inventory).flatMap((x) => {
     const itemName = str(x.Name);
     const itemCount = num(x.Count);

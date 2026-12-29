@@ -95,6 +95,20 @@ describe("the nearest stations", () => {
     expect((await nearestStations(filed, { from }, c))!.rows.map((r) => r.name)).toEqual(["Live"]);
   });
 
+  it("keeps no answer past the switch: EDEXO-API unticked, the file's stations are all there", async () => {
+    const { c } = client(() => ok([station("Live", 3)]));
+    const q = { from, services: ["Material Trader"] };
+    expect((await nearestStations(filed, q, c))!.live).toBe(true);
+    setLookupMode("others-only");
+    expect(await nearestStations(filed, q, c)).toMatchObject({ live: false, rows: [{ name: "Both" }, { name: "Filed" }] });
+  });
+
+  it("says a distance it does not know is not known, or takes the file's", async () => {
+    const { c } = client(() => ok([station("Live", 3, { distLs: null }), station("Both", 8, { distLs: null })]));
+    const found = (await nearestStations(filed, { from, services: ["Material Trader"] }, c))!;
+    expect(found.rows.slice(0, 2).map((r) => [r.name, r.distanceLs === null])).toEqual([["Live", true], ["Both", false]]);
+  });
+
   it("falls back on the file: an older service, a failure, the front off, EDEXO-API unticked", async () => {
     const q = { from, services: ["Material Trader"] };
     const fromFile = { live: false, rows: [{ name: "Both" }, { name: "Filed" }] };
@@ -156,6 +170,19 @@ describe("traders and brokers", () => {
     front("whole");
     const { c } = client(() => ok([station("Two", 7, { economy: "Agri" }), station("Changed", 9, { economy: "Industrial" }), station("Open", 11, { economy: "Tourism" })]));
     expect(names(await withLiveStations(data, "broker", from, c), "broker")).toEqual(["Two guardian", "Changed human", "Open null"]);
+  });
+
+  it("asks once for what several lists ask at the same time, and again after no answer", async () => {
+    const { c, urls } = client(() => ({ status: 500, body: "{}" }));
+    const three = () => Promise.all([1, 2, 3].map(() => withLiveStations(data, "trader", from, c)));
+    expect(await three()).toEqual([data, data, data]);
+    expect(urls).toHaveLength(1);
+    const other = client(() => ok([station("New", 1, { economy: "HighTech" })]));
+    expect(names(await withLiveStations(data, "trader", from, other.c), "trader")[0]).toBe("New encoded");
+    expect(other.urls).toHaveLength(1);
+    // Unticked: the file, whatever is kept.
+    setLookupMode("others-only");
+    expect(await withLiveStations(data, "trader", from, other.c)).toBe(data);
   });
 
   it("is the file alone when the service can't be asked", async () => {

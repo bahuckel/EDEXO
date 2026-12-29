@@ -16,7 +16,7 @@
  * clipboard after each jump onto one, the HUD's Next jump line. A fleet carrier route follows the commander's carrier
  * instead (server/carrierRouteFollow.ts): the next stop is copied when the carrier arrives at one. Stop ends either.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SavedSpanshRouteDTO, SpanshPlanAsk, SpanshRouteAnswer, SpanshRouteDTO, SpanshRouteStopDTO } from "@shared/dto/spanshRoute";
 import type { RouteSystemValuesDTO } from "@shared/dto/routeSystem";
 import { fmtCrShort } from "@shared/format";
@@ -39,12 +39,21 @@ const KIND_NAME: Record<SpanshRouteDTO["kind"], string> = {
 };
 
 /** Kept across openings of the drawer (it unmounts when another opens). */
-const kept: { text: string; route: SpanshRouteDTO | null; dropped: number[]; floor: string; asked: Asked | null } = {
+const kept: {
+  text: string;
+  route: SpanshRouteDTO | null;
+  dropped: number[];
+  floor: string;
+  asked: Asked | null;
+  /** Spansh was asked to plan and has not answered, or did while the drawer was closed: its answer is still to be shown. */
+  planning: Promise<SpanshRouteAnswer> | null;
+} = {
   text: "",
   route: null,
   dropped: [],
   floor: "",
   asked: null,
+  planning: null,
 };
 
 /** A route Spansh is planning: its job, and when it was asked (ms). */
@@ -54,6 +63,8 @@ interface Asked {
 }
 /** Spansh searches for up to a minute and may have others waiting; looked at this often, for this long. */
 const LOOK_EVERY_MS = 3_000;
+/** After a look Spansh could not answer. */
+const LOOK_AGAIN_MS = 10_000;
 const LOOK_FOR_MS = 5 * 60_000;
 
 /** A stop's bodies and their species, two lines at most; the whole list on hover. */
@@ -191,14 +202,13 @@ export function SpanshRouteDrawer({
   };
 
   /** Asks for a route (planned on Spansh, a link read from it, or a file) and shows the answer. */
-  const answer = async (ask: () => Promise<Response>) => {
+  const answer = async (ask: () => Promise<SpanshRouteAnswer>) => {
     setBusy(true);
     setError(null);
     setNote(null);
     setCompare(null);
     try {
-      const r = await ask();
-      const a = (await r.json()) as SpanshRouteAnswer;
+      const a = await ask();
       if (a.state === "ok") {
         // Another route opened meanwhile leaves the one being planned going.
         setAsked((cur) => (cur?.job === a.route.job ? null : cur));
@@ -214,7 +224,26 @@ export function SpanshRouteDrawer({
       setBusy(false);
     }
   };
-  const plan = (ask: SpanshPlanAsk) => void answer(() => sendJson("/api/spansh-route/plan", ask));
+  const answerOf = async (r: Promise<Response>) => (await (await r).json()) as SpanshRouteAnswer;
+
+  // Closed before Spansh took the job: the answer is kept, and shown when the drawer opens again.
+  const here = useRef(true);
+  const takePlan = async (p: Promise<SpanshRouteAnswer>) => {
+    await answer(() => p);
+    if (here.current && kept.planning === p) kept.planning = null;
+  };
+  const plan = (ask: SpanshPlanAsk) => {
+    kept.planning = answerOf(sendJson("/api/spansh-route/plan", ask));
+    void takePlan(kept.planning);
+  };
+  useEffect(() => {
+    here.current = true;
+    if (kept.planning) void takePlan(kept.planning);
+    return () => {
+      here.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once an opening
+  }, []);
 
   // While Spansh plans: its result looked at every few seconds until it is there. Goes on when the drawer opens again.
   useEffect(() => {
@@ -233,9 +262,10 @@ export function SpanshRouteDrawer({
       if (a?.state === "ok") {
         setAsked(null);
         void show(a);
-      } else if (a?.state === "error") stop(a.error);
-      else if (Date.now() - asked.at > LOOK_FOR_MS) stop("Spansh has not finished this route after five minutes: Read from Spansh looks again.");
-      else timer = window.setTimeout(() => void look(), LOOK_EVERY_MS);
+      } else if (a?.state === "error" && !a.passing) stop(a.error);
+      else if (Date.now() - asked.at > LOOK_FOR_MS)
+        stop(a?.state === "error" ? `${a.error} Read from Spansh looks again.` : "Spansh has not finished this route after five minutes: Read from Spansh looks again.");
+      else timer = window.setTimeout(() => void look(), a?.state === "error" ? LOOK_AGAIN_MS : LOOK_EVERY_MS);
     };
     timer = window.setTimeout(() => void look(), LOOK_EVERY_MS);
     return () => {
@@ -245,13 +275,11 @@ export function SpanshRouteDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per job asked
   }, [asked]);
 
-  const read = (q = text) => answer(() => fetch(`/api/spansh-route?q=${encodeURIComponent(q.trim())}`));
+  const read = (q = text) => answer(() => answerOf(fetch(`/api/spansh-route?q=${encodeURIComponent(q.trim())}`)));
   // A route saved from Spansh: its JSON or its "Download as CSV" (server/spanshRouteImport.ts).
   const importFile = async (f: File) => {
     const content = await f.text();
-    await answer(() =>
-      sendJson("/api/spansh-route/import", { name: f.name, text: content }),
-    );
+    await answer(() => answerOf(sendJson("/api/spansh-route/import", { name: f.name, text: content })));
   };
 
   const valued = route?.kind === "exobiology" || route?.kind === "riches";

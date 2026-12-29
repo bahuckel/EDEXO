@@ -76,6 +76,18 @@ describe("the app's colour scheme", () => {
     expect(rootVar("--accent-rgb")).toBe("255, 210, 31");
   });
 
+  it("follows a change that a swatch heard of first", async () => {
+    vi.useFakeTimers();
+    const theme = await import("../src/client/appTheme");
+    const { askGameColour } = await import("../src/client/gameColour");
+    theme.setAppTheme({ preset: "game" });
+    await vi.advanceTimersByTimeAsync(10);
+    hex = "#ffd21f";
+    await askGameColour(); // the scheme's panel opens
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(rootVar("--accent-rgb")).toBe("255, 210, 31");
+  });
+
   it("is EDEXO's orange while the game has its own, and lightens a colour too dark to read", async () => {
     vi.useFakeTimers();
     const theme = await import("../src/client/appTheme");

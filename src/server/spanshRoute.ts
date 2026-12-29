@@ -211,10 +211,10 @@ export async function fetchSpanshRoute(text: string, fetchImpl: typeof fetch = f
       signal: AbortSignal.timeout(20_000),
     });
   } catch (e) {
-    return { state: "error", error: `Spansh did not answer (${errorText(e)}).` };
+    return { state: "error", error: `Spansh did not answer (${errorText(e)}).`, passing: true };
   }
   if (res.status === 404) return { state: "error", error: "Spansh does not have that route any more (it keeps results for a few hours only). Routes read before are under Kept routes." };
-  if (!res.ok) return { state: "error", error: `Spansh answered ${res.status}.` };
+  if (!res.ok) return { state: "error", error: `Spansh answered ${res.status}.`, ...(res.status === 429 || res.status >= 500 ? { passing: true } : {}) };
   let data: { status?: unknown; error?: unknown };
   try {
     data = (await res.json()) as typeof data;

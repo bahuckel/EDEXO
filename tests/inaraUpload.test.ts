@@ -2,11 +2,11 @@
  * Sending to Inara (server/inaraUpload.ts): when a batch goes, what is in it, and what happens when Inara says no.
  * The answers are made up here; nothing is asked of inara.cz.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearInaraCredentialsCacheForTests, forgetInaraCredentials, readInaraCredentials, saveInaraCredentials } from "../src/server/inaraCredentials";
+import { clearInaraCredentialsCacheForTests, forgetInaraCredentials, readInaraCredentials, saveInaraCredentials, setInaraSend } from "../src/server/inaraCredentials";
 import { InaraUploader, type InaraPostResult } from "../src/server/inaraUpload";
 import { resolveInaraCredentialsPath } from "../src/server/paths";
 import type { JournalLine } from "../src/shared/types";
@@ -19,13 +19,14 @@ function rig(over: { answer?: (events: unknown[]) => InaraPostResult; key?: stri
   let on = true;
   let key = over.key === undefined ? KEY : over.key;
   let materials: Record<string, number> | null = { iron: 3 };
+  let cargoAt = "2026-12-20T10:00:00Z";
   let answer = over.answer ?? ((events: unknown[]): InaraPostResult => ({ status: 200, body: JSON.stringify({ header: { eventStatus: 200 }, events: events.map(() => ({ eventStatus: 200 })) }) }));
   const posts: { header: Record<string, unknown>; events: { eventName: string; eventTimestamp: string; eventData: Record<string, unknown> }[] }[] = [];
   const up = new InaraUploader({
     isAvailable: () => over.available ?? true,
     isEnabled: () => on,
-    credentials: () => (key ? { apiKey: key, fid: over.fid ?? "F1", commanderName: "Tester" } : null),
-    readCargo: () => ({ timestamp: "2026-12-20T10:00:00Z", event: "Cargo", Vessel: "Ship", Inventory: [] }),
+    credentials: () => (key ? { apiKey: key, fid: over.fid ?? "F1", commanderName: "Tester", send: on } : null),
+    readCargo: () => ({ timestamp: cargoAt, event: "Cargo", Vessel: "Ship", Inventory: [] }),
     materials: () => materials,
     now: () => now,
     noTimers: true,
@@ -37,7 +38,7 @@ function rig(over: { answer?: (events: unknown[]) => InaraPostResult; key?: stri
   });
   const line = (event: string, rest: Record<string, unknown> = {}): JournalLine => ({ timestamp: new Date(now).toISOString().replace(".000", ""), event, ...rest }) as JournalLine;
   const login = (gameversion = "4.3.0.1") => {
-    for (const l of [line("Fileheader", { part: 1, gameversion }), line("Commander", { FID: "F1", Name: "Tester" }), line("LoadGame", { FID: "F1", Commander: "Tester", gameversion, Credits: 10, Loan: 0 })]) up.offer(l);
+    for (const l of [line("Fileheader", { part: 1, gameversion }), line("Commander", { FID: "F1", Name: "Tester" }), line("LoadGame", { FID: "F1", Commander: "Tester", gameversion, Credits: 10, Loan: 0 }), line("Cargo", { Vessel: "Ship", Count: 0 })]) up.offer(l);
   };
   return {
     up,
@@ -54,9 +55,10 @@ function rig(over: { answer?: (events: unknown[]) => InaraPostResult; key?: stri
       return true;
     },
     dueIn: () => (up.dueAt === null ? null : up.dueAt - now),
-    set: (o: { on?: boolean; key?: string; materials?: Record<string, number>; answer?: typeof answer }) => {
+    set: (o: { on?: boolean; key?: string; cargoAt?: string; materials?: Record<string, number>; answer?: typeof answer }) => {
       if (o.on !== undefined) on = o.on;
       if (o.key !== undefined) key = o.key;
+      if (o.cargoAt) cargoAt = o.cargoAt;
       if (o.materials) materials = o.materials;
       if (o.answer) answer = o.answer;
     },
@@ -149,7 +151,7 @@ describe("when a batch goes", () => {
     const up = new InaraUploader({
       isAvailable: () => true,
       isEnabled: () => true,
-      credentials: () => ({ apiKey: KEY, fid: "F1", commanderName: "Tester" }),
+      credentials: () => ({ apiKey: KEY, fid: "F1", commanderName: "Tester", send: true }),
       readCargo: () => null,
       materials: () => null,
       now: () => now,
@@ -177,7 +179,61 @@ describe("when a batch goes", () => {
   });
 });
 
+describe("when EDEXO closes", () => {
+  it("what happened since the last batch goes; nothing is sent when nothing did", async () => {
+    const r = rig();
+    r.login();
+    r.jump("Alpha");
+    await r.due();
+    await r.up.close();
+    expect(r.posts).toHaveLength(1);
+    r.up.offer(r.line("MissionFailed", { MissionID: 1 }));
+    expect(r.up.dueAt).toBeNull();
+    await r.up.close();
+    expect(r.names()).toEqual(["setCommanderMissionFailed"]);
+  });
+
+  it("an answer that does not come does not hold it up, and a pause Inara asked for is kept", async () => {
+    let answer: () => void = () => {};
+    let asked = 0;
+    const up = new InaraUploader({
+      isAvailable: () => true,
+      isEnabled: () => true,
+      credentials: () => ({ apiKey: KEY, fid: "F1", commanderName: "Tester", send: true }),
+      readCargo: () => null,
+      materials: () => null,
+      now: () => START,
+      noTimers: true,
+      post: () => (asked++, new Promise((done) => (answer = () => done({ status: 0, body: "" })))),
+    });
+    const at = (event: string, rest = {}) => up.offer({ timestamp: "2026-12-20T10:00:00Z", event, ...rest } as JournalLine);
+    at("LoadGame", { FID: "F1", Commander: "Tester", gameversion: "4.3.0.1" });
+    at("MissionFailed", { MissionID: 1 });
+    await up.close(20);
+    expect(asked).toBe(1);
+    answer();
+    await new Promise((done) => setTimeout(done, 0));
+    await up.close(20);
+    expect(asked).toBe(1);
+  });
+});
+
 describe("nothing goes", () => {
+  it("of a hold another commander on this PC wrote", async () => {
+    const r = rig();
+    r.login();
+    r.set({ cargoAt: "2026-12-20T10:00:06Z" });
+    r.jump("Alpha");
+    await r.due();
+    expect(r.names()).not.toContain("setCommanderInventoryCargo");
+    r.pass(6_000 - 10_000);
+    r.up.offer(r.line("Cargo", { Vessel: "Ship", Count: 0 }));
+    r.pass(120_000);
+    r.up.offer(r.line("Shutdown"));
+    await r.due();
+    expect(r.names()).toEqual(["setCommanderInventoryCargo"]);
+  });
+
   it.each([
     ["from the Legacy game", {}, "3.8.0.1"],
     ["from a beta", {}, "4.3.0.1 beta"],
@@ -220,10 +276,60 @@ describe("nothing goes", () => {
     r.up.offer(r.line("Shutdown"));
     await r.due();
     expect(r.names()).toEqual(["setCommanderInventoryMaterials", "setCommanderMissionFailed"]);
+    // Told by a newer line, the same credits are new to Inara.
+    r.pass(120_000);
+    r.login();
+    r.up.offer(r.line("Shutdown"));
+    await r.due();
+    expect(r.names()).toContain("setCommanderCredits");
+  });
+});
+
+describe("another key", () => {
+  it("is another profile: it is told how things are from the start", async () => {
+    const r = rig();
+    r.login();
+    r.jump("Alpha");
+    await r.due();
+    r.pass(120_000);
+    r.set({ key: "anotherkey0123456789" });
+    r.up.start();
+    await r.due();
+    expect(r.posts[1]!.header.APIkey).toBe("anotherkey0123456789");
+    expect(r.names().sort()).toEqual(["setCommanderCredits", "setCommanderInventoryCargo", "setCommanderInventoryMaterials"]);
   });
 });
 
 describe("when Inara says no", () => {
+  it("a jump while it was not answering does not cut the pause short", async () => {
+    let answer: () => void = () => {};
+    let now = START;
+    let asked = 0;
+    const up = new InaraUploader({
+      isAvailable: () => true,
+      isEnabled: () => true,
+      credentials: () => ({ apiKey: KEY, fid: "F1", commanderName: "Tester", send: true }),
+      readCargo: () => null,
+      materials: () => null,
+      now: () => now,
+      noTimers: true,
+      post: () => (asked++, new Promise((done) => (answer = () => done({ status: 200, body: '{"header":{"eventStatus":400,"eventStatusText":"Too many requests"}}' })))),
+    });
+    const at = (event: string, rest = {}) => up.offer({ timestamp: "2026-12-20T10:00:00Z", event, ...rest } as JournalLine);
+    at("LoadGame", { FID: "F1", Commander: "Tester", gameversion: "4.3.0.1" });
+    at("FSDJump", { StarSystem: "Alpha", StarPos: [1, 2, 3] });
+    const first = up.flush();
+    at("FSDJump", { StarSystem: "Beta", StarPos: [1, 2, 3] });
+    now += 30_000;
+    answer();
+    await first;
+    // The jump's own time comes first, and only sets the clock again.
+    expect(up.dueAt).toBe(START + 60_000);
+    now = up.dueAt!;
+    await up.flush();
+    expect([asked, up.dueAt]).toEqual([1, START + 30_000 + 3_600_000]);
+  });
+
   it("not reached: it all waits, the gap grows, and then it goes", async () => {
     const r = rig({ answer: () => ({ status: 0, body: "" }) });
     r.login();
@@ -305,11 +411,38 @@ describe("the key", () => {
     expect(readInaraCredentials()).toBeNull();
     expect(saveInaraCredentials(` ${KEY} `, who)).toEqual({ ok: true });
     clearInaraCredentialsCacheForTests();
-    expect(readInaraCredentials()).toEqual({ apiKey: KEY, fid: "F1", commanderName: "Tester" });
+    expect(readInaraCredentials()).toEqual({ apiKey: KEY, fid: "F1", commanderName: "Tester", send: false });
     expect(readFileSync(resolveInaraCredentialsPath(), "utf8")).toContain(KEY);
     forgetInaraCredentials();
     clearInaraCredentialsCacheForTests();
     expect(readInaraCredentials()).toBeNull();
+  });
+
+  it("has the Send switch beside it: kept with a changed key, gone with a forgotten one, never another commander's", () => {
+    const who = { fid: "F1", name: "Tester" };
+    expect(setInaraSend(true)).toMatchObject({ ok: false });
+    saveInaraCredentials(KEY, who);
+    expect(setInaraSend(true)).toEqual({ ok: true });
+    clearInaraCredentialsCacheForTests();
+    expect(readInaraCredentials()!.send).toBe(true);
+    saveInaraCredentials("anotherkey0123456789", who);
+    expect(readInaraCredentials()).toMatchObject({ apiKey: "anotherkey0123456789", send: true });
+    saveInaraCredentials(KEY, { fid: "F2", name: "Second" });
+    expect(readInaraCredentials()!.send).toBe(false);
+    setInaraSend(true);
+    forgetInaraCredentials();
+    saveInaraCredentials(KEY, who);
+    expect(readInaraCredentials()!.send).toBe(false);
+  });
+
+  it("Send off is off at once, also when its file cannot be written; on is not", () => {
+    saveInaraCredentials(KEY, { fid: "F1", name: "Tester" });
+    setInaraSend(true);
+    // A folder in the file's place: nothing can be renamed onto it.
+    rmSync(resolveInaraCredentialsPath());
+    mkdirSync(resolveInaraCredentialsPath());
+    expect([setInaraSend(false).ok, readInaraCredentials()?.send]).toEqual([false, false]);
+    expect([setInaraSend(true).ok, readInaraCredentials()?.send]).toEqual([false, false]);
   });
 
   it("never comes back to the page", () => {

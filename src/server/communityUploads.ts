@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import type { JournalLine } from "../shared/types.js";
 import type { GameStateStore } from "./gameState.js";
 import { readJournalFull } from "./journalWatcher.js";
-import { readEdsmCredentials } from "./edsmCredentials.js";
+import { edsmSwitches, readEdsmCredentials } from "./edsmCredentials.js";
 import { EdsmAutoFetcher } from "./edsmAutoFetch.js";
 import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
 import { EddnUploader } from "./eddnUploader.js";
@@ -45,12 +45,11 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     }
   };
   /**
-   * Auto-hydration on jump (§50). Enabled only when the toggle is on **and** the commander has
-   * stored their own EDSM key — the key is the consent, the toggle is the switch. With EDSM's Receive box empty
-   * EDEXO-API is still asked, while it can be.
+   * Looking the next system up on a jump: only with the commander's own EDSM key and its switch on. With EDSM's
+   * Receive box empty EDEXO-API is still asked, while it can be.
    */
   const edsmAutoFetcher = new EdsmAutoFetcher({
-    isEnabled: () => store.edsmAutoFetchEnabled && (edsmAllowed() || edexoApiFirst("bodies")) && readEdsmCredentials() !== null,
+    isEnabled: () => edsmSwitches().autoFetch && (edsmAllowed() || edexoApiFirst("bodies")),
     needsHydration: (systemAddress, arrived) =>
       /*
        * On arrival the system is in the journal, so not knowing it means something is off and we
@@ -132,7 +131,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
    * run may start. Two runs would read the same watermark and send the history twice.
    */
   function startEdsmRun(scope: EdsmCatchUpScope, silent = false): { ok: boolean; error?: string } {
-    if (!store.edsmUploadEnabled) return { ok: false, error: "Turn EDSM upload on first." };
+    if (!edsmSwitches().upload) return { ok: false, error: "Turn EDSM upload on first." };
     const credentials = readEdsmCredentials();
     if (!credentials) return { ok: false, error: "Store your EDSM commander name and API key first." };
     if (edsmCatchUpRunning) return { ok: false, error: "A catch-up is already running." };
@@ -173,14 +172,15 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   }
 
   /**
-   * The live loop.
+   * The live loop: the ordinary catch-up on a timer. It skips files whose size has not moved, so a tick with nothing
+   * new costs no network at all.
    *
    * Unref'd so it never holds the process open, and it asks `startEdsmRun` rather than checking the
    * switches itself — a commander who turns the upload off mid-tick gets the same refusal the button
    * would get.
    */
   const edsmLiveTimer = setInterval(() => {
-    if (!store.edsmLiveUploadEnabled) return;
+    if (!edsmSwitches().live) return;
     startEdsmRun(EDSM_LIVE_SCOPE, true);
   }, EDSM_LIVE_INTERVAL_MS);
   edsmLiveTimer.unref?.();
@@ -250,7 +250,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   /** Inara, with the commander's own key: the flight log, ranks, ships and stores (inaraUpload.ts). */
   const inaraUploader = new InaraUploader({
     isAvailable: () => INARA_APP_ACCEPTED || ownerToolsOn(getProjectRoot()),
-    isEnabled: () => store.inaraUploadEnabled,
+    isEnabled: () => readInaraCredentials()?.send === true,
     credentials: readInaraCredentials,
     readCargo: () => readJournalSidecar("Cargo.json"),
     materials: () => {

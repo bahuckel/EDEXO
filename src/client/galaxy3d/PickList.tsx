@@ -83,6 +83,8 @@ export function PickList({
 
   const close = (refocus: boolean) => {
     setOpen(false);
+    // The next opening starts with an empty search, the caller's rows too.
+    onQuery?.("");
     if (refocus) valueRef.current?.focus({ preventScroll: true });
   };
   const pick = (o: PickOption | undefined) => {

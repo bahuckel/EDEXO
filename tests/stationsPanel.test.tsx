@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** The Stations tab with and without EDEXO-API and the station file, and how it words when a station was last seen. */
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seenText, StationsPanel } from "../src/client/StationsPanel";
 import { mount, settle, stubFetch } from "./helpers/engFixture";
@@ -7,13 +8,15 @@ import { mount, settle, stubFetch } from "./helpers/engFixture";
 let view: ReturnType<typeof mount>;
 let calls: { url: string }[];
 let status: Record<string, unknown>;
+let live: boolean;
 
 beforeEach(() => {
+  live = true;
   status = { present: false, live: true, release: null };
   calls = stubFetch((url) => {
     if (url.startsWith("/api/stations/status")) return { body: status };
     if (url.startsWith("/api/stations/nearest"))
-      return { body: { from: { x: 0, y: 0, z: 0 }, live: true, stations: [{ name: "Live Port", system: "Sys", x: 1, y: 0, z: 0, type: "Coriolis Starport", pad: "L", distanceLs: 10, services: ["Refuel"], updated: new Date(Date.now() - 12 * 60_000).toISOString(), distanceLy: 1, sys: -1 }] } };
+      return { body: { from: { x: 0, y: 0, z: 0 }, live, stations: [{ name: "Live Port", system: "Sys", x: 1, y: 0, z: 0, type: "Coriolis Starport", pad: "L", distanceLs: 10, services: ["Refuel"], updated: new Date(Date.now() - 12 * 60_000).toISOString(), distanceLy: 1, sys: -1 }] } };
     return { body: {} };
   });
   view = mount();
@@ -39,11 +42,33 @@ describe("the Stations tab", () => {
     expect(view.host.querySelector("input")).toBeNull();
   });
 
-  it("asks nothing while neither can answer", async () => {
-    status = { present: false, live: false, release: null };
+  it("asks nothing while neither can answer, and looks again whether EDEXO-API can by now", async () => {
+    vi.useFakeTimers();
+    try {
+      status = { present: false, live: false, release: null };
+      view.render(<StationsPanel from={{ x: 0, y: 0, z: 0 }} />);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+      expect(asked()).toBe(0);
+      expect(view.host.textContent).not.toContain("Live from EDEXO-API");
+      status = { present: false, live: true, release: null };
+      await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+      expect(asked()).toBe(1);
+      expect(view.host.textContent).toContain("Live Port");
+      const looks = () => calls.filter((c) => c.url.startsWith("/api/stations/status")).length;
+      const had = looks();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(120_000)));
+      expect(looks()).toBe(had);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says when the stations are the file's because EDEXO-API did not answer", async () => {
+    status = { present: true, live: true, release: null, stations: 5, dump: "2026-10-12", services: ["Refuel"] };
+    live = false;
     view.render(<StationsPanel from={{ x: 0, y: 0, z: 0 }} />);
     await settle();
-    expect(asked()).toBe(0);
+    await vi.waitFor(() => expect(view.host.textContent).toContain("EDEXO-API did not answer just now, so from the file: 5 stations"));
     expect(view.host.textContent).not.toContain("Live from EDEXO-API");
   });
 

@@ -4,7 +4,8 @@
  * four characters, enough to recognise it.
  *
  * It is stored with the account it was entered for (the journal's Frontier ID), and sends for that one alone: a second
- * commander on this PC never lands in the first one's profile.
+ * commander on this PC never lands in the first one's profile. The Send switch stands beside it for the same reason:
+ * the settings file is one for all commanders.
  */
 import { chmodSync, existsSync, readFileSync, unlinkSync } from "node:fs";
 import { writeFileAtomic } from "./atomicWrite.js";
@@ -14,6 +15,8 @@ export interface InaraCredentials {
   apiKey: string;
   fid: string;
   commanderName: string;
+  /** Whether Send is ticked. */
+  send: boolean;
 }
 
 const KEY_PATTERN = /^[A-Za-z0-9]{16,128}$/;
@@ -28,7 +31,7 @@ export function readInaraCredentials(): InaraCredentials | null {
     if (!existsSync(file)) return cached;
     const j = JSON.parse(readFileSync(file, "utf8")) as Partial<InaraCredentials>;
     const [apiKey, fid, commanderName] = [j.apiKey, j.fid, j.commanderName].map((v) => (typeof v === "string" ? v.trim() : ""));
-    if (apiKey && fid && commanderName) cached = { apiKey, fid, commanderName };
+    if (apiKey && fid && commanderName) cached = { apiKey, fid, commanderName, send: j.send === true };
   } catch {
     // A damaged file means no key, not that the app fails to start.
   }
@@ -40,7 +43,21 @@ export function saveInaraCredentials(apiKey: string, commander: { fid: string | 
   if (!key) return { ok: false, error: "Enter your Inara API key." };
   if (!KEY_PATTERN.test(key)) return { ok: false, error: "That does not look like an Inara API key. Copy it from your Inara settings, API keys." };
   if (!commander.fid || !commander.name) return { ok: false, error: "EDEXO does not know your commander yet. Start the game once, then add the key." };
-  const next: InaraCredentials = { apiKey: key, fid: commander.fid, commanderName: commander.name };
+  const had = readInaraCredentials();
+  return write({ apiKey: key, fid: commander.fid, commanderName: commander.name, send: had?.fid === commander.fid && had.send });
+}
+
+/** Tick or untick Send for the key's commander. */
+export function setInaraSend(send: boolean): { ok: true } | { ok: false; error: string } {
+  const had = readInaraCredentials();
+  if (!had) return send ? { ok: false, error: "Store your Inara API key first." } : { ok: true };
+  const r = write({ ...had, send });
+  // Off is off at once, also when the file cannot be written: then until the next start, and the error says so.
+  if (!r.ok && !send) cached = { ...had, send };
+  return r;
+}
+
+function write(next: InaraCredentials): { ok: true } | { ok: false; error: string } {
   const file = resolveInaraCredentialsPath();
   try {
     writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
