@@ -33,8 +33,10 @@ export interface EngStationRow {
   distanceLy: number;
   /** When the station was last heard of: a day, or from EDEXO-API the time. */
   updated: string;
-  /** From the file: "DamagedHuman", "UnderRepairs", "UnderAttack" … (services may be down), or null. */
+  /** As its last docking named it: "DamagedHuman", "UnderRepairs", "UnderAttack" … (services may be down), or null. */
   state: string | null;
+  /** A new station: the restart that ends its deployment. */
+  deployingUntil?: string | null;
 }
 
 interface StationsFile {
@@ -61,6 +63,7 @@ interface Row {
   economy: string;
   updated: string;
   state: string | null;
+  deployingUntil?: string | null;
 }
 
 export interface EngStations {
@@ -74,7 +77,7 @@ let loaded: Promise<EngStations> | null = null;
 
 function rows(file: StationsFile, list: unknown[][]): Row[] {
   const at = (n: string) => file.fields.indexOf(n);
-  const [iName, iSys, iX, iY, iZ, iM, iT, iP, iL, iK, iE, iU, iS] = ["name", "system", "x", "y", "z", "marketId", "type", "pad", "ls", "kind", "primary", "updated", "state"].map(at);
+  const [iName, iSys, iX, iY, iZ, iM, iT, iP, iL, iK, iE, iU] = ["name", "system", "x", "y", "z", "marketId", "type", "pad", "ls", "kind", "primary", "updated"].map(at);
   return list.map((r) => ({
     name: String(r[iName!] ?? ""),
     system: String(r[iSys!] ?? ""),
@@ -88,7 +91,8 @@ function rows(file: StationsFile, list: unknown[][]): Row[] {
     kind: typeof r[iK!] === "string" ? (r[iK!] as string) : null,
     economy: String(r[iE!] ?? ""),
     updated: String(r[iU!] ?? ""),
-    state: iS! >= 0 && typeof r[iS!] === "string" ? (r[iS!] as string) : null,
+    // The file's own is Spansh's, which stays on a station long after its repair.
+    state: null,
   }));
 }
 
@@ -163,7 +167,8 @@ export async function withLiveStations(data: EngStations, what: StationWhat, fro
       kind: kindAt(s),
       economy: s.economy ?? "",
       updated: lastSeen(s) ?? "",
-      state: null,
+      state: s.state ?? null,
+      deployingUntil: s.deployingUntil ?? null,
     }));
   };
   let asked = live.get(key);
@@ -214,6 +219,7 @@ export function nearestEngStations(data: EngStations, q: NearestQuery): EngStati
       distanceLy: Math.round(d * 100) / 100,
       updated: r.updated,
       state: r.state,
+      deployingUntil: r.deployingUntil ?? null,
     });
   }
   out.sort((a, b) => a.distanceLy - b.distanceLy || (a.ls ?? 1e12) - (b.ls ?? 1e12));

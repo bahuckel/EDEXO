@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { CopySystemButton } from "../CopySystemButton";
 import { jsonOrNull } from "../http";
+import { DeployingBadge } from "../ui/DeployingBadge";
 
 export interface StationAtRow {
   name: string;
@@ -17,6 +18,7 @@ export interface StationAtRow {
   updated: string | null;
   /** In a system the commander claimed. */
   own?: boolean;
+  deployingUntil?: string | null;
 }
 
 const cache = new Map<string, StationAtRow[]>();
@@ -81,6 +83,7 @@ export function StationsList({ x, y, z }: { x: number; y: number; z: number }) {
       {rows.map((r, i) => (
         <li key={`${r.name}-${i}`}>
           <strong className={r.own ? "stations-own" : undefined}>{r.name}</strong>
+          <DeployingBadge until={r.deployingUntil} />
           <span className="dim">
             {" "}
             {r.type}

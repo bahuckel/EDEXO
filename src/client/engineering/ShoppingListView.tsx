@@ -29,7 +29,7 @@ import {
 } from "./engData";
 import { mercUnpriced } from "./engSearch";
 import { unlockText } from "./ModulesView";
-import { useNearest } from "./NearestStations";
+import { StateBadge, useNearest } from "./NearestStations";
 import { moduleKey, type ListItem } from "./useEngineering";
 import { liveLine } from "./listLines";
 import { MaterialBodies } from "./MaterialBodies";
@@ -438,6 +438,7 @@ function TraderStop({ kind, pos }: { kind: MatKind; pos: EngReply["position"] })
         <>
           {r.name}, {r.system} <CopySystemButton system={r.system} /> <span className="dim">{fmtLy(r.distanceLy)}</span>
           {r.pad ? <span className="dim"> · pad {r.pad}</span> : null}
+          <StateBadge r={r} />
           {r.kindConfirmed ? <span className="dim" title="Your own trade there named it"> ✓</span> : null}
         </>
       )}

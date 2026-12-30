@@ -84,6 +84,9 @@ export interface ApiStation {
   updated: string | null;
   dockedAt: string | null;
   seenAt?: string | null;
+  /** Its state as the last docking named it ("UnderRepairs"), and the restart that ends a new station's deployment (from 0.1.35 on). */
+  state?: string | null;
+  deployingUntil?: string | null;
 }
 
 /** When the station was last heard of. */
@@ -127,6 +130,7 @@ function rowOf(s: ApiStation, index: StationsIndex | null): NearStationRow {
     updated: lastSeen(s),
     distanceLy: Math.round(s.distanceLy * 10) / 10,
     sys: index ? index.pointOf(index.systemIndex(s.system)) : -1,
+    deployingUntil: s.deployingUntil ?? null,
   };
 }
 

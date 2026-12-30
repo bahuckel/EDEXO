@@ -106,6 +106,14 @@ describe("the nearest stations", () => {
     expect((await nearestStations(filed, { from, services: ["Material Trader"] }, c))!.rows[0]).toMatchObject({ name: "Both", type: "Coriolis Starport" });
   });
 
+  it("marks a new station in deployment, as its last docking said", async () => {
+    const until = new Date(Date.now() + 86_400_000).toISOString();
+    const { c } = client(() => ok([station("Heard", 1, { deployingUntil: until, state: "Construction" }), station("Quiet", 2, { deployingUntil: null }), station("Older service", 3)]));
+    front("whole");
+    const rows = (await nearestStations(null, { services: ["Refuel"], from }, c))!.rows;
+    expect(rows.map((r) => r.deployingUntil)).toEqual([until, null, null]);
+  });
+
   it("is EDEXO-API's word alone once its markets are whole, or with the backup switched off", async () => {
     const { c } = client(() => ok([station("Live", 3)]));
     front("whole");
@@ -184,6 +192,15 @@ describe("traders and brokers", () => {
     expect(urls.map((u) => [u.searchParams.get("services"), u.searchParams.get("limit")])).toEqual([["materialtrader", "200"]]);
     front("whole");
     expect(names(await withLiveStations(data, "trader", from, c), "trader")).toEqual(["New encoded", "Both manufactured"]);
+  });
+
+  it("says how a live one is doing: in deployment, damaged, or neither", async () => {
+    const until = new Date(Date.now() + 86_400_000).toISOString();
+    const { c } = client(() => ok([station("New", 1, { state: "Construction", deployingUntil: until }), station("Hit", 2, { state: "UnderRepairs", deployingUntil: null }), station("Older service", 3)]));
+    front("whole");
+    const got = await withLiveStations({ dumpDate: null, traders: [], brokers: [], engineerSystems: {} }, "trader", from, c);
+    const rows = nearestEngStations(got, { what: "trader", kind: null, from });
+    expect(rows.map((r) => [r.name, r.state, r.deployingUntil])).toEqual([["New", "Construction", until], ["Hit", "UnderRepairs", null], ["Older service", null, null]]);
   });
 
   it("keeps the file's kind while the main economy is the same", async () => {

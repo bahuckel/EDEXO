@@ -8,6 +8,7 @@ import { lockerFrom, newEngineering, type EngineeringState, type EngShip } from 
 import { partOf } from "../../shared/shipDamage.js";
 import { commodityMergeBucket } from "../../shared/colonize/commodityKey.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
+import { markDeploying } from "../deployingStations.js";
 import { loadEngStations, nearestEngStations, withLiveStations } from "../engineeringStations.js";
 import { findMaterialBodies } from "../materialBodies.js";
 import { loadMaterialSites, nearestMaterialSites } from "../materialSites.js";
@@ -92,14 +93,16 @@ export function registerEngineeringRoutes(app: express.Express, opts: HttpServer
     res.json({
       from,
       dumpDate: data.dumpDate,
-      stations: nearestEngStations(data, {
-        what,
-        kind,
-        from,
-        pad,
-        limit: Number(q.limit) || 10,
-        known: what === "trader" ? st?.traderKinds : st?.brokerKinds,
-      }),
+      stations: await markDeploying(
+        nearestEngStations(data, {
+          what,
+          kind,
+          from,
+          pad,
+          limit: Number(q.limit) || 10,
+          known: what === "trader" ? st?.traderKinds : st?.brokerKinds,
+        }),
+      ),
     });
   });
 

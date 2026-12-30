@@ -5,18 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seenText, StationsPanel } from "../src/client/StationsPanel";
 import { mount, settle, stubFetch } from "./helpers/engFixture";
 
+const PORT = { name: "Live Port", system: "Sys", x: 1, y: 0, z: 0, type: "Coriolis Starport", pad: "L", distanceLs: 10, services: ["Refuel"], updated: new Date(Date.now() - 12 * 60_000).toISOString(), distanceLy: 1, sys: -1 };
 let view: ReturnType<typeof mount>;
 let calls: { url: string }[];
 let status: Record<string, unknown>;
 let live: boolean;
+let more: { name: string; deployingUntil: string }[];
 
 beforeEach(() => {
   live = true;
+  more = [];
   status = { present: false, live: true, release: null };
   calls = stubFetch((url) => {
     if (url.startsWith("/api/stations/status")) return { body: status };
     if (url.startsWith("/api/stations/nearest"))
-      return { body: { from: { x: 0, y: 0, z: 0 }, live, stations: [{ name: "Live Port", system: "Sys", x: 1, y: 0, z: 0, type: "Coriolis Starport", pad: "L", distanceLs: 10, services: ["Refuel"], updated: new Date(Date.now() - 12 * 60_000).toISOString(), distanceLy: 1, sys: -1 }] } };
+      return { body: { from: { x: 0, y: 0, z: 0 }, live, stations: [PORT, ...more.map((m) => ({ ...PORT, ...m }))] } };
     return { body: {} };
   });
   view = mount();
@@ -61,6 +64,20 @@ describe("the Stations tab", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("marks a new station in deployment until the weekly restart, and no longer", async () => {
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    more = [
+      { name: "New Port", deployingUntil: at(3_600_000) },
+      { name: "Opened Port", deployingUntil: at(-1000) },
+    ];
+    view.render(<StationsPanel from={{ x: 0, y: 0, z: 0 }} />);
+    await settle();
+    await vi.waitFor(() => expect(view.host.textContent).toContain("Opened Port"));
+    const marks = [...view.host.querySelectorAll<HTMLElement>("tbody tr")].map((tr) => tr.querySelector<HTMLElement>(".eng-badge")?.textContent ?? "");
+    expect(marks).toEqual(["", "in deployment", ""]);
+    expect(view.host.querySelector<HTMLElement>(".eng-badge")!.title).toContain("weekly restart");
   });
 
   it("says when the stations are the file's because EDEXO-API did not answer", async () => {

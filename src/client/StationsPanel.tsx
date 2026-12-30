@@ -15,6 +15,7 @@ import { AutoRefreshPick } from "./AutoRefreshPick";
 import { fmtLyAway } from "@shared/format";
 import { jsonOrNull } from "./http";
 import { pickRow } from "./ui/pickRow";
+import { DeployingBadge } from "./ui/DeployingBadge";
 import { EmptyState } from "./ui/EmptyState";
 import { inaraStationUrl } from "../shared/colonize/inaraLinks";
 import { openInEdexoBrowser } from "./tabs/browserOpen";
@@ -36,6 +37,8 @@ interface StationRow {
   sys?: number;
   /** In a system the commander claimed: his own. */
   own?: boolean;
+  /** A new station: when its deployment ends. */
+  deployingUntil?: string | null;
   /** Along a route (`/api/stations/along`): ly along it from the ship, ly off its line, ly it adds, the route's system nearest. */
   alongLy?: number;
   offRouteLy?: number;
@@ -557,6 +560,7 @@ export function StationsPanel({
                         title={r.own ? "Your station" : undefined}
                       >
                         {r.name}
+                        <DeployingBadge until={r.deployingUntil} />
                         {compact ? null : (
                           <a
                             className="stations-inara"

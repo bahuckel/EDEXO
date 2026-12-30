@@ -72,6 +72,8 @@ export interface StationRow {
   distanceLy: number;
   /** Its system's point on the map's Stations layer ({@link StationsIndex.pointOf}). */
   sys: number;
+  /** A new station: the weekly restart that ends its deployment (EDEXO-API knows it, not the file). Until then not every service it lists is open. */
+  deployingUntil?: string | null;
 }
 
 /** Which stations a search wants (see {@link StationsIndex.nearest}). */

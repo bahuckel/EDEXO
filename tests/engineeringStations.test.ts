@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { loadEngStations, nearestEngStations } from "../src/server/engineeringStations.js";
 import { engineeringLine, newEngineering } from "../src/shared/engineeringState.js";
 
-const FIELDS = ["name", "system", "x", "y", "z", "marketId", "type", "pad", "ls", "primary", "secondary", "kind", "updated"];
-const row = (name: string, x: number, marketId: number, pad: string, kind: string) => [name, `${name} sys`, x, 0, 0, marketId, "Outpost", pad, 100, "", "", kind, "2026-10-12"];
+const FIELDS = ["name", "system", "x", "y", "z", "marketId", "type", "pad", "ls", "primary", "secondary", "kind", "updated", "state"];
+const row = (name: string, x: number, marketId: number, pad: string, kind: string) => [name, `${name} sys`, x, 0, 0, marketId, "Outpost", pad, 100, "", "", kind, "2026-10-12", "DamagedHuman"];
 
 describe("nearest trader / broker of a kind (server/engineeringStations.ts)", () => {
   it("reads the file, filters by kind and pad, nearest first, and lets the commander's own word win", async () => {
@@ -31,7 +31,8 @@ describe("nearest trader / broker of a kind (server/engineeringStations.ts)", ()
       // The commander traded at "Raw" and the game said manufactured: that beats the economy rule.
       const own = nearestEngStations(data, { what: "trader", kind: "manufactured", from, known: { "3": "manufactured" } });
       expect(own).toMatchObject([{ name: "Raw", kind: "manufactured", kindConfirmed: true, distanceLy: 1 }]);
-      expect(nearestEngStations(data, { what: "broker", kind: null, from })[0]).toMatchObject({ name: "Broker", kindConfirmed: false });
+      // The file calls them all damaged: Spansh keeps that long after the repair, so it is not taken.
+      expect(nearestEngStations(data, { what: "broker", kind: null, from })[0]).toMatchObject({ name: "Broker", kindConfirmed: false, state: null });
       expect(data.engineerSystems["6681123623626"]).toEqual({ x: 10, y: 20, z: 30, system: "Deciat" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
