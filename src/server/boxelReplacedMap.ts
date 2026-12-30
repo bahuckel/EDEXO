@@ -32,8 +32,8 @@ export interface ReplacedTable {
   meta: Record<string, unknown>;
   /** Each boxel's base address (its system 0's; below 2^44, exact in a double). */
   bases: Float64Array;
-  /** x, y, z of each boxel's centre, light years. */
-  centres: Float64Array;
+  /** x, y, z of each boxel's centre, light years: whole numbers, which 32 bits hold as they are. */
+  centres: Float32Array;
   /** 1 where the boxel replaces its heavy stars. */
   replaced: Uint8Array;
   /**
@@ -73,7 +73,7 @@ export function boxelCentreOf(base: number): Vec3 {
   The centre written in place, no closure and no array per boxel (1.4.4 §3: the table's 658,383 boxels took ~330 ms
   to read on the first Boxels table, the shipped bundle wrapping a per-call closure each time).
 */
-function centreInto(base: number, out: Float64Array, at: number): void {
+function centreInto(base: number, out: Float64Array | Float32Array, at: number): void {
   const mc = base % 8;
   const per = 2 ** (7 - mc);
   const cube = 10 * 2 ** mc;
@@ -136,7 +136,7 @@ export function parseReplacedTable(buf: Buffer): ReplacedTable {
     replaced.set(part.replaced, filled);
     filled += part.bases.length;
   }
-  const centres = new Float64Array(n * 3);
+  const centres = new Float32Array(n * 3);
   // Each boxel's cell, numbered as they turn up; then the cells by their key, the boxels counted and placed in order.
   const cellOf = new Uint32Array(n);
   const numberOf = new Map<number, number>();

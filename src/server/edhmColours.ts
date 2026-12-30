@@ -25,6 +25,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { edhmIsAside } from "./gameFolderDlls.js";
 import type { Rgb } from "../shared/hudTextLook.js";
 
 export interface EdhmColours {
@@ -163,10 +164,10 @@ export function readEdhmThemeColour(game: string): Rgb | null {
 
 let memo: { key: string; value: EdhmColours | null } | null = null;
 
-/** EDHM's pitch box and text colours on this PC, or null (no EDHM-UI, no EDHM in the game folder, keys missing). */
+/** EDHM's pitch box and text colours on this PC, or null (no EDHM-UI, no EDHM in the game folder or set aside, keys missing). */
 export function readEdhmColours(home = os.homedir()): EdhmColours | null {
   const game = edhmGameFolder(home);
-  if (!game || !existsSync(path.join(game, "d3dx.ini"))) return null;
+  if (!game || !existsSync(path.join(game, "d3dx.ini")) || edhmIsAside(game)) return null;
   const dir = path.join(game, "EDHM-ini");
   const [advanced, startup, xml] = ["Advanced.ini", "Startup-Profile.ini", "XML-Profile.ini"].map((f) => path.join(dir, f)) as [string, string, string];
   let key: string;

@@ -5,13 +5,17 @@
 import { describe, expect, it } from "vitest";
 import {
   lodText,
+  NO_TWEAKS,
   newestCustom,
   overrideValues,
   readLod,
   readOverrideValue,
+  readShotScale,
   readTweaks,
   withLod,
   withOverrideValue,
+  withShotScale,
+  type GameTweaks,
   type ValuePath,
 } from "../src/shared/gameTweaks";
 import { parseHudColourMatrix } from "../src/shared/hudColourMatrix";
@@ -85,6 +89,25 @@ describe("the override file", () => {
     if (xml.includes("\n")) expect(take(on, values)).toBe(xml);
   });
 
+  it("less glare, no flares, no streaks: on the levels that have them, and not where the game's own is so already", () => {
+    expect(Object.fromEntries(overrideValues({ lessGlare: true, noFlares: true, noStreaks: true }))).toEqual({
+      "Bloom/Medium/GlareScale": "0.0225",
+      "Bloom/High/GlareScale": "0.0225",
+      "Bloom/Ultra/GlareScale": "0.0225",
+      "LensFlares/Low/Enabled": "false",
+      "LensFlares/Medium/Enabled": "false",
+      "LensFlares/High/Enabled": "false",
+      "Trails/Low/EnableStarTrails": "0",
+      "Trails/Medium/EnableStarTrails": "0",
+      "Trails/High/EnableStarTrails": "0",
+    });
+    const game =
+      "<GraphicsConfig><Bloom><Medium><GlareScale>0.04</GlareScale></Medium><High><GlareScale>0.01</GlareScale></High></Bloom>" +
+      "<LensFlares><Low><Enabled>False</Enabled></Low><High><Enabled>true</Enabled></High></LensFlares>" +
+      "<Trails><Low><EnableStarTrails>0</EnableStarTrails></Low><High><EnableStarTrails>1</EnableStarTrails></High></Trails></GraphicsConfig>";
+    expect([...overrideValues({ lessGlare: true, noFlares: true, noStreaks: true }, game).keys()]).toEqual(["Bloom/Medium/GlareScale", "LensFlares/High/Enabled", "Trails/High/EnableStarTrails"]);
+  });
+
   it("leaves the HUD colour and the comments beside it alone", () => {
     const on = put(MIXED, both);
     expect(parseHudColourMatrix(on)).toEqual(parseHudColourMatrix(MIXED));
@@ -126,7 +149,18 @@ describe("the Custom preset", () => {
 });
 
 it("reads only choices there are", () => {
-  expect(readTweaks({ drawDistance: 50, sky: "most", planets: 3 })).toEqual({ drawDistance: null, sky: "most", planets: "off" });
-  expect(readTweaks({ planets: "faster" }, { drawDistance: 12, sky: "more", planets: "off" })).toEqual({ drawDistance: 12, sky: "more", planets: "faster" });
-  expect(readTweaks(null)).toEqual({ drawDistance: null, sky: "off", planets: "off" });
+  expect(readTweaks({ drawDistance: 50, sky: "most", planets: 3, lessGlare: "yes", shotScale: 1 })).toEqual({ ...NO_TWEAKS, sky: "most" });
+  const base: GameTweaks = { ...NO_TWEAKS, drawDistance: 12, sky: "more", noFlares: true, shotScale: 3 };
+  expect(readTweaks({ planets: "faster", lessGlare: true, shotScale: null }, base)).toEqual({ ...base, planets: "faster", lessGlare: true, shotScale: null });
+  expect(readTweaks(null)).toEqual(NO_TWEAKS);
+});
+
+it("the high-resolution screenshot's size is one number of the graphics menu's own file, there or not", () => {
+  const settings = "<GraphicsOptions>\r\n\t<PresetName>Custom</PresetName>\r\n\t<HighResScreenCapScale>4</HighResScreenCapScale>\r\n</GraphicsOptions>\r\n";
+  expect(readShotScale(settings)).toBe("4");
+  const smaller = withShotScale(settings, "2");
+  expect(readShotScale(smaller)).toBe("2");
+  expect(smaller).toBe(settings.replace(">4<", ">2<"));
+  expect(withShotScale(smaller, "4")).toBe(settings);
+  expect(readShotScale("<GraphicsOptions/>")).toBe(null);
 });

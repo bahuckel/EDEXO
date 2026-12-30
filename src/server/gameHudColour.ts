@@ -10,7 +10,7 @@
  *   on the screen. Without it, or in a game where it finds none, the colour shows from the game's next start.
  *
  * EDHM active in a game folder (its 3DMigoto d3d11.dll and d3dx.ini, hudDllInstall.ts): nothing is written, and a block
- * of ours is taken out again; EDHM colours the HUD itself.
+ * of ours is taken out again; EDHM colours the HUD itself. Which of the two does is switched in edhmSwitch.ts.
  *
  * The screen readers undo the colour that is on the screen (effectiveHudMatrix): the one the DLL tells, else the file's,
  * or the one the running game started with (known by the newest journal's creation time).
@@ -22,6 +22,7 @@ import { errorText } from "./errorText.js";
 import { readGameText, writeGameFile, type GameText } from "./gameTextFile.js";
 import { filenameUtcMs } from "./journalWatcher.js";
 import { edhmGameFolder, readEdhmThemeColour } from "./edhmColours.js";
+import { edhmChoice, type HudColouredBy } from "./edhmSwitch.js";
 import { dllSettingsFile, hudDllFolderStatus, hudDllGameFolders } from "./hudDllInstall.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import { rgbToHex } from "../shared/appThemes.js";
@@ -56,6 +57,8 @@ export interface GameHudColourStatus {
   old: boolean;
   /** EDHM's game folder when EDHM is active: the colour is left to it. */
   edhm: string | null;
+  /** Who colours the HUD where EDHM is installed, active or set aside; null without EDHM. */
+  by: HudColouredBy | null;
   /** Written after the game last started, and not on the screen: shows at its next start. */
   pending: boolean;
   /** EDEXO's DLL is in the running game and changes the colour there: a new one shows at once. */
@@ -220,6 +223,7 @@ export function gameHudColourStatus(displaySettingsFile: string, journalDir: str
     own: !!cur && !ours && !!m && !isIdentityHudMatrix(m),
     old: !!now && String(now) !== String(m),
     edhm,
+    by: edhmChoice()?.by ?? null,
     pending: !live && pendingOf(s, lastGameStart(journalDir)),
     live,
     support: hex ? colourSupport(hex) : "default",

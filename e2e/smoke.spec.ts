@@ -201,6 +201,8 @@ test("launcher: a plant shot names the plant scanned last, with the key he picke
     localStorage.setItem("edexo.launcher.wizardDone", "1");
     localStorage.setItem("edexo.screenshots.v1", JSON.stringify({ format: "png", pattern: "{orig}" }));
     const w = window as unknown as Record<string, unknown>;
+    const shot = { label: "Take a screenshot", default: "", gameOnly: true, group: "Screenshots" };
+    const binds = { binds: { screenshot: "" }, status: { screenshot: "off" }, groups: ["Screenshots"], actions: { screenshot: shot } };
     w.sentPrefs = [];
     w.edexoElectron = {
       setScreenshotPrefs: async (p: { gameDir: string }) => {
@@ -208,8 +210,13 @@ test("launcher: a plant shot names the plant scanned last, with the key he picke
         return { ...p, plantShots: true };
       },
       onScreenshotReady: (cb: unknown) => void (w.shotReady = cb),
+      trashFile: async (p: string) => ({ ok: true, trashed: (w.trashed = p) }),
+      getKeybinds: async () => binds,
+      pauseKeybinds: async () => binds,
+      setKeybinds: async () => binds,
     };
   });
+  await page.route("**/api/game-keys", (r) => r.fulfill({ json: { X: ["Throw grenade (on foot)"] } }));
   const keySent = () => page.evaluate(() => (window as unknown as { sentPrefs: { plantKey: string }[] }).sentPrefs.at(-1)!.plantKey);
   const take = (isPlant: boolean) =>
     page.evaluate(([p, on]) => (window as unknown as { shotReady: (s: unknown) => Promise<void> }).shotReady({ path: p, mtimeMs: 1, plant: on }), [file, isPlant] as const);
@@ -222,26 +229,62 @@ test("launcher: a plant shot names the plant scanned last, with the key he picke
     await page.locator("#shotsPlant").check();
     expect(await keySent()).toBe("s25");
     await expect(page.locator("#shotsDetailRow")).toBeVisible();
-    const key = page.locator("#shotsPlantKey");
+    // Its key is set in Key binds, with the one that takes a shot.
+    const inShots = page.locator("#shotsPlantKey");
+    await inShots.click();
+    await expect(page.locator("#screenshotsModal")).toBeHidden();
+    await expect(page.locator("#kbRows .kb-group")).toHaveAttribute("open", "");
+    // K is free in the game; X is not, and the row says what it does there.
+    const said = page.locator("#kbRows .kb-status").nth(1);
+    await expect(said).toContainText("Hold it while you press F10");
+    await expect(said).not.toContainText("Elite's own");
+    const key = page.locator("#kbRows .kb-key").nth(1);
+    await expect(key).toHaveText("K");
     await key.click();
-    await expect(key).toHaveText("Press a key…");
     await page.keyboard.press("F10");
-    await expect(page.locator("#shotsMsg")).toContainText("cannot be held");
+    await expect(page.locator("#kbMsg")).toContainText("cannot be held");
     await page.keyboard.press("Escape");
     await expect(key).toHaveText("K");
     await key.click();
     await page.keyboard.press("x");
     await expect(key).toHaveText("X");
     expect(await keySent()).toBe("s2D");
+    await expect(said).toContainText("Elite's own key binds use it too: Throw grenade (on foot).");
+    await page.screenshot({ path: `${OUT}/launcher-plant-key.png` });
+    const button = (name: string) => page.locator("#kbRows").getByRole("button", { name, exact: true }).nth(1);
+    await button("Off").click();
+    await expect(key).toHaveText("None");
+    expect(await keySent()).toBe("");
+    await button("Default").click();
+    expect(await keySent()).toBe("s25");
+    await page.locator("#kbClose").click();
+    await page.locator("#btnScreenshots").click();
+    await expect(inShots).toHaveText("K");
+    await expect(page.locator("#shotsPlant")).toBeChecked();
 
     await take(false);
     await expect(page.locator("#shotsMsg")).toHaveText(/^Screenshot saved: Screenshot_0001\.png \([\d.]+ [KM]?B\)$/);
     await take(true);
     await expect(page.locator("#shotsMsg")).toContainText("and with its details in Marked: Bacterium Tela - Green");
-    expect(readdirSync(path.join(dir, "EDEXO", "Marked"))).toEqual(["Screenshot_0001 (2).png"]);
+    expect(readdirSync(path.join(dir, "EDEXO", "Marked"))).toEqual(["Bacterium Tela - Green - Sol Earth.png"]);
     plant = null;
     await take(true);
     await expect(page.locator("#shotsMsg")).toContainText("no plant scanned on this body yet");
+    // Only the marked one: no plain copy, and the game's own goes; a shot with nothing to say stays as it always was.
+    const plain = () => readdirSync(path.join(dir, "EDEXO")).filter((f) => f !== "Marked");
+    const trashed = () => page.evaluate(() => (window as unknown as { trashed?: string }).trashed);
+    const before = plain();
+    plant = "Bacterium Tela - Green";
+    await page.locator("#shotsOnlyMarked").check();
+    await take(false);
+    expect(plain()).toHaveLength(before.length + 1);
+    expect(await trashed()).toBeUndefined();
+    const had = readdirSync(path.join(dir, "EDEXO", "Marked")).length;
+    await take(true);
+    await expect(page.locator("#shotsMsg")).toContainText(/, only in Marked: Bacterium Tela - Green, the BMP is in the Recycle Bin/);
+    expect(plain()).toHaveLength(before.length + 1);
+    expect(readdirSync(path.join(dir, "EDEXO", "Marked"))).toHaveLength(had + 1);
+    expect(await trashed()).toBe(file);
     await page.screenshot({ path: `${OUT}/launcher-plant-shot.png` });
   } finally {
     rmSync(dir, { recursive: true, force: true });

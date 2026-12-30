@@ -526,6 +526,3 @@
 .tab--notable .tab-label {
   color: var(--text-dim);
 }
-.tab-meta > .tab-n:first-child {
-  margin-right: 0;
-}

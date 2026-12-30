@@ -380,6 +380,16 @@
             <div>
               <div class="modal-section">
                 <h4>The game's HUD colour</h4>
+                <div id="gameHudEdhm" hidden>
+                  <div class="hud-set-row">
+                    <label for="gameHudBy" title="EDHM is installed in the game folder, and only one of the two can colour the HUD. EDEXO: EDHM's d3d11.dll is set aside (a backup is kept) and EDEXO's takes its place, so the colours below work, also while you play. EDHM: it goes back as it was, with EDEXO's DLL behind it. The cockpit HUD, the antialiasing and the rest work with both. Close the game first.">Coloured by</label>
+                    <select id="gameHudBy">
+                      <option value="edhm">EDHM</option>
+                      <option value="edexo">EDEXO</option>
+                    </select>
+                  </div>
+                  <p class="hud-hint">Close the game before you switch. After an EDHM update: with the game closed, start EDHM and update it, then start EDEXO, wait 5 seconds while it puts its DLL back, and then start the game.</p>
+                </div>
                 <div class="hud-set-row hud-set-row--stack">
                   <span class="hud-hint" title="The game's own HUD: its orange drawn in another colour, and every other colour moved with it. Without EDEXO's DLL in the game it changes at the game's next start (GraphicsConfigurationOverride.xml: only that one block of the file is changed, and what it had before is put back on Game's orange). With EDHM active, EDHM colours the HUD and this stays off.">Changes while you play, with EDEXO's DLL in the game.</span>
                   <div class="hud-swatches" id="gameHudSwatches" role="radiogroup" aria-label="The game's HUD colour"></div>
@@ -417,6 +427,23 @@
                     <option value="faster">Sharp sooner</option>
                     <option value="sharper">Sharp sooner, and finer</option>
                   </select>
+                </div>
+                <div class="hud-set-row">
+                  <label for="gameShots" title="How large a picture of Alt+F10 is, times your screen in width and in height. The game's own is 4 times: at 3440 x 1440 a file of about 240 MB, which takes seconds to write. 2 times: about 60 MB, and still four times the pixels of F10. The game writes this file itself, so it changes while the game is closed.">High-resolution screenshots</label>
+                  <select id="gameShots">
+                    <option value="">The game's own (4 times)</option>
+                    <option value="3">3 times the screen</option>
+                    <option value="2">2 times the screen</option>
+                  </select>
+                </div>
+                <div class="hud-set-row">
+                  <label title="About half the glow around stars, lamps and bright windows. The game's menu only picks the kind of bloom, not how strong it is. Costs nothing."><input type="checkbox" id="gameGlare" /> Less glare around stars and lights</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="The rings and spots across the picture when you look toward a star. In the game's menu they go only with FX, which takes the light cones, debris and smoke along."><input type="checkbox" id="gameFlares" /> No lens flares</label>
+                </div>
+                <div class="hud-set-row">
+                  <label title="The stars drawn as streaks while you fly fast. The trails of engines and weapons, and the jump itself, stay as they are."><input type="checkbox" id="gameStreaks" /> No star streaks</label>
                 </div>
                 <p class="hud-hint" id="gameNote" role="status" aria-live="polite"></p>
               </div>
@@ -480,12 +507,13 @@
                 <div id="shotsPlantRow" hidden>
                   <div class="shots-check">
                     <label class="shots-check shots-check--in"><input type="checkbox" id="shotsPlant" /> Plant shots: F10 or Alt+F10 while holding</label>
-                    <button type="button" class="btn-mini" id="shotsPlantKey" title="Click, then press the key to hold">K</button>
+                    <button type="button" class="btn-mini" id="shotsPlantKey" title="Set in Key binds, Screenshots">K</button>
                   </div>
                   <p class="hud-hint shots-under">
                     The second picture then names the plant you scanned last, on foot or with the composition scanner, or
                     what you scanned last at a stellar phenomenon. The game hears the key too: K does nothing in its own
-                    presets, X would throw a grenade on foot.
+                    presets, X would throw a grenade on foot. The file is named for the plant: "Tussock Ventusa - Green -
+                    system and body".
                   </p>
                 </div>
               </div>
@@ -503,7 +531,7 @@
                   <span>Save to</span>
                   <span class="shots-path"><input type="text" id="shotsOutDir" spellcheck="false" /><button type="button" class="btn-mini" id="shotsOutDirPick">Choose</button></span>
                 </label>
-                <label class="shots-check" title="Two pictures of every shot: one as you saw it, and one, in the folder Marked, that says what the journal knows of it. Taken at a notable stellar phenomenon, it says which one"><input type="checkbox" id="shotsDetails" /> Save a second picture with its details, in the folder Marked</label>
+                <label class="shots-check" title="Two pictures of every shot: one as you saw it, and one, in the folder Marked, that says what the journal knows of it. Taken at a notable stellar phenomenon, it says which one, and so does the file's name"><input type="checkbox" id="shotsDetails" /> Save a second picture with its details, in the folder Marked</label>
                 <div class="shots-details" id="shotsDetailRow" hidden>
                   <label class="shots-check"><input type="checkbox" id="shotsDetailCommander" /> Commander</label>
                   <label class="shots-check"><input type="checkbox" id="shotsDetailPlace" /> System and body</label>
@@ -511,6 +539,7 @@
                   <label class="shots-check" title="Over or on a planet"><input type="checkbox" id="shotsDetailCoords" /> Coordinates</label>
                   <label class="shots-check shots-check--line"><input type="checkbox" id="shotsBySector" /> A folder for each sector (Marked\Wregoe)</label>
                   <label class="shots-check shots-check--line" title="The EDEXO logo at the bottom left and the details at the bottom right, on the picture itself"><input type="checkbox" id="shotsNoStrip" /> No strip under it: logo and details on the picture</label>
+                  <label class="shots-check shots-check--line" title="No copy without the details is saved, and the game's own BMP goes to the Recycle Bin. A shot the journal knows nothing about is saved as it is, and its BMP stays."><input type="checkbox" id="shotsOnlyMarked" /> Keep only the marked one (the original to the Recycle Bin)</label>
                 </div>
                 <label class="shots-check"><input type="checkbox" id="shotsRecycle" /> Send the original to the Recycle Bin once it is saved</label>
                 <details class="hud-group hud-more" data-group="shots-more">
@@ -970,6 +999,7 @@
               <p class="hint" id="hudDllStatus">Looking for the game folders…</p>
               <ul class="hud-dll-rows" id="hudDllRows"></ul>
               <p class="hint" id="hudDllMsg" hidden></p>
+              <p class="hint" id="hudDllEdhm" hidden>After an EDHM update: with the game closed, start EDHM and update it, then start EDEXO, wait 5 seconds while it puts its DLL back, and then start the game.</p>
               <div class="hud-dll-actions">
                 <button type="button" class="btn-mini" id="hudDllRefresh" title="Look at the game folders again.">Check again</button>
               </div>
@@ -1151,6 +1181,9 @@
                   <div class="hud-set-row">
                     <label for="ckBrightness" title="The HUD's colours times this. The cockpit's own glow adds to it.">Brightness <output id="ckBrightnessOut"></output></label>
                     <input type="range" id="ckBrightness" min="0" max="2" step="0.05" />
+                  </div>
+                  <div class="hud-set-row">
+                    <label title="Every slot's brightness times the game's own interface brightness (the ship's right-hand panel): turn the game's HUD down and this one goes with it, a few seconds after the game has saved it. At the game's full brightness nothing changes."><input type="checkbox" id="ckGameLight" /> As bright as the game's own HUD</label>
                   </div>
                   <div class="hud-set-row">
                     <label for="ckOpacity" title="How solid the whole HUD is, text and background alike.">Opacity <output id="ckOpacityOut"></output></label>

@@ -1,26 +1,55 @@
 /**
  * A small zip writer and reader for the backups (galaxy-plan-28092026, section B).
  *
- * No dependency: Node's zlib does the deflate, this file does the container. The writer streams each
- * file through `deflateRaw` into the archive, so a 300 MB journal folder never sits in memory; sizes
- * and the CRC travel in a data descriptor after each entry (general purpose bit 3), which Windows
- * Explorer, 7-Zip and `unzip` all read.
+ * No dependency: Node's zlib does the deflate, this file does the container. The writer puts each
+ * file through `deflateRaw` into the archive piece by piece, so a 300 MB journal folder never sits in
+ * memory; sizes and the CRC travel in a data descriptor after each entry (general purpose bit 3), which
+ * Windows Explorer, 7-Zip and `unzip` all read.
  *
  * **Copying an entry from another zip** (`addCopy`) moves its compressed bytes as they are — no
- * inflate/deflate — after checking them against their CRC. That is what makes every backup complete
- * without making every backup slow: an unchanged journal or the 0.5 GB bio-bodies file is copied from
- * the previous backup in the time it takes to read it.
+ * inflate/deflate — and checks them on the way. That is what makes every backup complete without making
+ * every backup slow: an unchanged journal or the 0.5 GB bio-bodies file is copied from the previous
+ * backup in the time it takes to read it. The check is a CRC of the compressed bytes, kept in the
+ * directory entry's extra field; an entry of a backup from before that is unpacked once instead.
+ *
+ * **One buffer for all reading** ({@link eachPiece}). A stream takes a new one for every piece, and V8, which only
+ * sees the small object around it, let 1.9 GB of used ones lie about while a backup of 67,000 files ran.
  *
  * Limits, checked rather than assumed: no ZIP64, so every entry and the whole archive must stay under
- * 4 GiB and there can be at most 65,535 entries. A backup is tens of megabytes; the checks are there
- * so the day one is not, it fails loudly instead of writing a broken archive.
+ * 4 GiB and there can be at most 65,535 entries. Past either the archive has failed ({@link ZipWriter.failed}): what
+ * it has cannot be finished, so nothing more goes in.
  */
-import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
+import { createWriteStream, type WriteStream } from "node:fs";
 import { open, stat } from "node:fs/promises";
-import { Readable } from "node:stream";
 import { crc32, createDeflateRaw, createInflateRaw, inflateRawSync } from "node:zlib";
 
 const MAX_32 = 0xffffffff;
+/** The most files one archive can hold. */
+export const MAX_ENTRIES = 0xffff;
+/** The extra field with the CRC of the compressed bytes: its id ("ED"), and its length with the id and the size. */
+const PACKED_ID = 0x4445;
+const PACKED_LEN = 8;
+
+const PIECE = 256 * 1024;
+let spare: Buffer | null = null;
+
+/** A file's bytes from `start` to `end` (or its end). A piece is good until `take` is done: then it is filled again. */
+async function eachPiece(path: string, start: number, end: number, take: (piece: Buffer) => Promise<void> | void): Promise<void> {
+  const fh = await open(path, "r");
+  const buf = spare ?? Buffer.allocUnsafeSlow(PIECE);
+  spare = null;
+  try {
+    for (let at = start; at < end; ) {
+      const { bytesRead } = await fh.read(buf, 0, Math.min(PIECE, end - at), at);
+      if (!bytesRead) return;
+      at += bytesRead;
+      await take(buf.subarray(0, bytesRead));
+    }
+  } finally {
+    await fh.close();
+    spare = buf;
+  }
+}
 
 /** MS-DOS date and time, local time, 2-second resolution (what every unzip tool shows). */
 function dosDateTime(d: Date): { time: number; date: number } {
@@ -37,6 +66,7 @@ interface Written {
   flags: number;
   method: number;
   crc: number;
+  packedCrc: number;
   compressed: number;
   size: number;
   offset: number;
@@ -50,8 +80,6 @@ export class ZipWriter {
   private readonly entries: Written[] = [];
   private readonly names = new Set<string>();
   private failure: Error | null = null;
-  /** Entries being piped in when the archive file fails: their 'drain' would never come. */
-  private readonly onFail = new Set<(e: Error) => void>();
 
   constructor(path: string) {
     this.out = createWriteStream(path);
@@ -60,12 +88,10 @@ export class ZipWriter {
     // it rejects with it.
     this.out.on("error", (e) => {
       this.failure ??= e;
-      for (const fail of [...this.onFail]) fail(e);
-      this.onFail.clear();
     });
   }
 
-  /** The archive file's own failure, once it had one; nothing more can be added. */
+  /** The archive's own failure (its file's, or past a zip's limits), once it had one; nothing more can be added. */
   get failed(): Error | null {
     return this.failure;
   }
@@ -84,47 +110,35 @@ export class ZipWriter {
     });
   }
 
-  /**
-   * Run a piped copy into the archive; `start` returns how to stop its input. It settles on the
-   * archive's failure too, and stops the input then, so a journal is not left open.
-   */
-  private piping(start: (resolve: () => void, reject: (e: unknown) => void) => () => void): Promise<void> {
-    if (this.failure) return Promise.reject(this.failure);
-    return new Promise<void>((resolve, reject) => {
-      let stop = () => {};
-      const fail = (e: Error) => {
-        stop();
-        reject(e);
-      };
-      this.onFail.add(fail);
-      const settle = (f: () => void) => {
-        this.onFail.delete(fail);
-        f();
-      };
-      stop = start(
-        () => settle(resolve),
-        (e) => settle(() => reject(e)),
-      );
-    });
+  private fail(message: string): never {
+    throw (this.failure ??= new Error(message));
+  }
+
+  /** The name as it goes in, and room for it. */
+  private entryName(name: string): string {
+    if (this.failure) throw this.failure;
+    const clean = name.replace(/\\/g, "/").replace(/^\/+/, "");
+    if (!clean || clean.split("/").some((p) => p === ".." || p === "")) throw new Error(`bad entry name: ${name}`);
+    if (this.names.has(clean)) throw new Error(`duplicate entry: ${clean}`);
+    if (this.entries.length >= MAX_ENTRIES) this.fail(`more than ${MAX_ENTRIES} files, too many for one zip`);
+    return clean;
   }
 
   /** Add a file from disk under `name` (forward slashes, no leading slash). */
   async addFile(name: string, sourcePath: string, mtime?: Date): Promise<void> {
     const st = await stat(sourcePath);
-    await this.addStream(name, () => createReadStream(sourcePath), mtime ?? st.mtime);
+    if (st.size > MAX_32) throw new Error(`${name} is larger than 4 GB, too large for a zip`);
+    await this.addPacked(name, (pack) => eachPiece(sourcePath, 0, Infinity, pack), mtime ?? st.mtime);
   }
 
   /** Add bytes held in memory (a manifest, an export built in-process). */
   async addBuffer(name: string, data: Buffer | string, mtime = new Date()): Promise<void> {
     const buf = typeof data === "string" ? Buffer.from(data, "utf8") : data;
-    await this.addStream(name, () => bufferStream(buf), mtime);
+    await this.addPacked(name, async (pack) => (buf.length ? pack(buf) : undefined), mtime);
   }
 
-  private async addStream(name: string, source: () => Readable, mtime: Date): Promise<void> {
-    const clean = name.replace(/\\/g, "/").replace(/^\/+/, "");
-    if (!clean || clean.split("/").some((p) => p === ".." || p === "")) throw new Error(`bad entry name: ${name}`);
-    if (this.names.has(clean)) throw new Error(`duplicate entry: ${clean}`);
-    if (this.entries.length >= 0xffff) throw new Error("too many files for a zip without ZIP64");
+  private async addPacked(name: string, source: (pack: (piece: Buffer) => Promise<void>) => Promise<void>, mtime: Date): Promise<void> {
+    const clean = this.entryName(name);
     this.names.add(clean);
     const nameBuf = Buffer.from(clean, "utf8");
     const { time, date } = dosDateTime(mtime);
@@ -143,35 +157,43 @@ export class ZipWriter {
     await this.write(nameBuf);
 
     let crc = 0;
+    let packedCrc = 0;
     let size = 0;
     let compressed = 0;
-    await this.piping((resolve, reject) => {
-      const input = source();
-      const deflate = createDeflateRaw({ level: 6 });
-      input.on("data", (chunk: Buffer) => {
-        crc = crc32(chunk, crc);
-        size += chunk.length;
-      });
-      input.on("error", reject);
-      deflate.on("error", reject);
-      deflate.on("data", (chunk: Buffer) => {
+    const deflate = createDeflateRaw({ level: 6 });
+    /** What waits for the deflater when it stops taking anything (the archive failed): it would never hear back. */
+    let stopWaiting: (e: unknown) => void = () => {};
+    const written = (async () => {
+      for await (const chunk of deflate as AsyncIterable<Buffer>) {
+        packedCrc = crc32(chunk, packedCrc);
         compressed += chunk.length;
-        this.offset += chunk.length;
-        if (!this.out.write(chunk)) {
-          deflate.pause();
-          this.out.once("drain", () => deflate.resume());
-        }
-      });
-      deflate.on("end", () => resolve());
-      input.pipe(deflate);
-      return () => {
-        input.destroy();
-        deflate.destroy();
-      };
+        await this.write(chunk);
+      }
+    })().catch((e: unknown) => {
+      stopWaiting(e);
+      throw e;
     });
-    if (size > MAX_32 || compressed > MAX_32 || this.offset > MAX_32) {
-      throw new Error(`${clean} is too large for a zip without ZIP64`);
-    }
+    const read = (async () => {
+      try {
+        await source(async (piece) => {
+          crc = crc32(piece, crc);
+          size += piece.length;
+          await new Promise<void>((resolve, reject) => {
+            stopWaiting = reject;
+            if (deflate.destroyed) return reject(this.failure ?? new Error(`${clean}: could not be compressed`));
+            deflate.write(piece, (e) => (e ? reject(e) : resolve()));
+          });
+        });
+        deflate.end();
+      } catch (e) {
+        deflate.destroy(e as Error);
+        throw e;
+      }
+    })();
+    const [r, w] = await Promise.allSettled([read, written]);
+    if (this.failure) throw this.failure;
+    for (const x of [r, w]) if (x.status === "rejected") throw x.reason;
+    if (size > MAX_32 || this.offset > MAX_32) this.fail("more than 4 GB, too large for one zip");
 
     const dd = Buffer.alloc(16);
     dd.writeUInt32LE(0x08074b50, 0);
@@ -179,20 +201,22 @@ export class ZipWriter {
     dd.writeUInt32LE(compressed, 8);
     dd.writeUInt32LE(size, 12);
     await this.write(dd);
-    this.entries.push({ name: nameBuf, flags: 0x0808, method: 8, crc, compressed, size, offset, time, date });
+    this.entries.push({ name: nameBuf, flags: 0x0808, method: 8, crc, packedCrc, compressed, size, offset, time, date });
   }
 
   /**
-   * Copy an entry of another zip under `name`, compressed bytes as they are. The caller checks them
-   * first ({@link verifyZipEntry}); a copy of a damaged entry would carry the damage forward.
+   * Copy an entry of another zip under `name`, compressed bytes as they are. False when they are damaged there: then
+   * it is not in this archive (a few unused bytes at most), and the caller compresses the file itself.
    */
-  async addCopy(name: string, sourceZip: string, e: ZipEntry): Promise<void> {
-    const clean = name.replace(/\\/g, "/").replace(/^\/+/, "");
-    if (!clean || clean.split("/").some((p) => p === ".." || p === "")) throw new Error(`bad entry name: ${name}`);
-    if (this.names.has(clean)) throw new Error(`duplicate entry: ${clean}`);
-    if (this.entries.length >= 0xffff) throw new Error("too many files for a zip without ZIP64");
-    const at = await entryDataOffset(sourceZip, e);
-    this.names.add(clean);
+  async addCopy(name: string, sourceZip: string, e: ZipEntry): Promise<boolean> {
+    const clean = this.entryName(name);
+    if (e.packedCrc === null && !(await verifyZipEntry(sourceZip, e))) return false;
+    let at: number;
+    try {
+      at = await entryDataOffset(sourceZip, e);
+    } catch {
+      return false;
+    }
     const nameBuf = Buffer.from(clean, "utf8");
     const { time, date } = dosDateTime(e.mtime);
     const offset = this.offset;
@@ -209,24 +233,23 @@ export class ZipWriter {
     lh.writeUInt16LE(nameBuf.length, 26);
     await this.write(lh);
     await this.write(nameBuf);
-    if (e.compressed > 0) {
-      await this.piping((resolve, reject) => {
-        const input = createReadStream(sourceZip, { start: at, end: at + e.compressed - 1 });
-        input.on("error", reject);
-        input.on("data", (data: string | Buffer) => {
-          const chunk = typeof data === "string" ? Buffer.from(data) : data;
-          this.offset += chunk.length;
-          if (!this.out.write(chunk)) {
-            input.pause();
-            this.out.once("drain", () => input.resume());
-          }
-        });
-        input.on("end", () => resolve());
-        return () => input.destroy();
+    let packedCrc = 0;
+    let compressed = 0;
+    try {
+      await eachPiece(sourceZip, at, at + e.compressed, (piece) => {
+        packedCrc = crc32(piece, packedCrc);
+        compressed += piece.length;
+        return this.write(piece);
       });
+    } catch (err) {
+      if (this.failure) throw this.failure;
+      throw err;
     }
-    if (this.offset > MAX_32) throw new Error(`${clean} is too large for a zip without ZIP64`);
-    this.entries.push({ name: nameBuf, flags: 0x0800, method: e.method, crc: e.crc, compressed: e.compressed, size: e.size, offset, time, date });
+    if (this.offset > MAX_32) this.fail("more than 4 GB, too large for one zip");
+    if (compressed !== e.compressed || (e.packedCrc !== null && packedCrc !== e.packedCrc)) return false;
+    this.names.add(clean);
+    this.entries.push({ name: nameBuf, flags: 0x0800, method: e.method, crc: e.crc, packedCrc, compressed, size: e.size, offset, time, date });
+    return true;
   }
 
   /** Write the central directory and close the file. Returns the archive's size in bytes. */
@@ -245,13 +268,17 @@ export class ZipWriter {
       ch.writeUInt32LE(e.compressed, 20);
       ch.writeUInt32LE(e.size, 24);
       ch.writeUInt16LE(e.name.length, 28);
+      ch.writeUInt16LE(PACKED_LEN, 30);
       ch.writeUInt32LE((0o100644 << 16) >>> 0, 38); // a regular file, rw-r--r--
       ch.writeUInt32LE(e.offset, 42);
-      await this.write(ch);
-      await this.write(e.name);
+      const packed = Buffer.alloc(PACKED_LEN);
+      packed.writeUInt16LE(PACKED_ID, 0);
+      packed.writeUInt16LE(PACKED_LEN - 4, 2);
+      packed.writeUInt32LE(e.packedCrc, 4);
+      await this.write(Buffer.concat([ch, e.name, packed]));
     }
     const cdSize = this.offset - cdStart;
-    if (this.offset > MAX_32) throw new Error("the backup is too large for a zip without ZIP64");
+    if (this.offset > MAX_32) this.fail("more than 4 GB, too large for one zip");
     const eocd = Buffer.alloc(22);
     eocd.writeUInt32LE(0x06054b50, 0);
     eocd.writeUInt16LE(this.entries.length, 8);
@@ -276,15 +303,13 @@ export class ZipWriter {
   }
 }
 
-function bufferStream(buf: Buffer): Readable {
-  return Readable.from([buf]);
-}
-
 export interface ZipEntry {
   name: string;
   size: number;
   compressed: number;
   crc: number;
+  /** The CRC of the compressed bytes; null in a zip that does not say. */
+  packedCrc: number | null;
   mtime: Date;
   /** Offset of the local header. */
   offset: number;
@@ -322,9 +347,12 @@ export async function listZip(path: string): Promise<ZipEntry[]> {
       const nameLen = cd.readUInt16LE(p + 28);
       const extraLen = cd.readUInt16LE(p + 30);
       const commentLen = cd.readUInt16LE(p + 32);
+      const extra = p + 46 + nameLen;
+      const packed = extraLen === PACKED_LEN && cd.readUInt16LE(extra) === PACKED_ID ? cd.readUInt32LE(extra + 4) : null;
       out.push({
         name: cd.toString("utf8", p + 46, p + 46 + nameLen),
         crc: cd.readUInt32LE(p + 16),
+        packedCrc: packed,
         compressed: cd.readUInt32LE(p + 20),
         size: cd.readUInt32LE(p + 24),
         offset: cd.readUInt32LE(p + 42),
@@ -353,56 +381,44 @@ async function entryDataOffset(path: string, e: ZipEntry): Promise<number> {
 }
 
 /** CRC-32 and length of a file on disk, read once (no compression). */
-export function fileCrc32(path: string): Promise<{ crc: number; size: number }> {
-  return new Promise((resolve, reject) => {
-    let crc = 0;
-    let size = 0;
-    const input = createReadStream(path);
-    input.on("error", reject);
-    input.on("data", (data: string | Buffer) => {
-      const chunk = typeof data === "string" ? Buffer.from(data) : data;
-      crc = crc32(chunk, crc);
-      size += chunk.length;
-    });
-    input.on("end", () => resolve({ crc, size }));
+export async function fileCrc32(path: string): Promise<{ crc: number; size: number }> {
+  let crc = 0;
+  let size = 0;
+  await eachPiece(path, 0, Infinity, (piece) => {
+    crc = crc32(piece, crc);
+    size += piece.length;
   });
+  return { crc, size };
 }
 
-/**
- * Does an entry still read back to its CRC and size? Streamed: a 0.5 GB entry is never held in
- * memory. False on any damage, never a throw.
- */
+/** Does an entry still unpack to its CRC and size? Piece by piece. False on any damage, never a throw. */
 export async function verifyZipEntry(path: string, e: ZipEntry): Promise<boolean> {
   if (e.method !== 8 && e.method !== 0) return false;
-  let at: number;
+  let crc = 0;
+  let size = 0;
+  const count = (piece: Buffer) => {
+    crc = crc32(piece, crc);
+    size += piece.length;
+  };
   try {
-    at = await entryDataOffset(path, e);
+    const at = await entryDataOffset(path, e);
+    if (e.method === 0) await eachPiece(path, at, at + e.compressed, count);
+    else if (e.compressed > 0) {
+      const inflate = createInflateRaw();
+      const unpacked = new Promise<void>((resolve, reject) => {
+        inflate.on("data", count);
+        inflate.on("end", resolve);
+        inflate.on("error", reject);
+      });
+      const fed = eachPiece(path, at, at + e.compressed, (piece) =>
+        Promise.race([unpacked, new Promise<void>((resolve, reject) => inflate.write(piece, (err) => (err ? reject(err) : resolve())))]),
+      ).then(() => void inflate.end());
+      await Promise.all([fed, unpacked]);
+    }
   } catch {
     return false;
   }
-  return new Promise<boolean>((resolve) => {
-    let crc = 0;
-    let size = 0;
-    const count = (data: string | Buffer) => {
-      const chunk = typeof data === "string" ? Buffer.from(data) : data;
-      crc = crc32(chunk, crc);
-      size += chunk.length;
-    };
-    const done = () => resolve(crc === e.crc && size === e.size);
-    if (e.compressed === 0) return done();
-    const input = createReadStream(path, { start: at, end: at + e.compressed - 1 });
-    input.on("error", () => resolve(false));
-    if (e.method === 0) {
-      input.on("data", count);
-      input.on("end", done);
-      return;
-    }
-    const inflate = createInflateRaw();
-    inflate.on("error", () => resolve(false));
-    inflate.on("data", count);
-    inflate.on("end", done);
-    input.pipe(inflate);
-  });
+  return crc === e.crc && size === e.size;
 }
 
 /** One entry's bytes, checked against its CRC. */

@@ -1,8 +1,20 @@
 // @ts-check
 /*
   Key binds: Electron registers them globally (electron/keybinds.cjs); recording one pauses the others.
-  Split out of public/launcher.js (discuss item 19, 1.3.1).
+  The key held for a plant shot is no global bind (electron/keyHold.cjs asks Windows whether it is down when F10 goes):
+  it is kept with the screenshots' settings and stands here among the others.
 */
+import { keyCombination } from "../../shared/gameKeys";
+import { DEFAULT_HOLD_KEY, holdKeyOf } from "./holdKey";
+import { plantKeyBind } from "./screenshots.js";
+
+const PLANT = "plantShot";
+
+/**
+ * What electron/keybinds.cjs `get` answers.
+ * @typedef {{ binds: Record<string, string>, status: Record<string, string>, groups?: string[],
+ *   actions: Record<string, { label: string, default: string, gameOnly: boolean, group: string }> }} KeybindState
+ */
 
 /** What ran when the page loaded, in the order it ran (main.js calls each module's in the file's old order). */
 export function start() {
@@ -23,14 +35,12 @@ export function start() {
     // Checked just above; the function declarations below are hoisted and see only these.
     const bridge = ee;
     const modalEl = modal;
-    /**
-     * What electron/keybinds.cjs `get` answers.
-     * @type {{ binds: Record<string, string>, status: Record<string, string>, groups?: string[],
-     *   actions: Record<string, { label: string, default: string, gameOnly: boolean, group: string }> } | null}
-     */
+    /** @type {KeybindState | null} */
     var state = null;
     /** @type {string | null} the action whose keys are being recorded */
     var recording = null;
+    /** What Elite's own key binds do with a key, by combination (server/gameKeys.ts). @type {Record<string, string[]>} */
+    let inGame = {};
     /** @type {Record<string, string>} */
     var STATUS = {
       ok: "",
@@ -43,6 +53,7 @@ export function start() {
       // Registered only while Elite is in front, so the key keeps working in every other program.
       standby: "Works while Elite is in front; other programs keep the key.",
       // Never given to Windows (electron/keybinds.cjs windowOnly): the EDEXO page acts on it itself.
+      hold: "Hold it while you press F10, Alt+F10 or your screenshot key: the picture then names the plant you scanned last. The game hears the key too.",
       window: "Works in an EDEXO window while you are not typing in a field; other programs keep the key.",
     };
     /** @param {string | null | undefined} acc */
@@ -50,6 +61,29 @@ export function start() {
       if (!acc) return "None";
       return acc.replace(/^CommandOrControl\+|^CmdOrCtrl\+/, "Ctrl+").replace(/Control/g, "Ctrl").replace(/\+/g, " + ");
     }
+    /** The binds as Electron has them, and the plant shot's key where the app can hear one. @param {KeybindState | null} r */
+    function take(r) {
+      state = r;
+      if (!r || !plantKeyBind) return;
+      const { on, key } = plantKeyBind;
+      const label = "Plant shot (held)";
+      state = {
+        ...r,
+        actions: { ...r.actions, [PLANT]: { label, default: DEFAULT_HOLD_KEY.name, gameOnly: true, group: "Screenshots" } },
+        binds: { ...r.binds, [PLANT]: on ? key.name : "" },
+        status: { ...r.status, [PLANT]: on ? "hold" : "off" },
+      };
+    }
+    /** What the game has on this action's key too; "" for nothing, or for a key that only counts in EDEXO's window. @param {KeybindState} kb @param {string} k */
+    function twice(kb, k) {
+      const bind = (kb.binds[k] || "").replace(/^Num (\d)$/, "num$1");
+      const theirs = bind && kb.status[k] !== "window" ? inGame[keyCombination(bind)] : undefined;
+      if (!theirs) return "";
+      const more = theirs.length > 3 ? ` and ${theirs.length - 3} more` : "";
+      return `Elite's own key binds use it too: ${theirs.slice(0, 3).join(", ")}${more}.`;
+    }
+    /** @param {KeybindState} kb @param {string} k */
+    const shown = (kb, k) => (k === PLANT ? kb.binds[k] || "None" : pretty(kb.binds[k]));
     /** @type {Record<string, string>} */
     var CODE = { Space: "Space", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Insert: "Insert", Enter: "Return",
       NumpadEnter: "Return", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", Home: "Home",
@@ -115,8 +149,10 @@ export function start() {
         var title = document.createElement("span");
         title.textContent = g;
         var list = document.createElement("span");
-        list.className = "kb-group__keys" + (warn ? " kb-group__keys--warn" : "");
-        list.textContent = inGroup.map(function (k) { return pretty(st.binds[k]); }).join(" · ");
+        const both = inGroup.map((k) => twice(st, k)).filter(Boolean);
+        list.className = "kb-group__keys" + (warn || both.length ? " kb-group__keys--warn" : "");
+        list.title = both.join(" ");
+        list.textContent = inGroup.map(function (k) { return shown(st, k); }).join(" · ");
         sum.appendChild(title);
         sum.appendChild(list);
         det.appendChild(sum);
@@ -145,9 +181,9 @@ export function start() {
         var key = document.createElement("button");
         key.type = "button";
         key.className = "btn-mini kb-key";
-        key.textContent = recording === k ? "Press the keys… (Esc cancels)" : pretty(kb.binds[k]);
+        key.textContent = recording === k ? "Press the keys… (Esc cancels)" : shown(kb, k);
         key.setAttribute("aria-pressed", recording === k ? "true" : "false");
-        key.title = "Click, then press the key or combination";
+        key.title = k === PLANT ? "Click, then press the key to hold" : "Click, then press the key or combination";
         key.addEventListener("click", function () { startRecording(k); });
         var def = document.createElement("button");
         def.type = "button";
@@ -162,8 +198,9 @@ export function start() {
         off.addEventListener("click", function () { save(k, ""); });
         var st = document.createElement("p");
         var code = kb.status[k] || "off";
-        st.className = "kb-status" + (isWarn(code) ? " kb-status--warn" : "");
-        st.textContent = STATUS[code] || "";
+        const both = twice(kb, k);
+        st.className = "kb-status" + (isWarn(code) || both ? " kb-status--warn" : "");
+        st.textContent = [STATUS[code], both].filter(Boolean).join(" ");
         grid.appendChild(label);
         grid.appendChild(key);
         grid.appendChild(def);
@@ -172,20 +209,24 @@ export function start() {
       }
     }
     function load() {
-      return bridge.getKeybinds().then(function (r) { state = r; render(); }).catch(function () {});
+      return bridge.getKeybinds().then(function (r) { take(r); render(); }).catch(function () {});
     }
     /** @param {string} k @param {string | null} value  "" off, null the default */
     function save(k, value) {
+      if (k === PLANT) {
+        plantKeyBind?.set(value === null ? DEFAULT_HOLD_KEY : null);
+        return load();
+      }
       /** @type {Record<string, string | null>} */
       var next = {};
       next[k] = value;
-      return bridge.setKeybinds(next).then(function (r) { state = r; recording = null; render(); }).catch(function () {});
+      return bridge.setKeybinds(next).then(function (r) { take(r); recording = null; render(); }).catch(function () {});
     }
     function stopRecording() {
       if (!recording) return;
       recording = null;
       window.removeEventListener("keydown", onKey, true);
-      void bridge.pauseKeybinds({ on: false }).then(function (r) { if (r) state = r; render(); });
+      void bridge.pauseKeybinds({ on: false }).then(function (r) { if (r) take(r); render(); });
     }
     /** @param {string} k */
     function startRecording(k) {
@@ -206,6 +247,14 @@ export function start() {
         return;
       }
       if (/^(Control|Alt|Shift|Meta|OS)$/.test(ev.key)) return; // wait for the key itself
+      if (recording === PLANT) {
+        const hold = holdKeyOf(ev);
+        if (hold) {
+          plantKeyBind?.set(hold);
+          stopRecording();
+        } else if (msgEl) msgEl.textContent = "That key cannot be held for a plant shot: pick a letter, a number or a number-pad key.";
+        return;
+      }
       var key = keyOf(ev);
       if (!key) {
         if (msgEl) msgEl.textContent = "That key cannot be bound; try another.";
@@ -228,12 +277,25 @@ export function start() {
     function open() {
       modalEl.classList.add("on");
       void load();
+      fetch("/api/game-keys")
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((r) => {
+          inGame = r;
+          render();
+        })
+        .catch(() => {});
     }
     function close() {
       stopRecording();
       modalEl.classList.remove("on");
     }
     btn.addEventListener("click", open);
+    // From another dialog, with the group it is about open.
+    window.addEventListener("edexo:keybinds", function (e) {
+      const group = /** @type {CustomEvent<string>} */ (e).detail;
+      writeOpen(readOpen().filter(function (x) { return x !== group; }).concat(group));
+      open();
+    });
     if (closeBtn) closeBtn.addEventListener("click", close);
     modal.addEventListener("click", function (e) { if (e.target === modal) close(); });
   })();

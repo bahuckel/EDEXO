@@ -4,7 +4,8 @@
  * V8 lets a heap grow while the server is busy and tidies up when it is idle. With the game running the server is never
  * idle: it reads the ship's status several times a second, and looking at a few dozen systems left it at 650 MB with
  * 320 MB in use. So a big job that lets go of its leftovers asks for a collection ({@link collectGarbageSoon}), and
- * {@link keepHeapTidy} looks every minute whether the heap has grown well past what the last collection left.
+ * {@link keepHeapTidy} looks every minute whether the heap has grown well past what the last collection left. Buffers
+ * count too: they lie outside the heap, and V8 lets used ones lie there (1.9 GB of them beside 275 MB in the heap).
  *
  * The collection is V8's "last resort" kind: it packs what is left together and hands the emptied pages back to the
  * system. Measured after the same use: 185 MB handed back in 236 ms on a slow core, against 12 MB in 99 ms for the plain
@@ -44,7 +45,7 @@ function exposedGc(): Gc | null {
   return exposed;
 }
 
-const inUse = (): number => v8.getHeapStatistics().used_heap_size;
+const inUse = (): number => v8.getHeapStatistics().used_heap_size + process.memoryUsage().external;
 
 function collect(gc: Gc, used: () => number = inUse): void {
   gc({ type: "major", flavor: "last-resort" });

@@ -9,7 +9,8 @@
  * - **Every N hours** while the app runs, counted from the newest backup in the folder.
  * - **Now**, from the launcher.
  *
- * A failed backup is kept as `lastError` and shown in the launcher — never silently.
+ * A failed backup is kept as `lastError` and shown in the launcher — never silently. The next try by itself waits
+ * ({@link RETRY_MS}): what failed at once would fail again, and one that fails near its end has read everything.
  *
  * - **Missed while the app was closed** (owner, 2026-09-29): a minute after start, if the journals
  *   changed after the newest backup and the game is not running, the backup the app could not make
@@ -60,6 +61,8 @@ export const AFTER_SHUTDOWN_MS = 60_000;
 /** Journal silence that, with the game not running, counts as having left it. */
 export const QUIET_MS = 20 * 60_000;
 const TICK_MS = 5 * 60_000;
+/** After a failed backup the next one by itself waits this long, then twice as long each time, a day at most. */
+export const RETRY_MS = 60 * 60_000;
 /** A half-written backup untouched this long is one that was cut off. */
 const PARTIAL_LEFT_MS = 24 * 60 * 60_000;
 /** After start, before looking for a backup missed while the app was closed. */
@@ -173,6 +176,23 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
   let lastJournalLineAt = 0;
   let lastBackupAt = 0;
   let known = false;
+  /** Failed in a row, and when the last of them did. */
+  let failed = { times: 0, at: 0 };
+  /** How many backups the folder has, and the look of the folder it was counted for. */
+  let counted = { of: "", count: 0 };
+
+  /** The launcher asks every few seconds, and each count reads every backup's own list of files. */
+  async function countBackups(): Promise<number> {
+    const dir = folder();
+    try {
+      const looks = await Promise.all((await readdir(dir)).sort().map(async (n) => (n.endsWith(".zip") ? `${n}|${(await stat(path.join(dir, n))).mtimeMs}` : "")));
+      const of = [dir, ...looks].join("\n");
+      if (of !== counted.of) counted = { of, count: (await listBackups(dir)).length };
+      return counted.count;
+    } catch {
+      return 0;
+    }
+  }
 
   const folder = () => settings.folder ?? defaultBackupFolder();
 
@@ -208,6 +228,7 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
         last = { file: r.file, at: new Date(now()).toISOString(), bytes: r.bytes, kind: r.kind };
         lastBackupAt = now();
         known = true;
+        failed = { times: 0, at: 0 };
         lastError = r.errors.length ? { at: new Date(now()).toISOString(), message: `Saved with ${r.errors.length} problem(s), kept beside the complete backups: ${r.errors[0]}` } : null;
         log(
           `backup (${why}): ${r.file}, ${r.journals} journal files, ${r.appDataFiles} app files ` +
@@ -218,6 +239,7 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
       (e: unknown) => {
         const message = errorText(e);
         lastError = { at: new Date(now()).toISOString(), message };
+        failed = { times: failed.times + 1, at: now() };
         log(`backup (${why}) failed: ${message}`);
       },
     );
@@ -243,6 +265,7 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
     if (running || pendingTimer || !settings.folder) return;
     await learnLast();
     const t = now();
+    if (failed.times && t - failed.at < Math.min(24 * RETRY_MS, RETRY_MS * 2 ** (failed.times - 1))) return;
     if (settings.everyHours > 0 && t - lastBackupAt >= settings.everyHours * 3_600_000) {
       await runNow(`every ${settings.everyHours} h`).catch(() => {});
       return;
@@ -289,12 +312,7 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
   return {
     async status() {
       await learnLast();
-      let count = 0;
-      try {
-        count = (await listBackups(folder())).length;
-      } catch {
-        count = 0;
-      }
+      const count = await countBackups();
       return {
         settings,
         folder: folder(),
@@ -316,6 +334,7 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
         known = false;
         last = null;
         lastBackupAt = 0;
+        failed = { times: 0, at: 0 };
       }
       settings = next;
       writeBackupSettings(o.appDataDir, settings);

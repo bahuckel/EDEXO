@@ -231,6 +231,8 @@ function render(s) {
   if (mode) mode.checked = s.slotMode;
   const hide = /** @type {HTMLInputElement | null} */ (el("ckHideFocus"));
   if (hide) hide.checked = s.hideFocus !== false;
+  const light = /** @type {HTMLInputElement | null} */ (el("ckGameLight"));
+  if (light) light.checked = s.gameLight === true;
   renderSlotBar(s);
   // slot 1 may follow the windows; another slot always has its own pick
   const follow = /** @type {HTMLInputElement | null} */ (el("ckFollow"));
@@ -620,6 +622,8 @@ export function start() {
   if (place) place.addEventListener("change", () => void send({ place: place.value }));
   const hide = /** @type {HTMLInputElement | null} */ (el("ckHideFocus"));
   if (hide) hide.addEventListener("change", () => void send({ hideFocus: hide.checked }));
+  const light = /** @type {HTMLInputElement | null} */ (el("ckGameLight"));
+  if (light) light.addEventListener("change", () => void send({ gameLight: light.checked }));
   const behind = /** @type {HTMLInputElement | null} */ (el("ckBehind"));
   if (behind) behind.addEventListener("change", () => void send({ slot: picked, behind: behind.checked }));
   const surface = /** @type {HTMLSelectElement | null} */ (el("ckSurface"));

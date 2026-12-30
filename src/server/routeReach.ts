@@ -163,9 +163,11 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "GET /api/elite-view": "lan",
   "GET /api/game-hud-colour": "pc",
   "POST /api/game-hud-colour": "pc",
+  "POST /api/game-hud-colour/by": "pc",
   "GET /api/hud-colours/edhm": "lan",
   "GET /api/game-colour": "lan",
   // routes/gameSettingsRoutes.ts
+  "GET /api/game-keys": "pc",
   "GET /api/game-settings": "pc",
   "POST /api/game-settings": "pc",
   "POST /api/game-settings/copy": "pc",

@@ -7,9 +7,9 @@
  * - The override file is written at once, game running or not: the game reads it at its start and never writes it.
  * - What is about to be written is kept first, with what was there before: a run cut short between the two still tells its
  *   own values from the commander's.
- * - The Custom preset is the game's own file and is written only while the game is closed. The game sets the draw distance
- *   back itself (the graphics menu applied, a new version's file), so it is looked at whenever EDEXO starts and whenever
- *   the game has closed.
+ * - The Custom preset and Settings.xml are the game's own files and are written only while the game is closed. The game
+ *   sets the draw distance and the screenshots' size back itself (the graphics menu applied, a new version's file), so
+ *   they are looked at whenever EDEXO starts and whenever the game has closed.
  * - Before the first change there the files are copied; after that whenever the game has closed and they are others.
  * - A copy is put back whole or not at all, and only once how the files are now is in a copy of its own.
  */
@@ -29,9 +29,11 @@ import {
   overrideValues,
   readLod,
   readOverrideValue,
+  readShotScale,
   readTweaks,
   withLod,
   withOverrideValue,
+  withShotScale,
   type GameTweaks,
   type ValuePath,
 } from "../shared/gameTweaks.js";
@@ -40,22 +42,26 @@ import {
 const GONE_MS = 3_000;
 const GONE_TRIES = 40;
 
+/** The values in the files the game writes itself: the draw distance, and the size of a high-resolution screenshot. */
+const CLOSED = ["lod", "shot"] as const;
+type Closed = (typeof CLOSED)[number];
+/** Of each: what EDEXO put in, and what stood there; while another is being written (`Was`) the one before it. */
+type ClosedValues = Record<Closed | `${Closed}Before`, string | null> & Partial<Record<`${Closed}Was`, string | null>>;
+
 /** What EDEXO wrote into the files. */
-interface Ours {
+interface Ours extends ClosedValues {
   /** The override's values, by their place. */
   written: Record<string, string>;
   /** While others are being written: the ones before them. */
   was?: Record<string, string>;
   writtenAt: number | null;
-  /** The draw distance EDEXO put in, and what stood there; `lodWas` as `was`. */
-  lod: string | null;
-  lodBefore: string | null;
-  lodWas?: string | null;
 }
 interface State extends Ours {
   tweaks: GameTweaks;
 }
-const NOTHING: Ours = { written: {}, writtenAt: null, lod: null, lodBefore: null };
+const NOTHING: Ours = { written: {}, writtenAt: null, lod: null, lodBefore: null, shot: null, shotBefore: null };
+/** off: the game's own; in: in the file; waiting: for the game to close; missing: the file has no such value. */
+export type ClosedState = "off" | "in" | "waiting" | "missing";
 
 export interface GameSettingsStatus {
   tweaks: GameTweaks;
@@ -65,11 +71,14 @@ export interface GameSettingsStatus {
   running: boolean | null;
   /** The preset chosen in the game's graphics menu. The draw distance is read with "Custom" only. */
   preset: string | null;
-  /** The draw distance: in the file, waiting for the game to close, or not possible (the preset's file is not there). */
-  draw: "off" | "in" | "waiting" | "missing";
-  /** Why the draw distance could not be written the last time. */
+  /** The draw distance; missing without the preset's file. */
+  draw: ClosedState;
+  /** Why it could not be written the last time. */
   drawProblem: string | null;
-  /** The sky and the planets were changed after the running game had started: they show from its next start. */
+  /** The size of a high-resolution screenshot. */
+  shots: ClosedState;
+  shotsProblem: string | null;
+  /** What the game reads at its start was changed after the running one had started: it shows from the next. */
   nextStart: boolean;
   /** Values of the commander's own in the override file, where ours would go: left as they are. */
   kept: ValuePath[];
@@ -153,7 +162,7 @@ export function createGameSettings(o: {
   const applyOverride = (tweaks = readState().tweaks): void => {
     const before = readState();
     const s = { ...before, tweaks };
-    const some = tweaks.sky !== "off" || tweaks.planets !== "off";
+    const some = overrideValues(tweaks).size > 0;
     const old = Object.keys({ ...s.was, ...s.written }) as ValuePath[];
     if (!some && !old.length) return writeState(s);
     const file = overrideFile(o.displaySettingsFile());
@@ -182,19 +191,39 @@ export function createGameSettings(o: {
     writeState(then);
   };
 
-  const custom = (): (GameText & { file: string; value: string }) | null => {
-    let names: string[] = [];
-    try {
-      names = readdirSync(graphicsDir());
-    } catch {
-      return null;
-    }
-    const name = newestCustom(names);
+  /** Where each is, how it is read and written, what the choices ask for, and the game's own when nothing else is known. */
+  const PLACES: Record<Closed, { what: string; name: () => string | null; read: (text: string) => string | null; put: (text: string, v: string) => string; want: (t: GameTweaks) => string | null; own: string }> = {
+    lod: {
+      what: "draw distance",
+      name() {
+        try {
+          return newestCustom(readdirSync(graphicsDir()));
+        } catch {
+          return null;
+        }
+      },
+      read: readLod,
+      put: withLod,
+      want: (t) => (t.drawDistance ? lodText(t.drawDistance) : null),
+      own: lodText(1),
+    },
+    shot: {
+      what: "high-resolution screenshots' scale",
+      name: () => "Settings.xml",
+      read: readShotScale,
+      put: withShotScale,
+      want: (t) => (t.shotScale ? String(t.shotScale) : null),
+      own: "4",
+    },
+  };
+  /** The file one is in, and what it says; null without either. */
+  const placed = (k: Closed): (GameText & { file: string; value: string }) | null => {
+    const name = PLACES[k].name();
     if (!name) return null;
     const file = path.join(graphicsDir(), name);
     try {
       const t = readGameText(file);
-      const value = readLod(t.text);
+      const value = PLACES[k].read(t.text);
       return value == null ? null : { ...t, file, value };
     } catch {
       return null;
@@ -202,36 +231,49 @@ export function createGameSettings(o: {
   };
   const equal = (a: string | null, b: string | null) => a != null && b != null && Number(a) === Number(b);
 
-  /** Whether the preset's file is not as the choice asks for it. */
-  const drawWaits = (s: State): boolean => {
-    const c = custom();
-    if (!c) return false;
-    return s.tweaks.drawDistance ? !equal(c.value, lodText(s.tweaks.drawDistance)) : equal(c.value, s.lod);
+  const closedState = (s: State, k: Closed): ClosedState => {
+    const c = placed(k);
+    const want = PLACES[k].want(s.tweaks);
+    if (c && (want ? !equal(c.value, want) : equal(c.value, s[k]))) return "waiting";
+    return !want ? "off" : c ? "in" : "missing";
   };
 
-  let drawProblem: string | null = null;
-  /** The Custom preset; the game must be closed. */
-  const applyDraw = (): void => {
-    drawProblem = null;
+  const problems: Record<Closed, string | null> = { lod: null, shot: null };
+  /** One value in the game's own file; the game must be closed. */
+  const applyOne = (k: Closed): void => {
+    problems[k] = null;
     const s = readState();
-    const c = custom();
+    const c = placed(k);
     if (!c) return;
-    const want = s.tweaks.drawDistance ? lodText(s.tweaks.drawDistance) : null;
-    const ours = equal(c.value, s.lod) || equal(c.value, s.lodWas ?? null);
-    const then: State = { ...s, lod: want, lodBefore: want ? (ours ? s.lodBefore : c.value) : null, lodWas: undefined };
+    const { what, put, own } = PLACES[k];
+    const want = PLACES[k].want(s.tweaks);
+    const before = s[`${k}Before`];
+    const ours = equal(c.value, s[k]) || equal(c.value, s[`${k}Was`] ?? null);
+    const then: State = { ...s, [k]: want, [`${k}Before`]: want ? (ours ? before : c.value) : null, [`${k}Was`]: undefined };
     if (want ? equal(c.value, want) : !ours) {
-      if (!want && s.lod) writeState(then); // set back since, by the game or by hand
+      if (!want && s[k]) writeState(then); // set back since, by the game or by hand
       return;
     }
-    if (want) writeState({ ...then, lodWas: s.lod });
+    if (want) writeState({ ...then, [`${k}Was`]: s[k] });
     try {
-      writeGameFile(c.file, withLod(c.text, want ?? s.lodBefore ?? lodText(1)), c.encoding);
+      writeGameFile(c.file, put(c.text, want ?? before ?? own), c.encoding);
     } catch (e) {
       if (want) writeState(s);
-      throw new Error((drawProblem = errorText(e)));
+      throw new Error((problems[k] = errorText(e)));
     }
     writeState(then);
-    log(`[game settings] draw distance ${want ?? "back to the game's"} in ${path.basename(c.file)}`);
+    log(`[game settings] ${what} ${want ?? "back to the game's"} in ${path.basename(c.file)}`);
+  };
+  /** All of them, whatever becomes of one. */
+  const applyClosed = (): void => {
+    let failed: unknown = null;
+    for (const k of CLOSED)
+      try {
+        applyOne(k);
+      } catch (e) {
+        failed ??= e;
+      }
+    if (failed) throw failed;
   };
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -240,7 +282,7 @@ export function createGameSettings(o: {
     if (timer) clearTimeout(timer);
     timer = null;
   };
-  /** Once the game is closed: a copy when something changed, and the draw distance. Asked again while it still closes. */
+  /** Once the game is closed: a copy when something changed, and what goes into the game's own files. Asked again while it still closes. */
   const look = async (tries: number): Promise<void> => {
     clear();
     try {
@@ -251,7 +293,7 @@ export function createGameSettings(o: {
         } catch (e) {
           log(`[game settings] no copy made: ${errorText(e)}`);
         }
-        applyDraw();
+        applyClosed();
       } else if (tries > 0) {
         timer = setTimeout(() => void look(tries - 1), GONE_MS);
         timer.unref?.();
@@ -271,8 +313,10 @@ export function createGameSettings(o: {
       found: existsSync(graphicsDir()),
       running,
       preset: /<PresetName>([^<]*)<\/PresetName>/i.exec(readText(path.join(graphicsDir(), "Settings.xml")))?.[1]?.trim() || null,
-      draw: drawWaits(s) ? "waiting" : !s.tweaks.drawDistance ? "off" : custom() ? "in" : "missing",
-      drawProblem,
+      draw: closedState(s, "lod"),
+      drawProblem: problems.lod,
+      shots: closedState(s, "shot"),
+      shotsProblem: problems.shot,
       nextStart: s.writtenAt != null && started != null && started < s.writtenAt,
       kept: keptOf(s, xml),
       copies: gameSettingsCopies(optionsDir(), copiesDir),
@@ -284,8 +328,7 @@ export function createGameSettings(o: {
   };
   /** What else changes with the graphics put back: the files EDEXO's values go into again, and what it knows of them. */
   const graphicsToo = () => {
-    const c = custom();
-    return [overrideFile(o.displaySettingsFile()), ...(c ? [c.file] : []), stateFile, hudColourStateFile()];
+    return [overrideFile(o.displaySettingsFile()), ...CLOSED.flatMap((k) => placed(k)?.file ?? []), stateFile, hudColourStateFile()];
   };
   /** These files as they are now; the answer puts them back so, false when one could not be. */
   const remember = (files: string[]): (() => boolean) => {
@@ -308,17 +351,18 @@ export function createGameSettings(o: {
    */
   const graphicsBack = (back: { files: Files; edexo: unknown }) => {
     const then = (back.edexo ?? {}) as { settings?: Partial<Ours>; hudColour?: unknown };
-    const { written, was, writtenAt, lod, lodBefore, lodWas } = { ...NOTHING, ...then.settings };
-    const c = custom();
+    const ours: Ours = { ...NOTHING, ...then.settings };
+    const { written, was, writtenAt } = ours;
+    const backToo = CLOSED.filter((k) => back.files.has(path.basename(placed(k)?.file ?? "")));
     const override = back.files.has(path.basename(overrideFile(o.displaySettingsFile())));
     writeState({
       ...readState(),
       ...(override ? { written, was, writtenAt } : {}),
-      ...(c && back.files.has(path.basename(c.file)) ? { lod, lodBefore, lodWas } : {}),
+      ...Object.assign({}, ...backToo.map((k) => ({ [k]: ours[k], [`${k}Before`]: ours[`${k}Before`], [`${k}Was`]: ours[`${k}Was`] }))),
     });
     if (override) hudColourPutBack(o.displaySettingsFile(), o.journalDir(), then.hudColour);
     applyOverride();
-    applyDraw();
+    applyClosed();
   };
   const result = async (ok: boolean, message: string): Promise<GameSettingsResult> => ({ ok, message, ...(await status()) });
   const NO_FOLDER = "The game's settings folder was not found: start the game once on this PC.";
@@ -340,9 +384,9 @@ export function createGameSettings(o: {
       const tweaks = readTweaks(change, s.tweaks);
       if (!existsSync(graphicsDir())) return result(false, NO_FOLDER);
       try {
-        if (!s.lod && !Object.keys(s.written).length) copy(); // nothing of ours in them yet
+        if (CLOSED.every((k) => !s[k]) && !Object.keys(s.written).length) copy(); // nothing of ours in them yet
         applyOverride(tweaks);
-        if ((await isGameRunning().catch(() => null)) === false) applyDraw();
+        if ((await isGameRunning().catch(() => null)) === false) applyClosed();
       } catch (e) {
         return result(false, errorText(e));
       }

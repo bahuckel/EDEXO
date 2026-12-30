@@ -131,22 +131,31 @@ async function keepActive() {
   };
 }
 
+/** The cockpit HUD away while its slots change; it comes back once they are drawn as they stay. @param {boolean} hold */
+async function outOfSight(hold) {
+  const r = await window.edexoElectron?.setCockpitHud?.({ hold }).catch(() => null);
+  if (r?.wait) await new Promise((done) => setTimeout(done, r.wait));
+}
+
 /** The HUDs as the profile in use has them; what is the same already is left alone, so that nothing blinks. */
 async function bringActive() {
   const want = active().settings;
   const now = JSON.parse(JSON.stringify(await settingsNow()));
   now.electron.schemes = [];
+  const other = (/** @type {typeof PARTS[number]} */ part) => !!want?.[part] && !!now[part] && inOrder(want[part]) !== inOrder(now[part]);
+  const inCockpit = store.half.includes("d3d11") && other("d3d11");
   /** @type {unknown} */
   let wrong = null;
+  if (inCockpit) await outOfSight(true);
   for (const part of [...store.half]) {
     try {
-      if (want?.[part] && now[part] && inOrder(want[part]) !== inOrder(now[part]))
-        await useSettings(readFileText(fileText({ [part]: want[part] })), { quiet: true });
+      if (other(part)) await useSettings(readFileText(fileText({ [part]: want?.[part] })), { quiet: true });
       store.half = store.half.filter((x) => x !== part); // set: from here on it is theirs to change
     } catch (e) {
       wrong ??= e;
     }
   }
+  if (inCockpit) await outOfSight(false);
   write();
   window.dispatchEvent(new Event("edexo:hud-profile"));
   if (wrong) throw wrong;

@@ -81,6 +81,33 @@ export async function encodePicture(bitmap: ImageBitmap, format: ShotFormat, qua
   return blob;
 }
 
+/** A JPEG with the time it was taken in its EXIF data ("Date taken"), which Chromium leaves out; other formats as they are. */
+export function dated(blob: Blob, mtimeMs: number): Blob {
+  if (blob.type !== "image/jpeg") return blob;
+  const d = new Date(mtimeMs);
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  const taken = `${d.getFullYear()}:${p2(d.getMonth() + 1)}:${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}\0`;
+  const out = new Uint8Array(74);
+  const v = new DataView(out.buffer);
+  const put = (at: number, s: string) => out.set(new TextEncoder().encode(s), at);
+  /** A directory of one entry: its tag, type, count and value. */
+  const directory = (at: number, tag: number, type: number, count: number, value: number) => {
+    v.setUint16(at, 1, true);
+    v.setUint16(at + 2, tag, true);
+    v.setUint16(at + 4, type, true);
+    v.setUint32(at + 6, count, true);
+    v.setUint32(at + 10, value, true);
+  };
+  v.setUint16(0, 0xffe1);
+  v.setUint16(2, out.length - 2);
+  put(4, "Exif\0\0II*\0");
+  v.setUint32(14, 8, true); // offsets count from the "II"
+  directory(18, 0x8769, 4, 1, 26);
+  directory(36, 0x9003, 2, taken.length, 44); // DateTimeOriginal
+  put(54, taken);
+  return new Blob([blob.slice(0, 2), out as BlobPart, blob.slice(2)], { type: blob.type });
+}
+
 /** What the journal says of a shot (`Screenshot`, and whose journal it is). */
 export interface ShotDetails {
   commander: string | null;
@@ -167,6 +194,17 @@ export function outputName(
     .replace(/^[ ._-]+|[ ._-]+$/g, "")
     .slice(0, 180);
   return (name || base) + FORMATS[format].ext;
+}
+
+/**
+ * The name of a marked picture that shows a plant or a phenomenon: that first, then where it was taken. Null for any other
+ * picture. No date: the file has it.
+ */
+export function namedFor(d: ShotDetails, plantShot: boolean, format: ShotFormat): string | null {
+  const what = (plantShot && d.plant) || d.nsp;
+  if (!what) return null;
+  const place = d.system && d.body && !d.body.startsWith(d.system) ? `${d.system} ${d.body}` : (d.body ?? d.system);
+  return [what, place].filter(Boolean).map((s) => safe(s!)).join(" - ").slice(0, 180) + FORMATS[format].ext;
 }
 
 export function sizeText(n: number): string {

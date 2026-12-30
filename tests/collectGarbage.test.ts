@@ -86,6 +86,18 @@ describe("keepHeapTidy", () => {
     stop();
   });
 
+  it("counts the buffers beside the heap", () => {
+    const gc = vi.fn();
+    const stop = keepHeapTidy(gc);
+    vi.advanceTimersByTime(10 * 60_000);
+    const before = gc.mock.calls.length;
+    const held = Buffer.alloc(300 * MB);
+    vi.advanceTimersByTime(60_000);
+    expect(gc.mock.calls.length).toBe(before + 1);
+    expect(held.length).toBe(300 * MB);
+    stop();
+  });
+
   it("stops, and does nothing where gc cannot be had", () => {
     const { h, gc, used } = heap(300);
     const stop = keepHeapTidy(gc, used);

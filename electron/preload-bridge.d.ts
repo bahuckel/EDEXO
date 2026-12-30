@@ -85,6 +85,8 @@ interface CockpitHudSettings {
   giants: boolean;
   /** Faded out while the game shows a panel, a map or a menu (Status.json GuiFocus); on by default. */
   hideFocus: boolean;
+  /** Its brightness times the game's own HUD brightness (electron/gameHudLight.cjs); off by default. */
+  gameLight: boolean;
   /** Each slot shows its sections in the order they are listed (since 1.4.10; before, all by the one card order). */
   ownOrder: boolean;
   slots: CockpitHudSlot[];
@@ -128,7 +130,8 @@ interface EdexoBridge {
   getTrayPref(): Promise<BridgeAnswer>;
   /**
    * The cockpit HUD's settings (electron/hudCockpit.cjs; the launcher's Overlay > d3d11 tab). Not in the file: `look`,
-   * and `screen`, the scanner (its GuiFocus) whose own profile is in use, 0 none (hudProfiles.js).
+   * and `screen`, the scanner (its GuiFocus) whose own profile is in use, 0 none (hudProfiles.js). `hold`: out of sight
+   * while a profile changes; the answer's `wait` is how many ms it takes to fade.
    */
   getCockpitHud?(): Promise<CockpitHudSettings & { unavailable?: boolean }>;
   setCockpitHud?(patch: Record<string, unknown>): Promise<{
@@ -136,6 +139,7 @@ interface EdexoBridge {
     settings?: CockpitHudSettings;
     error?: string;
     unavailable?: boolean;
+    wait?: number;
   }>;
   /** Closing the app window (plan-1.4.5.md §4f): `{ choice: "ask" | "both" | "app" }`. */
   getCloseAppPref?(): Promise<{ choice: "ask" | "both" | "app" }>;

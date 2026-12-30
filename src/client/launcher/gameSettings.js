@@ -12,8 +12,9 @@ import { refresh as refreshDll } from "./hudDllInstall.js";
 
 /** @typedef {"Bindings" | "Graphics" | "Player" | "Audio"} Folder */
 /** @typedef {{ id: string, at: string, differs: Folder[] }} Copy */
-/** @typedef {{ drawDistance: number | null, sky: string, planets: string }} Tweaks */
-/** @typedef {{ ok?: boolean, message?: string, tweaks: Tweaks, found: boolean, running: boolean | null, preset: string | null, draw: "off" | "in" | "waiting" | "missing", drawProblem: string | null, nextStart: boolean, kept: string[], copies: Copy[] }} Status */
+/** @typedef {import("../../shared/gameTweaks").GameTweaks} Tweaks */
+/** @typedef {"off" | "in" | "waiting" | "missing"} Closed */
+/** @typedef {{ ok?: boolean, message?: string, tweaks: Tweaks, found: boolean, running: boolean | null, preset: string | null, draw: Closed, drawProblem: string | null, shots: Closed, shotsProblem: string | null, nextStart: boolean, kept: string[], copies: Copy[] }} Status */
 
 /** @type {Record<Folder, string>} */
 const FOLDERS = { Bindings: "Key binds", Graphics: "Graphics", Player: "Gameplay", Audio: "Audio" };
@@ -23,7 +24,10 @@ const el = (id) => document.getElementById(id);
 /** @param {string} id */
 const select = (id) => /** @type {HTMLSelectElement | null} */ (el(id));
 
-/** While the draw distance waits for the game to close, the dialog looks again now and then. */
+/** The switches with a tick, by their part of the choices. @type {{ [id: string]: "lessGlare" | "noFlares" | "noStreaks" }} */
+const TICKS = { gameGlare: "lessGlare", gameFlares: "noFlares", gameStreaks: "noStreaks" };
+
+/** While something waits for the game to close, the dialog looks again now and then. */
 let again = 0;
 
 /** @param {Status} s @returns {string[]} */
@@ -31,20 +35,25 @@ function notes(s) {
   if (!s.found) return ["The game's settings folder was not found: start the game once on this PC."];
   /** @type {string[]} */
   const lines = [];
-  const { drawDistance, sky, planets } = s.tweaks;
+  const { drawDistance } = s.tweaks;
   if (drawDistance && s.preset && s.preset !== "Custom")
     lines.push(`The game is on its "${s.preset}" preset, which has a draw distance of its own: choose Custom in its graphics menu.`);
-  if (s.draw === "waiting")
-    lines.push(
-      s.running
-        ? "The draw distance changes when you close the game, and shows from its next start."
-        : s.running === null
-          ? "EDEXO cannot tell whether the game is closed, so the draw distance waits."
-          : `The draw distance is not in the game's file yet. ${s.drawProblem ?? ""}`.trim(),
-    );
+  for (const [what, state, problem] of /** @type {const} */ ([
+    ["The draw distance", s.draw, s.drawProblem],
+    ["The screenshots' size", s.shots, s.shotsProblem],
+  ]))
+    if (state === "waiting")
+      lines.push(
+        s.running
+          ? `${what} changes when you close the game, and shows from its next start.`
+          : s.running === null
+            ? `${what} waits: EDEXO cannot tell whether the game is closed.`
+            : `${what} is not in the game's file yet. ${problem ?? ""}`.trim(),
+      );
   if (s.draw === "missing") lines.push("The draw distance needs the Custom preset: change one setting in the game's graphics menu and apply it, once.");
-  if (s.nextStart) lines.push("The sky and the planets change at the game's next start.");
-  if (s.kept.length && (sky !== "off" || planets !== "off"))
+  if (s.shots === "missing") lines.push("The screenshots' size needs the game's Settings.xml: apply its graphics menu once.");
+  if (s.nextStart) lines.push("The rest of what you changed here shows at the game's next start.");
+  if (s.kept.length)
     lines.push(`Values of your own in GraphicsConfigurationOverride.xml stay as they are: ${s.kept.map((k) => k.replaceAll("/", " ")).join(", ")}.`);
   return lines;
 }
@@ -117,7 +126,9 @@ function render(s, failed = "") {
   const draw = select("gameDraw");
   const sky = select("gameSky");
   const planets = select("gamePlanets");
-  for (const x of [draw, sky, planets]) if (x) x.disabled = !s?.found;
+  const shots = select("gameShots");
+  const ticks = Object.entries(TICKS).map(([id, key]) => ({ box: /** @type {HTMLInputElement | null} */ (el(id)), key }));
+  for (const x of [draw, sky, planets, shots, ...ticks.map((t) => t.box)]) if (x) x.disabled = !s?.found;
   if (!s) {
     if (note) note.textContent = "Set from the EDEXO app on the PC the game runs on.";
     return;
@@ -125,10 +136,12 @@ function render(s, failed = "") {
   if (draw) draw.value = s.tweaks.drawDistance ? String(s.tweaks.drawDistance) : "";
   if (sky) sky.value = s.tweaks.sky;
   if (planets) planets.value = s.tweaks.planets;
+  if (shots) shots.value = s.tweaks.shotScale ? String(s.tweaks.shotScale) : "";
+  for (const { box, key } of ticks) if (box) box.checked = s.tweaks[key];
   if (note) note.textContent = failed || notes(s).join(" ");
   renderCopies(s.copies);
   clearTimeout(again);
-  if (s.draw === "waiting" && s.running && el("gameModal")?.classList.contains("on")) again = window.setTimeout(() => void load(), 5_000);
+  if ((s.draw === "waiting" || s.shots === "waiting") && s.running && el("gameModal")?.classList.contains("on")) again = window.setTimeout(() => void load(), 5_000);
 }
 
 async function load() {
@@ -156,7 +169,7 @@ async function act(path, body = {}) {
   }
 }
 
-/** @param {Partial<Tweaks>} change */
+/** @param {{ [part: string]: string | number | boolean | null }} change */
 async function set(change) {
   try {
     const r = await sendJson("/api/game-settings", change);
@@ -194,6 +207,12 @@ export function start() {
   sky?.addEventListener("change", () => void set({ sky: sky.value }));
   const planets = select("gamePlanets");
   planets?.addEventListener("change", () => void set({ planets: planets.value }));
+  const shots = select("gameShots");
+  shots?.addEventListener("change", () => void set({ shotScale: shots.value ? Number(shots.value) : null }));
+  for (const [id, key] of Object.entries(TICKS)) {
+    const box = /** @type {HTMLInputElement | null} */ (el(id));
+    box?.addEventListener("change", () => void set({ [key]: box.checked }));
+  }
   el("gameCopyNow")?.addEventListener("click", () => void act("/api/game-settings/copy"));
   el("gameCopyOpen")?.addEventListener("click", () => void sendJson("/api/game-settings/open", {}).catch(() => sayCopy("The folder could not be opened.")));
   // Where the DLL is installed: the Overlay's cockpit tab.

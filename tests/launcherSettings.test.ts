@@ -82,7 +82,7 @@ describe("the Settings button", () => {
 describe("Settings, Game", () => {
   const colour = { hex: null, own: false, edhm: null, pending: false, live: false, support: "default" };
   const state = (over: Record<string, unknown> = {}) => ({
-    tweaks: { drawDistance: null, sky: "off", planets: "off" },
+    tweaks: { drawDistance: null, sky: "off", planets: "off", lessGlare: false, noFlares: false, noStreaks: false, shotScale: null },
     found: true,
     running: false,
     preset: "Custom",
@@ -93,11 +93,11 @@ describe("Settings, Game", () => {
     ...over,
   });
   /** The dialog opened on that state; what it sends, and what the server answers to it. */
-  const open = async (s: unknown, answers: Record<string, unknown> = {}) => {
+  const open = async (s: unknown, answers: Record<string, unknown> = {}, hud: () => unknown = () => colour) => {
     const sent: [string, unknown][] = [];
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") sent.push([url, JSON.parse(String(init.body))]);
-      const now = init?.method === "POST" ? (answers[url] ?? answers["*"] ?? s) : url === "/api/game-settings" ? s : url === "/api/game-hud-colour" ? colour : null;
+      const now = init?.method === "POST" ? (answers[url] ?? answers["*"] ?? s) : url === "/api/game-settings" ? s : url === "/api/game-hud-colour" ? hud() : null;
       return { ok: now !== null, status: now === null ? 404 : 200, json: async () => now };
     });
     (await load("gameSettings")).start!();
@@ -122,6 +122,63 @@ describe("Settings, Game", () => {
     pick("gamePlanets", "faster");
     await vi.waitFor(() => expect(sent).toHaveLength(4));
     expect(sent.map(([, body]) => body)).toEqual([{ drawDistance: 12 }, { drawDistance: null }, { sky: "more" }, { planets: "faster" }]);
+  });
+
+  it("less glare, no flares, no streaks and smaller high-resolution shots, each on its own", async () => {
+    const sent = await open(state({ tweaks: { drawDistance: null, sky: "off", planets: "off", lessGlare: true, noFlares: false, noStreaks: true, shotScale: 2 } }));
+    const box = (id: string) => el<HTMLInputElement>(id);
+    expect(["gameGlare", "gameFlares", "gameStreaks"].map((i) => box(i).checked)).toEqual([true, false, true]);
+    expect(el<HTMLSelectElement>("gameShots").value).toBe("2");
+    box("gameGlare").click();
+    box("gameFlares").click();
+    pick("gameShots", "3");
+    pick("gameShots", "");
+    await vi.waitFor(() => expect(sent).toHaveLength(4));
+    expect(sent.map(([, body]) => body)).toEqual([{ lessGlare: false }, { noFlares: true }, { shotScale: 3 }, { shotScale: null }]);
+  });
+
+  describe("who colours the game's HUD", () => {
+    /** The dialog with EDHM in the game folder or not; the switch's answers come from `now`. */
+    const withHud = async (first: Record<string, unknown>, answers: Record<string, unknown> = {}) => {
+      let now: Record<string, unknown> = { ...colour, old: false, ...first };
+      const sent = await open(state(), answers, () => now);
+      (await load("gameHudColour")).start!();
+      el("btnGame").click();
+      return { sent, turn: (next: Record<string, unknown>) => (now = { ...now, ...next }) };
+    };
+    const swatch = (name: string) => el("gameHudSwatches").querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
+
+    it("is asked only where EDHM is installed", async () => {
+      await withHud({ by: null });
+      await vi.waitFor(() => expect(swatch("Red").disabled).toBe(false));
+      expect(el("gameHudEdhm").hidden).toBe(true);
+    });
+
+    it("goes from EDHM to EDEXO and gives the game the colour chosen here before", async () => {
+      localStorage.setItem("edexoGameHudColour", JSON.stringify({ mode: "blue" }));
+      const by = { ...colour, ok: true, old: false, by: "edexo", edhm: null };
+      const { sent, turn } = await withHud({ by: "edhm", edhm: "3.0" }, { "/api/game-hud-colour/by": { ...by, message: "EDEXO colours the HUD." }, "/api/game-hud-colour": { ...by, hex: "#2a8cff" } });
+      await vi.waitFor(() => expect(el("gameHudEdhm").hidden).toBe(false));
+      expect(el<HTMLSelectElement>("gameHudBy").value).toBe("edhm");
+      expect(swatch("Red").disabled).toBe(true);
+      expect(el("gameHudEdhm").textContent).toContain("After an EDHM update: with the game closed");
+      expect(sent).toEqual([]); // nothing of the game's is touched while EDHM colours it
+      turn({ by: "edexo", edhm: null });
+      pick("gameHudBy", "edexo");
+      await vi.waitFor(() => expect(sent.length).toBeGreaterThan(1));
+      expect(sent[0]).toEqual(["/api/game-hud-colour/by", { to: "edexo" }]);
+      expect(sent[1]).toEqual(["/api/game-hud-colour", { hex: expect.stringMatching(/^#[0-9a-f]{6}$/) }]);
+      await vi.waitFor(() => expect(swatch("Red").disabled).toBe(false));
+    });
+
+    it("stays with EDHM, and says why, when the game is running", async () => {
+      const { sent } = await withHud({ by: "edhm", edhm: "3.0" }, { "/api/game-hud-colour/by": { ...colour, ok: false, old: false, by: "edhm", edhm: "3.0", message: "Close the game first." } });
+      await vi.waitFor(() => expect(el("gameHudEdhm").hidden).toBe(false));
+      pick("gameHudBy", "edexo");
+      await vi.waitFor(() => expect(el("gameHudEdhm").parentElement!.textContent).toContain("Close the game first."));
+      expect(el<HTMLSelectElement>("gameHudBy").value).toBe("edhm");
+      expect(sent).toHaveLength(1);
+    });
   });
 
   it.each([

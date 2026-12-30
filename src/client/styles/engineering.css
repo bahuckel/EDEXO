@@ -1254,21 +1254,21 @@
   text-align: center;
   overflow: hidden;
 }
-.eng-power__seg.is-p1 {
+:is(.eng-power__seg, .eng-power__no).is-p1 {
   --share: 92%;
   color: var(--ink, #07060a);
 }
-.eng-power__seg.is-p2 {
+:is(.eng-power__seg, .eng-power__no).is-p2 {
   --share: 70%;
   color: var(--ink, #07060a);
 }
-.eng-power__seg.is-p3 {
+:is(.eng-power__seg, .eng-power__no).is-p3 {
   --share: 50%;
 }
-.eng-power__seg.is-p4 {
+:is(.eng-power__seg, .eng-power__no).is-p4 {
   --share: 36%;
 }
-.eng-power__seg.is-p5 {
+:is(.eng-power__seg, .eng-power__no).is-p5 {
   --share: 25%;
 }
 .eng-power__seg.is-off {
@@ -1303,6 +1303,60 @@
   cursor: pointer;
   color: var(--accent-bright);
   font-size: var(--fs-sm);
+}
+/* A card a priority; as many beside each other as there is room for. */
+.eng-power__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  align-items: start;
+  gap: 0.5rem;
+  margin: 0.4rem 0 0.3rem;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.eng-power__cards > section {
+  padding: 0.35rem 0.5rem 0.4rem;
+  border: 1px solid var(--accent-a15);
+  border-radius: 4px;
+}
+.eng-power__cards > section.is-over {
+  border-color: var(--danger);
+}
+.eng-power__cards h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--accent-a15);
+  font-size: var(--fs-sm);
+}
+.eng-power__cards h4 > :last-child:not(:first-child) {
+  margin-left: auto;
+  font-weight: 400;
+}
+.eng-power__no {
+  min-width: 1.25rem;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) var(--share), var(--panel));
+  text-align: center;
+}
+.eng-power__cards ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eng-power__cards li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  padding: 0.08rem 0;
+}
+.eng-power__cards .is-out li {
+  color: var(--text-dim);
+}
+.eng-power__when {
+  margin: 0.25rem 0 0.05rem;
 }
 .eng-power__table :is(th, td) {
   padding-right: 0.8rem;

@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import type { BodyComputed, NotableBodyInfo, ShipProximityDTO } from "@shared/types";
 import { bodyBestPrice, EMPTY_EXO_FILTER, exoFilterView, type ExoFilter } from "@shared/exoFilter";
 import { BODY_SORT_OPTIONS, type BodySortMode } from "./bodySort";
+import { notableKey, withNotables } from "./notableTabs";
 import { fmtCrExact, fmtCrShort, fmtLs } from "@shared/format";
 import { journalSurfaceGravityToG } from "@shared/journalPhysics";
 
@@ -71,6 +72,7 @@ export const BodyTabStrip = memo(function BodyTabStrip({
   onNotableClick,
   onNotableHover,
   notableValue,
+  route,
 }: {
   sections: TabSection[];
   /** The exobiology filter: a tab's price and marks are about what it shows. */
@@ -83,10 +85,9 @@ export const BodyTabStrip = memo(function BodyTabStrip({
   onSortChange: (mode: BodySortMode) => void;
   proximity: ShipProximityDTO | null;
   /*
-    Notable bodies in the strip (guild tester report, 2026-09-30: "expand the notable bodies in the
-    same manner as the exobio planets … indicate notable, bio, or both"). Off by default. A bio tab
-    that is also notable gets an N; the notable bodies without biology follow in a section of their
-    own and open the same quick facts as the Notable card.
+    Notable bodies in the strip, off by default. A bio tab that is also notable gets an N; the notable bodies
+    without biology stand among the others, each at its place in the order (notableTabs.ts), say NOTABLE where
+    those say how many BIO, and open the same quick facts as the Notable card.
   */
   notables?: NotableBodyInfo[];
   notableTabs?: boolean;
@@ -96,12 +97,18 @@ export const BodyTabStrip = memo(function BodyTabStrip({
   onNotableHover?: (n: NotableBodyInfo | null, at?: { x: number; y: number }) => void;
   /** A notable body's scan value, when the system map has it. */
   notableValue?: (bodyId: number) => number | null;
+  /** The Scan route's stops by body key, while the tabs are in its order. */
+  route?: readonly string[];
 }) {
-  const notableByKey = new Map(notables.map((n) => [`${n.systemAddress}:${n.bodyId}`, n]));
+  const notableByKey = new Map(notables.map((n) => [notableKey(n), n]));
   const bioKeys = new Set(sections.flatMap((s) => s.hostCards.flat().map((b) => b.state.key)));
-  const notableOnly = notableTabs
-    ? notables.filter((n) => !bioKeys.has(`${n.systemAddress}:${n.bodyId}`))
-    : [];
+  const strip = withNotables(sections, notableTabs ? notables.filter((n) => !bioKeys.has(notableKey(n))) : [], {
+    mode: sortMode,
+    route,
+    proximity,
+    value: notableValue,
+    matches: (b) => exoFilterView(b, filter).match,
+  });
   const distances = sortMode === "closest" ? (proximity?.distanceLsByBodyKey ?? null) : null;
   const estimate = proximity?.basis === "orbits";
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -237,16 +244,19 @@ export const BodyTabStrip = memo(function BodyTabStrip({
             }
           }}
         >
-          {sections.map((sec) => (
+          {strip.map((sec) => (
             <div key={sec.key} className="tabs-orbit-section">
               {sec.label ? <span className="tabs-orbit-label">{sec.label}</span> : null}
-              {sec.hostCards.map((grp) => (
+              {sec.cards.map((card) => (
                 <div
-                  key={grp.map((b) => b.state.key).join("|")}
+                  key={"notable" in card ? `n-${card.notable.bodyId}` : card.bodies.map((b) => b.state.key).join("|")}
                   className="tabs-strip-host-card"
                   role="presentation"
                 >
-                  {grp.map((b) => {
+                  {"notable" in card ? (
+                    <NotableTab n={card.notable} value={notableValue?.(card.notable.bodyId) ?? null} onClick={onNotableClick} onHover={onNotableHover} />
+                  ) : null}
+                  {("bodies" in card ? card.bodies : []).map((b) => {
                     const on = b.state.key === selectedBodyKey;
                     // Enough to choose a body without opening it, one thing a line so the card stays narrow: its name
                     // (and how far, in that order), the best price, the signals and the marks.
@@ -344,36 +354,6 @@ export const BodyTabStrip = memo(function BodyTabStrip({
               ))}
             </div>
           ))}
-          {notableOnly.length ? (
-            <div className="tabs-orbit-section tabs-notable-section">
-              <span className="tabs-orbit-label">Notable</span>
-              <div className="tabs-strip-host-card" role="presentation">
-                {notableOnly.map((n) => {
-                  const v = notableValue?.(n.bodyId) ?? null;
-                  return (
-                    <button
-                      key={`n-${n.bodyId}`}
-                      type="button"
-                      className={`tab tab--notable${n.dssMapped ? " tab--done" : ""}`}
-                      tabIndex={-1}
-                      onClick={(ev) => onNotableClick?.(n, ev)}
-                      onMouseEnter={(ev) => onNotableHover?.(n, { x: ev.clientX, y: ev.clientY })}
-                      onMouseLeave={() => onNotableHover?.(null)}
-                      aria-label={`${n.bodyLabelShort}: ${n.tag}, ${n.dssMapped ? "mapped" : "not mapped yet"}, no biology: quick facts`}
-                    >
-                      <span className="tab-top">
-                        <span className="tab-label">{n.bodyLabelShort}</span>
-                      </span>
-                      {v != null ? <span className="tab-price">{fmtCrShort(v)}</span> : null}
-                      <span className="tab-meta">
-                        <span className="tab-n">N</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
         </div>
         <button
           type="button"
@@ -401,3 +381,36 @@ export const BodyTabStrip = memo(function BodyTabStrip({
     </nav>
   );
 });
+
+/** A notable body without biology: a click opens its quick facts, hovering shows them. */
+function NotableTab({
+  n,
+  value,
+  onClick,
+  onHover,
+}: {
+  n: NotableBodyInfo;
+  value: number | null;
+  onClick?: (n: NotableBodyInfo, ev: ReactMouseEvent) => void;
+  onHover?: (n: NotableBodyInfo | null, at?: { x: number; y: number }) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`tab tab--notable${n.dssMapped ? " tab--done" : ""}`}
+      tabIndex={-1}
+      onClick={(ev) => onClick?.(n, ev)}
+      onMouseEnter={(ev) => onHover?.(n, { x: ev.clientX, y: ev.clientY })}
+      onMouseLeave={() => onHover?.(null)}
+      aria-label={`${n.bodyLabelShort}: ${n.tag}, ${n.dssMapped ? "mapped" : "not mapped yet"}, no biology: quick facts`}
+    >
+      <span className="tab-top">
+        <span className="tab-label">{n.bodyLabelShort}</span>
+      </span>
+      {value != null ? <span className="tab-price">{fmtCrShort(value)}</span> : null}
+      <span className="tab-meta">
+        <span className="tab-n">NOTABLE</span>
+      </span>
+    </button>
+  );
+}

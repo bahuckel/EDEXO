@@ -121,6 +121,8 @@ export function buildShipProximity(
   focusAddr: number | null,
   recs: ExplorationScanRecord[],
   bodies: BodyComputed[],
+  /** Bodies without biology that stand among the tabs too. */
+  notables: readonly { bodyId: number }[] = [],
 ): ShipProximityDTO | null {
   if (focusAddr == null || bodies.length === 0) return null;
   const byId = new Map(recs.map((r) => [r.bodyId, r]));
@@ -134,16 +136,17 @@ export function buildShipProximity(
     currentBodyKey && currentBodyKey.startsWith(prefix) ? Number(currentBodyKey.slice(prefix.length)) : NaN;
   const at = Number.isFinite(atId) ? (byId.get(atId) ?? null) : null;
 
-  const arrivalLs = (b: BodyComputed): number | null => {
-    const d = b.mergedScan?.distanceFromArrivalLs ?? byId.get(b.state.bodyId)?.distanceFromArrivalLs;
-    return typeof d === "number" && Number.isFinite(d) ? d : null;
-  };
+  const asked = [
+    ...notables.map((n) => ({ key: bodyKey(focusAddr, n.bodyId), bodyId: n.bodyId, ls: byId.get(n.bodyId)?.distanceFromArrivalLs })),
+    ...bodies.map((b) => ({ key: b.state.key, bodyId: b.state.bodyId, ls: b.mergedScan?.distanceFromArrivalLs ?? byId.get(b.state.bodyId)?.distanceFromArrivalLs })),
+  ];
+  const arrivalLs = ({ ls }: { ls: number | null | undefined }): number | null => (typeof ls === "number" && Number.isFinite(ls) ? ls : null);
 
   const distanceLsByBodyKey: Record<string, number> = {};
   if (!at || at.distanceFromArrivalLs === 0) {
-    for (const b of bodies) {
+    for (const b of asked) {
       const d = arrivalLs(b);
-      if (d !== null) distanceLsByBodyKey[b.state.key] = d;
+      if (d !== null) distanceLsByBodyKey[b.key] = d;
     }
     return {
       originBodyKey: arrival ? bodyKey(focusAddr, arrival.bodyId) : null,
@@ -155,14 +158,14 @@ export function buildShipProximity(
 
   const parent = parentMap(recs);
   const atArrival = at.distanceFromArrivalLs;
-  for (const b of bodies) {
-    let d = orbitDistanceLs(at.bodyId, b.state.bodyId, byId, parent);
+  for (const b of asked) {
+    let d = orbitDistanceLs(at.bodyId, b.bodyId, byId, parent);
     if (d === null) {
       // Not enough orbit data on the way: the two arrival distances still bound it from below.
       const da = arrivalLs(b);
       if (da !== null && typeof atArrival === "number") d = Math.abs(da - atArrival);
     }
-    if (d !== null) distanceLsByBodyKey[b.state.key] = d;
+    if (d !== null) distanceLsByBodyKey[b.key] = d;
   }
   return {
     originBodyKey: bodyKey(focusAddr, at.bodyId),

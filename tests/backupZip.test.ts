@@ -104,6 +104,42 @@ describe("backup zip", () => {
     await w.finish();
   });
 
+  it("copies an entry as it is, and not one that is damaged: the archive goes on without it", async () => {
+    const d = tmp();
+    const from = path.join(d, "from.zip");
+    const first = new ZipWriter(from);
+    const big = Buffer.alloc(900_000);
+    for (let i = 0; i < big.length; i++) big[i] = (i * i) % 251;
+    await first.addBuffer("big.bin", big);
+    await first.addBuffer("small.txt", "small");
+    await first.addBuffer("nothing.txt", "");
+    await first.finish();
+    const [one, small, nothing] = await listZip(from);
+    expect(one!.packedCrc).not.toBeNull();
+
+    const copyAll = async (name: string, mark: (e: import("../src/server/backupZip.js").ZipEntry) => import("../src/server/backupZip.js").ZipEntry) => {
+      const to = path.join(d, name);
+      const w = new ZipWriter(to);
+      const took = [await w.addCopy("big.bin", from, mark(one!)), await w.addCopy("small.txt", from, mark(small!)), await w.addCopy("nothing.txt", from, mark(nothing!))];
+      if (!took[0]) await w.addBuffer("big.bin", big); // the name is still free
+      await w.finish();
+      const back = await Promise.all((await listZip(to)).map(async (e) => [e.name, await readZipEntry(to, e)] as const));
+      expect(Object.fromEntries(back.map(([n, b]) => [n, b.length]))).toEqual({ "big.bin": big.length, "small.txt": 5, "nothing.txt": 0 });
+      expect(back.find(([n]) => n === "big.bin")![1].equals(big)).toBe(true);
+      return took;
+    };
+    /** As a zip of an earlier version, which does not say what the compressed bytes come to. */
+    const old = (e: import("../src/server/backupZip.js").ZipEntry) => ({ ...e, packedCrc: null });
+    expect(await copyAll("new.zip", (e) => e)).toEqual([true, true, true]);
+    expect(await copyAll("old.zip", old)).toEqual([true, true, true]);
+    // A byte near its end: the start is in the new archive by then.
+    const buf = readFileSync(from);
+    buf[30 + "big.bin".length + one!.compressed - 40]! ^= 0xff;
+    writeFileSync(from, buf);
+    expect(await copyAll("new-damaged.zip", (e) => e)).toEqual([false, true, true]);
+    expect(await copyAll("old-damaged.zip", old)).toEqual([false, true, true]);
+  });
+
   it("notices a damaged entry", async () => {
     const d = tmp();
     const zip = path.join(d, "c.zip");

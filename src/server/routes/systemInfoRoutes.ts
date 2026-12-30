@@ -10,6 +10,7 @@ import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { linuxCheckForThisMachine } from "../linuxProbes.js";
 import { perfCount } from "../perf.js";
 import { readEdhmColours } from "../edhmColours.js";
+import { edhmChoice, switchHudColours } from "../edhmSwitch.js";
 import { effectiveHudMatrix, forgetGameColour, gameColourNow, gameHudColourStatus, previewGameHudColour, setGameHudColour } from "../gameHudColour.js";
 import { hudColourSupport } from "../../shared/hudColourMatrix.js";
 import { localOnly } from "../lanAuth.js";
@@ -109,6 +110,24 @@ export function registerSystemInfoRoutes(
       const journalDir = opts.getSnapshot().journalDir;
       res.json(setGameHudColour(eliteDisplaySettingsPath(journalDir), journalDir, raw));
       forgetGameColour();
+    } catch (e) {
+      res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  // Who colours it where EDHM is installed: `{ to: "edhm" | "edexo" }` (edhmSwitch.ts).
+  app.post("/api/game-hud-colour/by", localOnly, (req, res) => {
+    const to = (["edhm", "edexo"] as const).find((x) => x === (req.body as { to?: unknown })?.to);
+    if (!to) return void res.status(400).json({ ok: false, message: "to: edhm or edexo." });
+    try {
+      const journalDir = opts.getSnapshot().journalDir;
+      const file = eliteDisplaySettingsPath(journalDir);
+      const at = edhmChoice();
+      const r = at ? switchHudColours(at.dir, to, bundledHudDll(ctx.root)) : { ok: false, message: "EDHM is not in the game folder.", backup: null };
+      // EDHM draws over the game's own colours: EDEXO's go out of the game's file.
+      if (r.ok && to === "edhm") setGameHudColour(file, journalDir, null);
+      forgetGameColour();
+      res.json({ ...gameHudColourStatus(file, journalDir), ...r });
     } catch (e) {
       res.status(500).json({ ok: false, message: e instanceof Error ? e.message : String(e) });
     }

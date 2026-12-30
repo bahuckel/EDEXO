@@ -145,6 +145,10 @@ body {
   background: linear-gradient(180deg, transparent, rgba(255, 170, 90, 0.07) 50%, transparent);
   animation: hudSweep 9s linear infinite;
 }
+/* Not in the cockpit: every step of it was a whole new picture for the game (10 MB each, 128 MB a second). */
+html.cockpit .panel__body::after {
+  content: none;
+}
 .panel__body > * {
   position: relative;
   z-index: 1;
@@ -2360,4 +2364,18 @@ html.cockpit
 /* What a small label adds to its row (a site's system, "out"): told apart by its colour, no longer by its size. */
 html.cockpit .row .k small {
   color: var(--hud-text);
+}
+/*
+  Every change here is a whole new picture for the game, so what blinks or turns does it in steps: about eight pictures a
+  second instead of thirty.
+*/
+html.cockpit :is(.jump__tri, .minimap-hint, .hop__fuel--red) {
+  animation-timing-function: steps(4);
+}
+html.cockpit .shell.shell--ok::before,
+html.cockpit .shell.shell--ok::after {
+  animation-timing-function: steps(5);
+}
+html.cockpit .minimap-sweep {
+  animation-timing-function: steps(32);
 }

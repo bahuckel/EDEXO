@@ -1,10 +1,11 @@
 /**
  * The launcher's Settings, Game: the game's graphics beyond its own menu and the dated copies of its settings
- * (gameSettings.ts). Only on the PC the game runs on.
+ * (gameSettings.ts); and the keys its own key binds use (gameKeys.ts). Only on the PC the game runs on.
  */
 import { mkdirSync } from "node:fs";
 import type express from "express";
 import type { Response } from "express";
+import { readGameKeys } from "../gameKeys.js";
 import type { GameSettingsStatus } from "../gameSettings.js";
 import { COPIED_FOLDERS } from "../gameSettingsCopies.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
@@ -12,6 +13,7 @@ import { localOnly } from "../lanAuth.js";
 import { openLocalFile } from "../openUrl.js";
 
 export function registerGameSettingsRoutes(app: express.Express, opts: HttpServerOptions): void {
+  app.get("/api/game-keys", localOnly, (_req, res) => void res.json(readGameKeys()));
   const settings = opts.gameSettings;
   if (!settings) return;
   const answer = (res: Response, what: Promise<GameSettingsStatus>): void => {

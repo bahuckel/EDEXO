@@ -41,6 +41,7 @@ type CockpitSettings = {
   edit: number;
   giants: boolean;
   hideFocus: boolean;
+  gameLight: boolean;
   ownOrder: boolean;
   slots: CockpitSlot[];
 };
@@ -381,21 +382,26 @@ describe("the page the cockpit shows", () => {
 
 type Painter = (e: unknown, dirty: unknown, image: { getSize: () => { width: number; height: number }; toBitmap: () => Buffer }) => void;
 
+/** The zoom a page's window was made with. */
+const zoomOf = (w: { options: { webPreferences: Record<string, unknown> } }) => Number((w.options.webPreferences.additionalArguments as string[])[0]!.split("=")[1]);
+
 /** A BrowserWindow that records what it was asked for and lets the test paint. */
 function fakeElectron() {
   type Made = {
-    options: { transparent?: boolean; webPreferences: Record<string, unknown> };
+    options: { width: number; height: number; transparent?: boolean; webPreferences: Record<string, unknown> };
     url: string;
     destroyed: boolean;
     paint: Painter | null;
     rate: number;
     scripts: string[];
     /** What the page measures, its zoom and the window's size. */
-    page: { h: number; sc: number } | null;
+    page: { h: number; sc: number; data?: boolean } | null;
     zooms: number[];
     size: [number, number];
     /** How often the feed asked the page to paint itself again, and the page's own "loaded". */
     repaints: number;
+    /** Paints itself when asked to, as a page does; else the test paints. */
+    paints: boolean;
     loaded: (() => void) | null;
     gone: ((e: null, d: { reason: string }) => void) | null;
   };
@@ -404,7 +410,7 @@ function fakeElectron() {
     rec: Made;
     webContents: Record<string, unknown>;
     constructor(options: Made["options"]) {
-      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], size: [606, 1001], repaints: 0, loaded: null, gone: null };
+      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], size: [options.width, options.height], repaints: 0, paints: false, loaded: null, gone: null };
       made.push(this.rec);
       const rec = this.rec;
       this.webContents = {
@@ -414,12 +420,17 @@ function fakeElectron() {
           if (ev === "did-finish-load") rec.loaded = fn as unknown as () => void;
           if (ev === "render-process-gone") rec.gone = fn as unknown as Made["gone"];
         },
-        invalidate: () => ++rec.repaints,
+        invalidate: () => {
+          ++rec.repaints;
+          if (rec.paints) queueMicrotask(() => rec.paint!(null, null, { getSize: () => ({ width: 1, height: 1 }), toBitmap: () => Buffer.alloc(4) }));
+        },
         setWindowOpenHandler: () => {},
         // the page's own hook for the Look answers 1 once it is there (main.tsx)
         executeJavaScript: (code: string) => {
           rec.scripts.push(code);
-          return Promise.resolve(code.includes("__edexoCockpitLook") ? 1 : rec.page);
+          if (code.includes("__edexoCockpitLook")) return Promise.resolve(1);
+          const zoom = rec.zooms.at(-1) ?? zoomOf(rec);
+          return Promise.resolve({ data: true, w: rec.size[0] / zoom, wh: rec.size[1] / zoom, ...(rec.page ?? { h: 667, sc: 1 }) });
         },
         send: (what: string, z: number) => what === "cockpit-zoom" && rec.zooms.push(z),
       };
@@ -497,7 +508,16 @@ describe("the cockpit feed", () => {
       ...more,
     });
     stops.push(() => cockpit.dispose());
-    return { ini, pipe, fake, cockpit };
+    /** Every page drawn as it stays, seen by nobody: from here on its pictures go out as they come. */
+    const drawn = async () => {
+      for (const w of fake.made) {
+        if (w.destroyed) continue;
+        w.repaints = 0;
+        await until(() => w.repaints > 0);
+        w.paint!(null, null, picture(0));
+      }
+    };
+    return { ini, pipe, fake, cockpit, drawn };
   }
   it("leaves everything as it is while another program holds the settings file", () => {
     const { ini, cockpit } = setup();
@@ -545,6 +565,8 @@ describe("the cockpit feed", () => {
     return { sock, pictures };
   }
   const rest = () => new Promise((r) => setTimeout(r, 50));
+  /** Long enough for a page that paints itself to be as it stays. */
+  const settled = () => new Promise((r) => setTimeout(r, 450));
   /** A DLL on the pipe and the messages without a picture it got: version, two values, size. */
   async function listener(pipe: string, cockpit: ReturnType<typeof createHudCockpit>, version: number) {
     const had = cockpit.state().clients;
@@ -640,7 +662,14 @@ describe("the cockpit feed", () => {
   it("tells each slot's page how tall it can be before it leaves the screen (owner 2026-12-23)", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
-      const { ini, fake, cockpit } = setup();
+      let clock = 1_000_000;
+      const { ini, fake, cockpit } = setup({ now: () => clock });
+      const pass = async (seconds: number) => {
+        for (let i = 0; i < seconds; i++) {
+          clock += 1000;
+          await vi.advanceTimersByTimeAsync(1000);
+        }
+      };
       const seenFile = path.join(path.dirname(ini), "edexo_hud.seen");
       cockpit.setSettings({ enabled: true, slotMode: true, addSlot: true, taken: ["fss", "jump"] });
       const [one, two] = fake.made;
@@ -648,18 +677,20 @@ describe("the cockpit feed", () => {
         const last = w.scripts.filter((c) => c.includes("__edexoCockpitLook")).at(-1) ?? "";
         return Number(/"maxHeight":(\d+)/.exec(last)?.[1] ?? 0);
       };
-      for (const w of fake.made) w.page = { h: 900, sc: 1 };
-      await vi.advanceTimersByTimeAsync(1000);
+      for (const w of fake.made) Object.assign(w, { page: { h: 900, sc: 1 }, paints: true });
+      await settled();
+      await pass(1);
       expect([sent(one!), sent(two!)]).toEqual([0, 0]); // an older DLL, or nothing measured yet: no limit
       writeFileSync(seenFile, "slot1 = 530\nslot1.tall = 2500\nslot2 = 400\n");
-      await vi.advanceTimersByTimeAsync(1000);
+      await pass(1);
       expect([sent(one!), sent(two!)]).toEqual([pageMaxHeight(2.5), 0]);
       expect(pageMaxHeight(2.5)).toBe(967); // 2.5 x 404 px, a little under the edge
       // moved in the dialog: the new place counts within seconds, not after half a minute of the old one
-      await vi.advanceTimersByTimeAsync(40_000);
+      await settled();
+      await pass(40);
       cockpit.setSettings({ slot: 1, y: -0.9 });
       writeFileSync(seenFile, "slot1 = 530\nslot1.tall = 3500\nslot2 = 400\n");
-      await vi.advanceTimersByTimeAsync(2000);
+      await pass(3);
       expect(sent(one!)).toBe(pageMaxHeight(3.5));
     } finally {
       vi.useRealTimers();
@@ -674,7 +705,8 @@ describe("the cockpit feed", () => {
       const seenFile = path.join(path.dirname(ini), "edexo_hud.seen");
       cockpit.setSettings({ enabled: true });
       const w = only(fake.made);
-      w.page = { h: 900, sc: 1 };
+      Object.assign(w, { page: { h: 900, sc: 1 }, paints: true });
+      await settled();
       const pass = async (seconds: number) => {
         for (let i = 0; i < seconds; i++) {
           clock += 1000;
@@ -739,7 +771,7 @@ describe("the cockpit feed", () => {
   });
 
   it("with `image = live`: draws the HUD page off screen and sends its frames down the pipe", async () => {
-    const { ini, pipe, fake, cockpit } = setup();
+    const { ini, pipe, fake, cockpit, drawn } = setup();
     writeFileSync(ini, "overlay = 1\nimage = live\n");
     cockpit.check();
     expect(fake.made).toHaveLength(1);
@@ -750,6 +782,7 @@ describe("the cockpit feed", () => {
     expect(path.basename(String(w.options.webPreferences.preload))).toBe("cockpitPreload.cjs");
     expect(w.options.webPreferences.additionalArguments).toEqual(["--edexo-cockpit-zoom=1.5"]);
     expect(w.options.transparent).toBe(true);
+    await drawn();
 
     const got = readFrame(pipe);
     await until(() => cockpit.state().clients === 1);
@@ -781,6 +814,152 @@ describe("the cockpit feed", () => {
     expect(said).toEqual(["+process-per-site", "-process-per-site"]);
   });
 
+  it("a page is seen once it has the game's data and its window the size asked for, not on the way there", async () => {
+    const { pipe, fake, cockpit } = setup();
+    cockpit.setSettings({ enabled: true });
+    const w = only(fake.made);
+    w.page = { h: 300, sc: 1, data: false };
+    const game = await dll(pipe, cockpit, 3);
+    const early = picture(1);
+    w.paint!(null, null, early); // the empty page at the size it starts with
+    await until(() => w.size[1] === 450);
+    w.paint!(null, null, early); // the right size, and still nothing in it
+    w.page = { h: 800, sc: 1 };
+    w.paint!(null, null, early);
+    await until(() => w.size[1] === 1200);
+    expect(early.copied).toBe(0);
+    w.repaints = 0;
+    await until(() => w.repaints > 0); // as asked for: it is asked to paint
+    w.paint!(null, null, picture(2));
+    await until(() => game.pictures().length === 1);
+    expect(game.pictures()).toEqual([[0, 2]]);
+    w.paint!(null, null, picture(3)); // and from here on as it changes
+    await until(() => game.pictures().length === 2);
+  });
+
+  it("a change of profile: out of sight first, and back behind the pictures of its new place", async () => {
+    const { pipe, fake, cockpit, drawn } = setup();
+    cockpit.setSettings({ enabled: true, slotMode: true, slots: [{ sections: ["jump"] }] });
+    expect(cockpit.setSettings({ hold: true })).toEqual({ ok: true, wait: 0 }); // no game: nothing to fade
+    cockpit.setSettings({ hold: false });
+    await drawn();
+    await new Promise((r) => setTimeout(r, 450));
+    /** What the DLL gets, in order: a picture by its slot, or "away" / "back". */
+    const got: string[] = [];
+    const sock = net.connect(pipe);
+    stops.push(() => sock.destroy());
+    sock.on("error", () => {});
+    let d = Buffer.alloc(0);
+    sock.on("data", (more) => {
+      d = Buffer.concat([d, more]);
+      while (d.length >= 24) {
+        const v = d.readUInt32LE(4), whole = (v === 2 ? 28 : 24) + d.readUInt32LE(20);
+        if (d.length < whole) return; // the picture follows its header
+        got.push(v === FRAME_VERSION_AWAY ? (d.readUInt32LE(8) ? "away" : "back") : `slot ${v === 2 ? d.readUInt32LE(24) + 1 : 1}`);
+        d = d.subarray(whole);
+      }
+    });
+    const hello = Buffer.alloc(8);
+    hello.writeUInt32LE(HELLO_MAGIC, 0);
+    hello.writeUInt32LE(3, 4);
+    sock.write(hello);
+    await until(() => cockpit.state().clients === 1);
+    await rest();
+    expect(cockpit.setSettings({ hold: true })).toEqual({ ok: true, wait: AWAY_FADE_MS });
+    await until(() => got.length === 1);
+    expect(got.splice(0)).toEqual(["away"]);
+    cockpit.setSettings({ slots: [{ sections: ["fss"], x: 1.5 }, { sections: ["ship"] }] });
+    cockpit.setSettings({ hold: false });
+    const [, one, two] = fake.made;
+    await until(() => one!.repaints > 0 && two!.repaints > 0);
+    one!.paint!(null, null, picture(1));
+    await new Promise((r) => setTimeout(r, 450));
+    expect(got).toEqual(["slot 1"]); // the other is not there yet
+    two!.paint!(null, null, picture(2));
+    await until(() => got.length >= 3);
+    expect(got.slice(0, 3)).toEqual(["slot 1", "slot 2", "back"]);
+
+    // The same pages somewhere else: drawn at once, but the DLL has to read first where they are now (every 300 ms).
+    got.length = 0;
+    cockpit.setSettings({ hold: true });
+    await until(() => got.includes("away"));
+    cockpit.setSettings({ slots: [{ x: 1.2 }, { x: 0.3 }] });
+    one!.repaints = two!.repaints = 0;
+    const since = performance.now();
+    cockpit.setSettings({ hold: false });
+    await until(() => one!.repaints > 0 && two!.repaints > 0);
+    one!.paint!(null, null, picture(3));
+    two!.paint!(null, null, picture(4));
+    await until(() => got.at(-1) === "back");
+    expect(performance.now() - since).toBeGreaterThan(380);
+  });
+
+  it("a launcher that never lets go, or a page that never gets there: the HUD is back by itself", async () => {
+    const { pipe, cockpit, drawn, fake } = setup();
+    cockpit.setSettings({ enabled: true });
+    await drawn();
+    const game = await listener(pipe, cockpit, 3);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const io = async () => {
+      for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    };
+    try {
+      cockpit.setSettings({ hold: true });
+      await io();
+      expect(game.got.splice(0).map((m) => m[1])).toEqual([1]);
+      only(fake.made).page = { h: 800, sc: 1, data: false };
+      await vi.advanceTimersByTimeAsync(4900 + 2900);
+      await io();
+      expect(game.got).toEqual([]);
+      await vi.advanceTimersByTimeAsync(300);
+      await io();
+      expect(game.got.map((m) => m[1])).toEqual([0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("comes back to a place at the size it had there; the numbers of the last place do not count for the new one", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      let clock = 1_000_000;
+      const { ini, fake, cockpit } = setup({ now: () => clock });
+      const seenFile = path.join(path.dirname(ini), "edexo_hud.seen");
+      const pass = async (seconds: number) => {
+        for (let i = 0; i < seconds; i++) {
+          clock += 1000;
+          await vi.advanceTimersByTimeAsync(1000);
+          await rest();
+        }
+      };
+      const ship = [{ sections: ["jump"], x: 0.2 }], scanner = [{ sections: ["fss"], x: 1.4 }];
+      const go = async (slots: unknown) => {
+        cockpit.setSettings({ enabled: true, slotMode: true, slots });
+        fake.made.at(-1)!.paints = true;
+        await settled();
+      };
+      await go(ship);
+      writeFileSync(seenFile, "slot1 = 404\nslot1.tall = 2000\n");
+      await pass(3);
+      expect(fake.made[0]!.zooms).toEqual([2]); // Detail 2
+      await settled();
+      await go(scanner);
+      expect(zoomOf(fake.made[1]!)).toBe(2); // its size is not known yet: as it was
+      await pass(1); // the file still has the ship's numbers
+      writeFileSync(seenFile, "slot1 = 202\nslot1.tall = 1000\n");
+      await pass(3);
+      expect(fake.made[1]!.zooms).toEqual([1.01]);
+      await settled();
+      await go(ship);
+      expect([zoomOf(fake.made[2]!), ...fake.made[2]!.size]).toEqual([2, 808, 1334]);
+      expect(fake.made[2]!.scripts.some((c) => c.includes(`"maxHeight":${pageMaxHeight(2)}`))).toBe(true);
+      await go(scanner);
+      expect(zoomOf(fake.made[3]!)).toBe(1.01);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("makes the pages anew when their process went away, half a minute later", () => {
     let t = 1_000_000;
     const { ini, fake, cockpit } = setup({ now: () => t });
@@ -797,9 +976,10 @@ describe("the cockpit feed", () => {
   });
 
   it("a DLL connecting later gets the last frame at once", async () => {
-    const { ini, pipe, fake, cockpit } = setup();
+    const { ini, pipe, fake, cockpit, drawn } = setup();
     writeFileSync(ini, "image = live\n");
     cockpit.check();
+    await drawn();
     const first = readFrame(pipe);
     await until(() => cockpit.state().clients === 1);
     only(fake.made).paint!(null, null, { getSize: () => ({ width: 1, height: 1 }), toBitmap: () => Buffer.from([9, 9, 9, 9]) });
@@ -854,13 +1034,14 @@ describe("the cockpit feed", () => {
   });
 
   it("HUD slots: a page per slot; a slot's frames reach only a DLL that said hello", async () => {
-    const { pipe, fake, cockpit } = setup();
+    const { pipe, fake, cockpit, drawn } = setup();
     cockpit.setSettings({ enabled: true, slotMode: true, addSlot: true, taken: ["fss", "jump"] });
     expect(cockpit.state().pages).toEqual([
       { slot: 1, page: "/hud-overlay.html?s=fss,jump&cockpit=1" },
       { slot: 2, page: "/hud-overlay.html?s=bodies&cockpit=1" },
     ]);
     expect(fake.made).toHaveLength(2);
+    await drawn();
     const [one, two] = fake.made;
     // an older DLL: no hello, slot 1 only
     const old = net.connect(pipe);
@@ -989,8 +1170,9 @@ describe("the cockpit feed", () => {
   });
 
   it("a hidden HUD's pictures are not copied and sent; back in sight every page is painted anew", async () => {
-    const { pipe, fake, cockpit } = setup();
+    const { pipe, fake, cockpit, drawn } = setup();
     cockpit.setSettings({ enabled: true });
+    await drawn();
     const w = only(fake.made);
     const game = await dll(pipe, cockpit, 3);
     w.paint!(null, null, picture(1));
@@ -1013,8 +1195,9 @@ describe("the cockpit feed", () => {
   });
 
   it("a DLL still busy with the last picture gets no more meanwhile, then the newest", async () => {
-    const { pipe, fake, cockpit } = setup();
+    const { pipe, fake, cockpit, drawn } = setup();
     cockpit.setSettings({ enabled: true });
+    await drawn();
     const w = only(fake.made);
     const game = await dll(pipe, cockpit, 3, true);
     w.paint!(null, null, picture(1, 1000));
@@ -1031,8 +1214,9 @@ describe("the cockpit feed", () => {
   });
 
   it("two games, one of them slow: the quick one gets every picture, the slow one the last of what it missed", async () => {
-    const { pipe, fake, cockpit } = setup();
+    const { pipe, fake, cockpit, drawn } = setup();
     cockpit.setSettings({ enabled: true });
+    await drawn();
     const w = only(fake.made);
     const quick = await dll(pipe, cockpit, 3);
     const slow = await dll(pipe, cockpit, 3, true);
@@ -1048,8 +1232,9 @@ describe("the cockpit feed", () => {
   });
 
   it("a hello of version 1 opens no slots", async () => {
-    const { pipe, fake, cockpit } = setup();
+    const { pipe, fake, cockpit, drawn } = setup();
     cockpit.setSettings({ enabled: true, slotMode: true, addSlot: true, taken: ["fss", "jump"] });
+    await drawn();
     const game = await dll(pipe, cockpit, 1);
     fake.made[1]!.paint!(null, null, picture(2));
     fake.made[0]!.paint!(null, null, picture(1));
@@ -1131,6 +1316,41 @@ describe("the cockpit feed", () => {
     expect(cleanCockpitSettings({ enabled: true }, off).hideFocus).toBe(false);
   });
 
+  it("goes with the game's own brightness when asked to, and keeps the commander's own for later", () => {
+    let game: number | null = 0.5;
+    const { ini, cockpit } = setup({ getGameLight: () => game });
+    const lines = () => [...readFileSync(ini, "utf8").matchAll(/^(\S*brightness) = (\S+)/gm)].map((m) => `${m[1]} ${m[2]}`);
+    cockpit.setSettings({ enabled: true, slotMode: true, slots: [{ brightness: 1.2 }, { brightness: 0.8, sections: ["jump"] }] });
+    expect(lines()).toEqual(["brightness 1.2", "slot2.brightness 0.8"]);
+    expect(cockpit.getSettings().gameLight).toBe(false);
+    cockpit.setSettings({ gameLight: true });
+    expect(lines()).toEqual(["brightness 0.6", "ownbrightness 1.2", "slot2.brightness 0.4", "slot2.ownbrightness 0.8"]);
+    // Turned down in the game: at the next look. Not to black, and as it was where the game's cannot be told.
+    game = 0.25;
+    cockpit.check();
+    expect(lines()[0]).toBe("brightness 0.3");
+    game = 0;
+    cockpit.check();
+    expect(lines()[0]).toBe("brightness 0.12");
+    game = null;
+    cockpit.check();
+    expect(lines()[0]).toBe("brightness 1.2");
+    game = 0.5;
+    cockpit.check();
+    // The launcher shows and changes the commander's own.
+    expect(cockpit.getSettings().slots.map((s) => s.brightness)).toEqual([1.2, 0.8]);
+    cockpit.setSettings({ slot: 1, brightness: 1 });
+    expect(lines().slice(0, 2)).toEqual(["brightness 0.5", "ownbrightness 1"]);
+    // Nothing changed: the file is left alone.
+    const kept = readFileSync(ini, "utf8");
+    rmSync(ini);
+    writeFileSync(ini, kept);
+    cockpit.check();
+    expect(readFileSync(ini, "utf8")).toBe(kept);
+    cockpit.setSettings({ gameLight: false });
+    expect(lines()).toEqual(["brightness 1", "slot2.brightness 0.8"]);
+  });
+
   it("a tall page is drawn smaller, so the DLL still takes its picture, and sharp again once it is short", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
@@ -1163,9 +1383,10 @@ describe("the cockpit feed", () => {
   });
 
   it("a picture larger than the DLL takes is not sent: the DLL would hang up, and every slot's HUD with it", async () => {
-    const { ini, pipe, fake, cockpit } = setup();
+    const { ini, pipe, fake, cockpit, drawn } = setup();
     writeFileSync(ini, "image = live\n");
     cockpit.check();
+    await drawn();
     const sock = net.connect(pipe);
     let bytes = 0;
     sock.on("data", (d) => (bytes += d.length));

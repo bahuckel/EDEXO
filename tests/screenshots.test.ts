@@ -7,10 +7,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, wri
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HOLD_KEY, holdKeyOf } from "../src/client/launcher/holdKey.js";
 import { stampCorners } from "../src/client/pictureStamp.js";
-import { bmpBytes, cleanFormat, encodePicture, markedFolders, outputName, shotLines, sizeText } from "../src/client/screenshotEncode.js";
+import { bmpBytes, cleanFormat, dated, encodePicture, markedFolders, namedFor, outputName, shotLines, sizeText } from "../src/client/screenshotEncode.js";
 import { shotPhenomenon, shotSector } from "../src/server/routes/screenshotRoutes.js";
 import { createShotIndex, freeName, journalStartFromName, listImages, pictureFile, saveImage, shotEventsIn } from "../src/server/screenshotFiles.js";
 
@@ -93,6 +94,35 @@ describe("file names", () => {
     expect(shotLines(nsp, want)).toEqual(["Proto-Lagrange Cloud", "CMDR Jameson"]);
     expect(shotLines(nsp, want, true)).toEqual(["Proto-Lagrange Cloud · Albidum Gourd Mollusc", "CMDR Jameson"]);
     expect(shotLines({ ...nsp, plant: nsp.nsp }, want, true)).toEqual(["Proto-Lagrange Cloud", "CMDR Jameson"]);
+  });
+  it("names the file of a plant shot for its plant, then the place, without a date", () => {
+    const shot = { commander: null, system: "Leamuae BA-A f389", body: "Leamuae BA-A f389 A 1", lat: null, lon: null, atMs: 0, plant: "Bacterium Tela - Green" };
+    expect(namedFor(shot, true, "jpg")).toBe("Bacterium Tela - Green - Leamuae BA-A f389 A 1.jpg");
+    expect(namedFor(shot, false, "jpg")).toBeNull(); // a shot like any other
+    expect(namedFor({ ...shot, plant: null }, true, "jpg")).toBeNull();
+    expect(namedFor({ ...shot, system: "Sol", body: "Earth" }, true, "png")).toBe("Bacterium Tela - Green - Sol Earth.png");
+    expect(namedFor({ ...shot, system: null, body: null, plant: 'A:B "C"' }, true, "webp")).toBe("A_B _C_.webp");
+    // At a phenomenon every marked shot has its name; a plant shot what was scanned there.
+    const nsp = { ...shot, body: null, nsp: "Proto-Lagrange Cloud", plant: "Albidum Gourd Mollusc" };
+    expect(namedFor(nsp, false, "jpg")).toBe("Proto-Lagrange Cloud - Leamuae BA-A f389.jpg");
+    expect(namedFor(nsp, true, "jpg")).toBe("Albidum Gourd Mollusc - Leamuae BA-A f389.jpg");
+    expect(namedFor({ ...nsp, plant: null }, true, "jpg")).toBe("Proto-Lagrange Cloud - Leamuae BA-A f389.jpg");
+  });
+  it("puts the time it was taken into a JPEG, and leaves the picture and other formats alone", async () => {
+    const jpeg = await sharp({ create: { width: 8, height: 4, channels: 3, background: "#884422" } }).jpeg().toBuffer();
+    const at = new Date(2026, 11, 30, 7, 1, 25).getTime();
+    const out = Buffer.from(await dated(new Blob([new Uint8Array(jpeg)], { type: "image/jpeg" }), at).arrayBuffer());
+    const { exif, width, height } = await sharp(out).metadata();
+    expect([width, height]).toEqual([8, 4]);
+    expect(exif!.toString("latin1")).toContain("2026:12:30 07:01:25\0");
+    // As a reader finds it: the one entry of the first directory points to the second, whose one entry is DateTimeOriginal.
+    const tiff = exif!.subarray(6);
+    const second = tiff.readUInt32LE(tiff.readUInt32LE(4) + 10);
+    expect([tiff.readUInt16LE(second), tiff.readUInt16LE(second + 2), tiff.readUInt32LE(second + 6)]).toEqual([1, 0x9003, 20]);
+    expect(tiff.toString("latin1", tiff.readUInt32LE(second + 10), tiff.readUInt32LE(second + 10) + 19)).toBe("2026:12:30 07:01:25");
+    expect((await sharp(out).raw().toBuffer()).equals(await sharp(jpeg).raw().toBuffer())).toBe(true);
+    const png = new Blob(["x"], { type: "image/png" });
+    expect(dated(png, at)).toBe(png);
   });
   it("puts the marked ones in a folder of their own, by sector when asked", () => {
     expect(markedFolders(false, "Wregoe")).toEqual(["Marked"]);

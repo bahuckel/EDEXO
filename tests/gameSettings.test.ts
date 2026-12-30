@@ -181,6 +181,56 @@ describe("the draw distance", () => {
   });
 });
 
+describe("the size of a high-resolution screenshot", () => {
+  const xml = (n: string) => `<GraphicsOptions>\r\n\t<PresetName>Custom</PresetName>\r\n\t<HighResScreenCapScale>${n}</HighResScreenCapScale>\r\n</GraphicsOptions>\r\n`;
+  const now = () => text("Graphics", "Settings.xml");
+
+  it("goes into the game's Settings.xml while it is closed, beside the draw distance, and back to what was there", async () => {
+    put(xml("5"), "Graphics", "Settings.xml");
+    running = true;
+    expect(await settings.set({ shotScale: 2, drawDistance: 8 })).toMatchObject({ ok: true, shots: "waiting", draw: "waiting", shotsProblem: null });
+    expect(now()).toBe(xml("5"));
+    running = false;
+    await start();
+    await vi.waitFor(() => expect(now()).toBe(xml("2")));
+    expect(Number(drawn())).toBe(8);
+    expect((await settings.status()).shots).toBe("in");
+    // The graphics menu applied: the game writes its own again, and EDEXO its value once the game has closed.
+    put(xml("4"), "Graphics", "Settings.xml");
+    expect((await settings.status()).shots).toBe("waiting");
+    tellGame(false);
+    await vi.waitFor(() => expect(now()).toBe(xml("2")));
+    expect(await settings.set({ shotScale: 3 })).toMatchObject({ shots: "in", draw: "in" });
+    expect(now()).toBe(xml("3"));
+    expect((await settings.set({ shotScale: null })).shots).toBe("off");
+    expect(now()).toBe(xml("4"));
+    expect(Number(drawn())).toBe(8); // the other one is left in
+  });
+
+  it("goes back with a copy of the graphics, and says so when the file has no such line", async () => {
+    expect((await settings.set({ shotScale: 2 })).shots).toBe("missing");
+    put(xml("4"), "Graphics", "Settings.xml");
+    await settings.set({});
+    expect(now()).toBe(xml("2"));
+    await settings.copyNow();
+    const id = (await settings.status()).copies[0]!.id;
+    await settings.set({ shotScale: null });
+    expect(now()).toBe(xml("4"));
+    expect((await settings.putBack(id, "Graphics")).ok).toBe(true);
+    expect(now()).toBe(xml("4")); // today's choice: the game's own, not the 2 of the copy
+  });
+
+  it.runIf(process.platform === "win32")("one file that cannot be written does not keep the other from it", async () => {
+    put(xml("4"), "Graphics", "Settings.xml");
+    chmodSync(at("Graphics", "Custom.4.5.fxcfg"), 0o444);
+    const r = await settings.set({ shotScale: 2, drawDistance: 8 });
+    expect(r).toMatchObject({ ok: false, shots: "in", shotsProblem: null, draw: "waiting" });
+    expect(r.drawProblem).toContain("read-only");
+    expect(now()).toBe(xml("2"));
+    chmodSync(at("Graphics", "Custom.4.5.fxcfg"), 0o666);
+  });
+});
+
 describe("a run cut short", () => {
   const state = () => path.join(dir, "data", "game-settings.json");
   const cut = (change: (s: Record<string, unknown>) => void) => {
@@ -259,6 +309,17 @@ describe("the sky and the planets", () => {
     expect(readOverrideValue(override(), "GalaxyMap/High/StarInstanceCount")).toBe("32000");
     await settings.set({ sky: "off", planets: "off" });
     expect(override()).toBe(before);
+  });
+
+  it("so do less glare, no flares and no streaks, each on its own", async () => {
+    const at = (p: Parameters<typeof readOverrideValue>[1]) => readOverrideValue(override(), p);
+    await settings.set({ lessGlare: true, noStreaks: true });
+    expect([at("Bloom/Ultra/GlareScale"), at("Trails/High/EnableStarTrails"), at("LensFlares/High/Enabled")]).toEqual(["0.0225", "0", null]);
+    const r = await settings.set({ noFlares: true, lessGlare: false });
+    expect([at("Bloom/Ultra/GlareScale"), at("Trails/High/EnableStarTrails"), at("LensFlares/High/Enabled")]).toEqual([null, "0", "false"]);
+    expect(r.tweaks).toMatchObject({ lessGlare: false, noFlares: true, noStreaks: true });
+    await settings.set({ noFlares: false, noStreaks: false });
+    expect(override()).not.toMatch(/Bloom|LensFlares|Trails/);
   });
 
   it("leave a value of the commander's own alone, on and off, and name it", async () => {

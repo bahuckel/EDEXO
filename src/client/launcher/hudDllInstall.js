@@ -128,7 +128,7 @@ function row(f) {
   if (f.state === "not-loaded")
     acts.append(button("Put it back", "Have the game load EDEXO's DLL again (close the game first; what this changes is backed up).", () => act("install")));
   if (f.state === "installed" || f.state === "outdated" || f.state === "not-loaded")
-    acts.append(button("Uninstall", "Take out only what is EDEXO's (its DLL, and its lines in EDHM's d3dx.ini or its name in ED-UP's settings). Close the game first.", () => act("uninstall")));
+    acts.append(button("Uninstall", "Take out only what is EDEXO's (its DLL, and its lines in EDHM's d3dx.ini or its name in ED-UP's settings). An EDHM set aside for it goes back in. Close the game first.", () => act("uninstall")));
   acts.append(button("Open folder", "Open the game folder.", () => void post("/api/hud-dll/open", { dir: f.dir })));
   return li;
 }
@@ -184,6 +184,8 @@ export async function refresh() {
     status.textContent =
       "Close Elite Dangerous before Install or Uninstall. Once in, a newer one from an EDEXO update goes in by itself while the game is closed.";
   for (const f of st.folders) list.append(row(f));
+  const edhm = el("hudDllEdhm");
+  if (edhm) edhm.hidden = !st.folders.some((f) => f.way === "edhm");
   const failed = st.folders.find((f) => f.auto?.state === "failed");
   if (failed?.auto && el("hudDllMsg")?.hidden) say(`The DLL could not be updated by itself: ${failed.auto.note}`, true);
   if (st.folders.some((f) => f.auto?.state === "waiting")) again = window.setTimeout(() => void refresh(), 5_000);

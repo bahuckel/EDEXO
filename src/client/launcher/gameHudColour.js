@@ -4,11 +4,13 @@
   HUD (not while that one takes the game's), or one's own. The server writes it into the game's settings file and hands
   it to EDEXO's DLL (server/gameHudColour.ts): with the DLL in the running game it shows at once, without it from the
   game's next start. A colour of one's own counts from the first move in the palette: chosen, in the field beside it and
-  in the game at once, and kept as soon as it rests. With EDHM active the palette is off and says why.
+  in the game at once, and kept as soon as it rests. With EDHM active the palette is off and says why; which
+  of the two colours the HUD is switched above it, where EDHM is installed (server/edhmSwitch.ts).
 */
 import { GAME_THEME, GAME_THEME_LABEL } from "../../shared/appThemes";
 import { GAME_HUD_PRESETS } from "../../shared/gameHudColour";
 import { sendJson } from "../http";
+import { refresh as refreshDll } from "./hudDllInstall.js";
 import { HUD_PRESETS, readTheme } from "./hudSettings.js";
 
 const LS = "edexoGameHudColour";
@@ -16,7 +18,7 @@ const ORANGE = "#ff6f00";
 
 /** @typedef {"off" | "red" | "blue" | "yellow" | "follow" | "custom"} Mode */
 /** @typedef {{ mode: Mode, hex: string }} Choice */
-/** @typedef {{ ok?: boolean, message?: string, hex: string | null, own: boolean, old: boolean, edhm: string | null, pending: boolean, live: boolean, support: "default" | "undo" | "unsupported" }} Status */
+/** @typedef {{ ok?: boolean, message?: string, hex: string | null, own: boolean, old: boolean, edhm: string | null, by: "edhm" | "edexo" | null, pending: boolean, live: boolean, support: "default" | "undo" | "unsupported" }} Status */
 
 /** @type {{ mode: Mode, label: string, title: string }[]} */
 const SWATCHES = [
@@ -102,7 +104,7 @@ function showNote(s, message) {
   /** @type {string[]} */
   const lines = [];
   if (!s) lines.push("EDEXO's server did not answer; nothing was changed.");
-  else if (s.edhm) lines.push(`EDHM is active (${s.edhm}): it colours the HUD, so EDEXO leaves the game's colour alone. EDEXO can match it: pick "${GAME_THEME_LABEL}" as the colour in Overlay, Look, and in the app's Options, Look.`);
+  else if (s.edhm) lines.push(`EDHM is active (${s.edhm}): it colours the HUD, so EDEXO leaves the game's colour alone. To use EDEXO's colours, choose EDEXO above with the game closed. EDEXO can also match EDHM's: pick "${GAME_THEME_LABEL}" as the colour in Overlay, Look, and in the app's Options, Look.`);
   else {
     if (message) lines.push(message);
     else if (s.hex) lines.push(s.live ? "The game shows it now." : s.pending ? "Shows from the next game start." : "Set in the game's settings file.");
@@ -118,6 +120,10 @@ function render() {
   if (!box) return;
   const c = readChoice();
   const off = !!status?.edhm;
+  const by = /** @type {HTMLSelectElement | null} */ (el("gameHudBy"));
+  if (by && status?.by) by.value = status.by;
+  const edhm = el("gameHudEdhm");
+  if (edhm) edhm.hidden = !status?.by;
   box.innerHTML = "";
   for (const sw of SWATCHES) {
     const wrap = document.createElement("span");
@@ -216,12 +222,35 @@ export async function refresh() {
   // The colour picked and the file apart (EDEXO's HUD colour changed while the launcher was closed, EDHM went, or an
   // earlier EDEXO worked the colour out another way): written again, or taken out while EDHM is active.
   const want = hexOf(c);
-  if (!resting && status && !status.edhm && want && (status.old || status.hex !== want.toLowerCase())) return void choose(c);
+  if (!resting && status && !status.edhm && want && (status.old || status.hex !== want.toLowerCase())) return choose(c);
   showNote(status);
+}
+
+/** Who colours the game's HUD from its next start. @param {string} to */
+async function switchTo(to) {
+  /** @type {Status | null} */
+  let s = null;
+  try {
+    const r = await sendJson("/api/game-hud-colour/by", { to });
+    s = /** @type {Status} */ (await r.json());
+  } catch (e) {
+    s = null;
+  }
+  const said = s?.message ?? "EDEXO's server did not answer; nothing was changed.";
+  await refresh(); // the colour chosen goes in again with EDEXO, and the switch shows what is
+  void refreshDll();
+  const note = el("gameHudNote");
+  if (note && said) note.textContent = `${said} ${s?.ok ? note.textContent : ""}`.trim();
 }
 
 export function start() {
   if (!el("gameHudSwatches")) return;
+  const by = /** @type {HTMLSelectElement | null} */ (el("gameHudBy"));
+  by?.addEventListener("change", async () => {
+    by.disabled = true;
+    await switchTo(by.value);
+    by.disabled = false;
+  });
   const pick = /** @type {HTMLInputElement | null} */ (el("gameHudHex"));
   const text = /** @type {HTMLInputElement | null} */ (el("gameHudHexText"));
   pick?.addEventListener("input", () => own(pick.value.toLowerCase()));

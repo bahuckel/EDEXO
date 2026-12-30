@@ -634,6 +634,7 @@ export function App() {
             onNotableClick={openNotableQuick}
             onNotableHover={hoverNotableQuick}
             notableValue={notableValue}
+            route={scanRoute.keys}
           />
           {selected ? (
             <BodyPane

@@ -15,6 +15,7 @@ import path from "node:path";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import {
+  betterHudDll,
   HUD_DLL,
   hudDllGameFolders,
   hudDllInUse,
@@ -88,12 +89,6 @@ export interface HudDllAutoUpdate {
   stop(): void;
 }
 
-/** Of EDEXO's DLL still lying in the folder and this app's: a newer build or a developer's own there is kept. */
-function betterOf(there: string, bundled: string): string {
-  if (!statSync(there, { throwIfNoEntry: false })) return bundled;
-  return ["older", "no-extra"].includes(hudDllUpdate(there, bundled)) ? there : bundled;
-}
-
 export function createHudDllAutoUpdate(
   o: {
     bundled?: string | null;
@@ -139,7 +134,7 @@ export function createHudDllAutoUpdate(
       held.push(holds);
       return true;
     }
-    const r = installHudDll(dir, back ? betterOf(path.join(dir, HUD_DLL), dll) : dll, now());
+    const r = installHudDll(dir, back ? betterHudDll(path.join(dir, HUD_DLL), dll) : dll, now());
     if (r.ok) {
       updated.set(dir, { at: now(), back });
       pushedOut.delete(dir);

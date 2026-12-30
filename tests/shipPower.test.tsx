@@ -111,8 +111,35 @@ describe("the Power panel", () => {
     expect(m.host.querySelectorAll(".eng-power__seg.is-off")).toHaveLength(1);
     const full = [...m.host.querySelectorAll<HTMLElement>(".eng-power__full")].map((x) => parseFloat(x.style.left));
     expect(full.every((x) => x > 97 && x < 98.5)).toBe(true); // 100 / 102.2
-    expect(text).toContain("Switched off in outfitting: Auto Field-Maintenance Unit 5A");
-    expect(text).toContain("6 × Shield Booster 0A 1.50"); // the same ones together
+    m.unmount();
+  });
+
+  it("lists what draws power by priority: a card each, a line a module, the largest first", () => {
+    const m = show(modulesOf("armed"));
+    const cards = [...m.host.querySelectorAll(".eng-power__cards > section")].map((c) => ({
+      name: c.getAttribute("aria-label"),
+      over: c.className,
+      lists: [...c.querySelectorAll("ul")].map((ul) => [...ul.children].map((li) => [...li.children].map((x) => x.textContent))),
+      when: c.querySelector(".eng-power__when")?.textContent ?? null,
+    }));
+    expect(cards.map((c) => c.name)).toEqual(["Priority 1", "Priority 2", "Priority 3", "Priority 4", "Priority 5", "Switched off"]);
+    expect(cards.map((c) => c.over)).toEqual(["", "", "", "", "is-over", "is-out"]);
+    const lines = cards.flatMap((c) => c.lists.flat());
+    // The same ones together, with what they draw together.
+    expect(lines.filter((l) => l[0]!.startsWith("Shield Booster"))).toEqual([["Shield Booster 0A × 6", "9.00"]]);
+    expect(cards.at(-1)!.lists).toEqual([[["Auto Field-Maintenance Unit 5A", expect.stringMatching(/^\d+\.\d\d$/)]]]);
+    for (const list of cards.flatMap((c) => c.lists)) {
+      const mw = list.map((l) => Number(l[1]));
+      expect(mw).toEqual([...mw].sort((a, b) => b - a));
+    }
+    // Each module once: the lines make what the ship draws, and what is switched off.
+    const own = powerOf(modulesOf("armed"));
+    const off = own.uses.filter((u) => !u.on).reduce((s, u) => s + u.mw, 0);
+    expect(lines.reduce((s, l) => s + Number(l[1]), 0)).toBeCloseTo(own.deployed.total + off, 0);
+    // The weapons in a list of their own, named as such.
+    const guns = cards.filter((c) => c.when);
+    expect(guns.length).toBeGreaterThan(0);
+    for (const c of guns) expect([c.when, c.lists.length <= 2]).toEqual(["Only with the hardpoints out", true]);
     m.unmount();
   });
 

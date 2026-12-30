@@ -212,8 +212,27 @@ export function createEddnCollector(deps: CollectorDeps): EddnCollector {
       }
       for (const k of Array.isArray(j.kept) ? (j.kept as KeptBody[]) : [])
         if (k?.body?.key) kept.set(k.body.key, { ...k, software: Array.isArray(k.software) ? k.software : [], codex: Array.isArray(k.codex) ? k.codex : [] });
+      // The file says the same few thousand names over and over: each is kept once.
+      const texts = new Map<string, string>();
+      const once = <T extends string | null>(s: T): T => {
+        if (typeof s !== "string") return s;
+        const had = texts.get(s);
+        if (had === undefined) texts.set(s, s);
+        return (had ?? s) as T;
+      };
       for (const r of Array.isArray(j.codexRows) ? (j.codexRows as CodexRow[]) : [])
-        if (r?.token) codexRows.set(`${r.token}|${r.systemId64}|${r.body ?? ""}`, r);
+        if (r?.token)
+          codexRows.set(`${r.token}|${r.systemId64}|${r.body ?? ""}`, {
+            ...r,
+            token: once(r.token),
+            name: once(r.name),
+            category: once(r.category),
+            region: once(r.region),
+            systemId64: once(r.systemId64),
+            system: once(r.system),
+            body: once(r.body),
+            lastAt: r.lastAt === r.firstAt ? r.firstAt : r.lastAt,
+          });
       for (const f of Array.isArray(j.codexFirsts) ? (j.codexFirsts as unknown[]) : []) if (typeof f === "string") codexFirsts.add(f);
       for (const r of Array.isArray(j.removed) ? (j.removed as unknown[]) : []) if (typeof r === "string") forget(r);
       scorer.restore(j.score as { daily?: unknown; ids?: unknown; uploaders?: unknown });

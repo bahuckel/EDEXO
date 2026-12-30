@@ -291,7 +291,7 @@ export function buildSnapshot(
     sharedExomastery: bootLoading ? null : buildSharedExomasterySummary(db),
     shipProximity: bootLoading
       ? null
-      : buildShipProximity(store.currentBodyKey, focusAddr, recsForPrimary, bodies),
+      : buildShipProximity(store.currentBodyKey, focusAddr, recsForPrimary, bodies, notableBodies),
     journalSystems,
     bodies,
     speciesCount: db.species.length,

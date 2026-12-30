@@ -32,7 +32,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileCrc32, listZip, readZipEntry, verifyZipEntry, ZipWriter, type ZipEntry } from "./backupZip.js";
+import { fileCrc32, listZip, MAX_ENTRIES, readZipEntry, ZipWriter, type ZipEntry } from "./backupZip.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
 
@@ -113,6 +113,9 @@ export function appDataExclusion(rel: string, s: Pick<BackupSettings, "includeKe
   if (top === ".edexo-cache") return "cache (rebuilt from the journals)";
   if (top === "diag") return "diagnostics";
   if (top === RESTORE_PENDING_DIR || top.startsWith(BEFORE_RESTORE_PREFIX)) return "an earlier restore";
+  // The DLL's settings and the scanner's list go in. What it records beside them (pictures, frame logs) can be tens of
+  // thousands of files, more than a zip holds.
+  if (top === "hud-dll" && !/^hud-dll\/[^/]+\.(ini|tsv|json)$/i.test(inner)) return "the cockpit HUD's recordings and logs (this PC only)";
   if (top === "update") return "a downloaded update (fetched again)";
   // The galaxy map's opening data and the Boxels index (1.4.4): built again from the galaxy index when missing.
   if (inner.startsWith("galaxy/map-cache/")) return "cache (rebuilt from the galaxy index)";
@@ -323,6 +326,15 @@ export async function runBackup(src: BackupSources, settings: BackupSettings, no
     else appFiles.push(f);
   }
 
+  const files = journalAll.length + appFiles.length;
+  // Known before anything is written: the whole run would be for nothing. The exports and the manifest go in too.
+  if (files + 10 > MAX_ENTRIES) {
+    const per = new Map<string, number>();
+    for (const f of appFiles) per.set(f.rel.split("/")[0]!, (per.get(f.rel.split("/")[0]!) ?? 0) + 1);
+    const most = [...per].sort((a, b) => b[1] - a[1])[0];
+    throw new Error(`${files} files are more than one backup holds (${MAX_ENTRIES})${most ? `; ${most[1]} of them are in ${most[0]}` : ""}.`);
+  }
+
   // What earlier backups already hold, newest first: an unchanged file is copied from there.
   const reusable = new Map<string, { zip: string; entry: ZipEntry }>();
   for (const b of (await listBackups(folder)).reverse()) {
@@ -337,8 +349,7 @@ export async function runBackup(src: BackupSources, settings: BackupSettings, no
     Size and a time to 2 s say a file is unchanged only for one that is only ever appended to: a journal
     (every write makes it longer). A settings file or Status.json rewritten at the same length inside one
     2 s slot was copied from the old backup, stale, and carried forward (code review, 2026-10-14). Those
-    are compared by their CRC, read from the file itself; cheaper than the inflate the old entry's own
-    check already costs.
+    are compared by their CRC, read from the file itself.
   */
   const appendOnly = (name: string) => /^journals\/Journal\..+\.log$/i.test(name);
   const sameAsSource = async (name: string, f: { abs: string; size: number }, e: ZipEntry) => {
@@ -350,7 +361,7 @@ export async function runBackup(src: BackupSources, settings: BackupSettings, no
       return false; // unreadable now: compressed fresh, where its error is reported
     }
   };
-  /** Copy from an earlier backup when that entry is this very file and still reads back; else compress. */
+  /** Copy from an earlier backup when that entry is this very file and still sound; else compress. */
   const add = async (name: string, f: { abs: string; size: number; mtimeMs: number }) => {
     const r = reusable.get(name);
     // Zip times are local and to 2 s, so "the same time" is within 2 s.
@@ -359,9 +370,8 @@ export async function runBackup(src: BackupSources, settings: BackupSettings, no
       r.entry.size === f.size &&
       Math.abs(r.entry.mtime.getTime() - f.mtimeMs) < 2000 &&
       (await sameAsSource(name, f, r.entry)) &&
-      (await verifyZipEntry(r.zip, r.entry))
+      (await zip.addCopy(name, r.zip, r.entry))
     ) {
-      await zip.addCopy(name, r.zip, r.entry);
       reused++;
       return;
     }

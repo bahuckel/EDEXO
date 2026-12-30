@@ -1,11 +1,14 @@
 /**
  * The game's graphics beyond its own menu: how far away rocks and plants are drawn, a fuller sky, planets that sharpen
- * faster. The values live in two of the game's own settings files, edited as text here so that everything else in them,
- * comments and line ends included, stays as it is:
+ * faster, less glare, no lens flares or star streaks, smaller high-resolution screenshots. The values live in three of
+ * the game's own settings files, edited as text here so that everything else in them, comments and line ends included,
+ * stays as it is:
  *
  *   - `Custom.<version>.fxcfg`, the graphics menu's Custom preset: LODDistanceScale, the draw distance (1 in the menu's
  *     Ultra). The game writes the file itself when the menu is applied and starts a new one with each version, so the
  *     value is put in again when it is gone (server/gameSettings.ts).
+ *   - `Settings.xml`, which the game writes with its graphics menu too: HighResScreenCapScale, how many times the screen a
+ *     high-resolution screenshot is.
  *   - `GraphicsConfigurationOverride.xml`, read once when the game starts and never written by it. It replaces single
  *     values of the game's GraphicsConfiguration.xml, by their place in it: section, quality level, name.
  */
@@ -20,14 +23,24 @@ export type SkyLevel = (typeof SKY_LEVELS)[number];
 export const PLANET_LEVELS = ["off", "faster", "sharper"] as const;
 export type PlanetLevel = (typeof PLANET_LEVELS)[number];
 
+/** Times the screen, in width and in height. The game's own: 4. */
+export const SHOT_SCALES = [2, 3] as const;
+export type ShotScale = (typeof SHOT_SCALES)[number];
+
 export interface GameTweaks {
   /** null: the game's own. */
   drawDistance: DrawDistance | null;
   sky: SkyLevel;
   planets: PlanetLevel;
+  /** About half the glow around stars and lights. */
+  lessGlare: boolean;
+  noFlares: boolean;
+  noStreaks: boolean;
+  /** null: the game's own. */
+  shotScale: ShotScale | null;
 }
 
-export const NO_TWEAKS: GameTweaks = { drawDistance: null, sky: "off", planets: "off" };
+export const NO_TWEAKS: GameTweaks = { drawDistance: null, sky: "off", planets: "off", lessGlare: false, noFlares: false, noStreaks: false, shotScale: null };
 
 /** `v` as far as it is one of ours, the rest from `base`. */
 export function readTweaks(v: unknown, base: GameTweaks = NO_TWEAKS): GameTweaks {
@@ -37,6 +50,10 @@ export function readTweaks(v: unknown, base: GameTweaks = NO_TWEAKS): GameTweaks
     drawDistance: one<DrawDistance | null>([null, ...DRAW_DISTANCES], o.drawDistance, base.drawDistance),
     sky: one(SKY_LEVELS, o.sky, base.sky),
     planets: one(PLANET_LEVELS, o.planets, base.planets),
+    lessGlare: one([true, false], o.lessGlare, base.lessGlare),
+    noFlares: one([true, false], o.noFlares, base.noFlares),
+    noStreaks: one([true, false], o.noStreaks, base.noStreaks),
+    shotScale: one<ShotScale | null>([null, ...SHOT_SCALES], o.shotScale, base.shotScale),
   };
 }
 
@@ -57,25 +74,37 @@ const PLANETS: Record<PlanetLevel, Record<string, number>> = {
   faster: { "Planets/WorkPerFrame": 512 },
   sharper: { "Planets/WorkPerFrame": 512, "Planets/TextureSize": 4096, "Planets/TexturePoolBudget": 160 },
 };
+/** The game's own: 0.04, on High 0.055. */
+const GLARE = { "Bloom/GlareScale": 0.0225 };
+const FLARES = { "LensFlares/Enabled": "false" };
+const STREAKS = { "Trails/EnableStarTrails": 0 };
+/** The levels that have the value; the one named Off has none of the glare, the flares and the streaks. */
 const LEVELS: Record<string, readonly string[]> = {
   GalaxyMap: ["Low", "Medium", "High"],
   GalaxyBackground: ["Low", "Medium", "High"],
   Planets: ["Low", "Medium", "High", "Ultra"],
+  Bloom: ["Medium", "High", "Ultra"],
+  LensFlares: ["Low", "Medium", "High"],
+  Trails: ["Low", "Medium", "High"],
 };
+/** Where less is what was asked for. */
+const LOWER = new Set(["Bloom", "Trails"]);
 
 /**
  * What the override file should hold. `game`: the game's own GraphicsConfiguration.xml when it is at hand; what it does
- * not have (an update took it out), or has at least as high already, is left out.
+ * not have (an update took it out), or has already, or better, is left out.
  */
-export function overrideValues(t: Pick<GameTweaks, "sky" | "planets">, game: string | null = null): Map<ValuePath, string> {
+export function overrideValues(t: Partial<GameTweaks>, game: string | null = null): Map<ValuePath, string> {
   const out = new Map<ValuePath, string>();
-  for (const [at, value] of Object.entries({ ...SKY[t.sky], ...PLANETS[t.planets] })) {
+  const all = { ...SKY[t.sky ?? "off"], ...PLANETS[t.planets ?? "off"], ...(t.lessGlare && GLARE), ...(t.noFlares && FLARES), ...(t.noStreaks && STREAKS) };
+  for (const [at, value] of Object.entries<string | number>(all)) {
     const [section, name] = at.split("/") as [string, string];
     for (const level of LEVELS[section]!) {
       const path: ValuePath = `${section}/${level}/${name}`;
       if (game) {
         const own = readOverrideValue(game, path);
-        if (own == null || !(Number(own) < value)) continue;
+        const there = typeof value === "string" ? own?.toLowerCase() === value : LOWER.has(section) ? !(Number(own) > value) : !(Number(own) < value);
+        if (own == null || there) continue;
       }
       out.set(path, String(value));
     }
@@ -201,6 +230,13 @@ export const lodText = (d: number): string => d.toFixed(6);
 export const readLod = (fxcfg: string): string | null => LOD.exec(fxcfg)?.[2]?.trim() ?? null;
 
 export const withLod = (fxcfg: string, value: string): string => fxcfg.replace(LOD, (_m, a: string, _v, b: string) => a + value + b);
+
+const SHOT = /(<HighResScreenCapScale>)([^<]*)(<\/HighResScreenCapScale>)/i;
+
+/** How many times the screen a high-resolution screenshot is, as Settings.xml has it; null when it does not say. */
+export const readShotScale = (xml: string): string | null => SHOT.exec(xml)?.[2]?.trim() ?? null;
+
+export const withShotScale = (xml: string, value: string): string => xml.replace(SHOT, (_m, a: string, _v, b: string) => a + value + b);
 
 /** The newest version's file among these names ("Custom.4.5.fxcfg"); null when there is none. */
 export function newestCustom(names: readonly string[]): string | null {

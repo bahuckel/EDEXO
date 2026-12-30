@@ -3,7 +3,7 @@
  * the hardpoints in and out (shared/shipPower.ts). Past 100 % the priorities the game switches off are marked and named.
  * Below it, closed at first: every priority's modules, and every plant the ship can take with its output.
  */
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { shipPower, type PowerLoad, type PowerModule, type PowerUse, type ShipPower } from "@shared/shipPower";
 import type { ShipStatsData } from "@shared/shipStats";
 import { withValues, type Engineered } from "./buildValues";
@@ -31,15 +31,17 @@ function names(data: EngData, uses: readonly PowerUse[]): string {
   return [...n].map(([name, k]) => (k > 1 ? `${k} × ${name}` : name)).join(", ");
 }
 
-/** The same module at the same draw once, with how many: six shield boosters are one entry. */
-function alike(uses: readonly PowerUse[]): { use: PowerUse; count: number }[] {
-  const out: { use: PowerUse; count: number }[] = [];
+/** The same module at the same draw once, with how many: six shield boosters are one entry. The largest first. */
+function alike(uses: readonly PowerUse[]): { use: PowerUse; count: number; mw: number }[] {
+  const out: { use: PowerUse; count: number; mw: number }[] = [];
   for (const u of uses) {
     const same = out.find((x) => x.use.item === u.item && x.use.mw.toFixed(2) === u.mw.toFixed(2));
-    if (same) same.count++;
-    else out.push({ use: u, count: 1 });
+    if (same) {
+      same.count++;
+      same.mw += u.mw;
+    } else out.push({ use: u, count: 1, mw: u.mw });
   }
-  return out;
+  return out.sort((a, b) => b.mw - a.mw);
 }
 
 function Line({ label, load, output, scale }: { label: string; load: PowerLoad; output: number; scale: number }) {
@@ -90,52 +92,60 @@ function Verdict({ data, power }: { data: EngData; power: ShipPower }) {
   );
 }
 
+/** Modules by name with what they draw, a line each. */
+function Draws({ data, uses, title }: { data: EngData; uses: readonly PowerUse[]; title?: string }) {
+  if (!uses.length) return null;
+  return (
+    <>
+      {title ? <p className="tiny dim eng-power__when">{title}</p> : null}
+      <ul>
+        {alike(uses).map(({ use, count, mw: together }) => (
+          <li key={use.slot} title={count > 1 ? `${mw(use.mw)} each` : undefined}>
+            <span>
+              {itemName(data, use.item)}
+              {count > 1 ? <span className="dim"> × {count}</span> : null}
+            </span>
+            <span>{together.toFixed(2)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** A card a priority, in the colour it has on the lines above, and one for what is switched off in outfitting. */
 function Priorities({ data, power }: { data: EngData; power: ShipPower }) {
   const off = power.uses.filter((u) => !u.on);
   return (
     <details className="eng-power__more">
       <summary>What draws power, by priority</summary>
-      <table className="eng-engs eng-power__table">
-        <thead>
-          <tr>
-            <th scope="col">Priority</th>
-            <th scope="col">Modules, MW</th>
-            <th scope="col" className="eng-num">
-              Together
-            </th>
-            <th scope="col" className="eng-num">
-              Adds up to
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {power.deployed.groups.map((g) => (
-            <tr key={g.priority} className={g.runs ? "" : "is-over"}>
-              <th scope="row">{g.priority}</th>
-              <td>
-                {alike(power.uses.filter((u) => u.on && u.priority === g.priority)).map(({ use: u, count }, i) => (
-                  <Fragment key={u.slot}>
-                    {i ? " · " : ""}
-                    {count > 1 ? `${count} × ` : ""}
-                    {itemName(data, u.item)} <span className="dim">{u.mw.toFixed(2)}</span>
-                    {u.deployedOnly ? (
-                      <span className="dim" title="Draws only with the hardpoints out">
-                        *
-                      </span>
-                    ) : null}
-                  </Fragment>
-                ))}
-              </td>
-              <td className="eng-num">{mw(g.mw)}</td>
-              <td className="eng-num">{pct(g.upTo, power.output)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="dim tiny">
-        1 stays on longest, 5 goes first. * only with the hardpoints out.
-        {off.length ? ` Switched off in outfitting: ${off.map((u) => `${itemName(data, u.item)} (${mw(u.mw)})`).join(", ")}.` : ""}
-      </p>
+      <div className="eng-power__cards">
+        {power.deployed.groups.map((g) => {
+          const uses = power.uses.filter((u) => u.on && u.priority === g.priority);
+          return (
+            <section key={g.priority} className={g.runs ? "" : "is-over"} aria-label={`Priority ${g.priority}`}>
+              <h4>
+                <span className={`eng-power__no is-p${g.priority}`}>{g.priority}</span>
+                <span>{mw(g.mw)}</span>
+                <span className="dim" title="This priority and those before it, of what the plant gives, with the hardpoints out">
+                  up to {pct(g.upTo, power.output)}
+                </span>
+              </h4>
+              <Draws data={data} uses={uses.filter((u) => !u.deployedOnly)} />
+              <Draws data={data} uses={uses.filter((u) => u.deployedOnly)} title="Only with the hardpoints out" />
+            </section>
+          );
+        })}
+        {off.length ? (
+          <section className="is-out" aria-label="Switched off">
+            <h4>
+              <span>Switched off in outfitting</span>
+            </h4>
+            <Draws data={data} uses={off} />
+          </section>
+        ) : null}
+      </div>
+      <p className="dim tiny">In MW. Priority 1 stays on longest, 5 goes first.</p>
     </details>
   );
 }

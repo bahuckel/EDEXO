@@ -116,6 +116,7 @@ beforeEach(() => {
       setAimOverlay: async ({ on }: { on: boolean }) => ({ on }),
       getCockpitHud: async () => ({ ...app.cockpit }),
       setCockpitHud: async (patch: Record<string, unknown>) => {
+        if ("hold" in patch) app.calls.push({ what: patch.hold ? "out of sight" : "back" });
         if (patch.slots) did("cockpit");
         if ("screen" in patch) app.screens.push(patch.screen);
         app.cockpit = cleanCockpitSettings(patch, app.cockpit);
@@ -262,6 +263,20 @@ describe("a HUD profile for each ship and vehicle", () => {
 });
 
 describe("a HUD profile on foot, for a suit and for a scanner", () => {
+  it("has the cockpit HUD out of sight from before its slots change until after, also when they could not be set", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter("explorer_nx", { screen: DSS });
+    await create();
+    const cockpit = () => app.calls.splice(0).map((c) => c.what).filter((w) => ["out of sight", "cockpit", "back"].includes(w));
+    cockpit();
+    await enter("explorer_nx");
+    expect(cockpit()).toEqual(["out of sight", "cockpit", "back"]);
+    app.breakAt = "cockpit";
+    await enter("explorer_nx", { screen: DSS });
+    expect(cockpit()).toEqual(["out of sight", "back"]);
+  });
+
   const box = (key: string) => el<HTMLSelectElement>("hudProfShip-" + key);
   const chosen = (key: string) => box(key).selectedOptions[0]!.text;
 

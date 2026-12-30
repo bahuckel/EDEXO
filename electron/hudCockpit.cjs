@@ -66,15 +66,35 @@ const GONE_REST_MS = 30_000;
   the HUD's Size setting (the windows widen by it too); looked at once a second.
 */
 const FIT_MS = 1000;
+/*
+  A page is seen only once it is as it stays: loaded, with the game's data in it, at its zoom and its size. Before that it
+  is an empty page at the starting size, then each step to its own, and with a change of profile the HUD jumped about for a
+  second. Until then the picture from before stands; after a change of profile the HUD is away until every page is there.
+  A page that does not get there is shown as it is after SETTLE_MOST_MS.
+*/
+const SETTLE_STEP_MS = 100;
+const SETTLE_MOST_MS = 3000;
+/** The DLL looks at its file every 300 ms: by now a slot is where the file says. */
+const PLACED_MS = 400;
+/** The DLL measures twice a second and writes once: after so long in sight, the numbers are those of a slot's new place. */
+const MEASURED_MS = 2000;
+/** The launcher holds the HUD away while it changes the profile; no longer than this if it never lets go. */
+const HOLD_MOST_MS = 5000;
+/** Places whose measurements are kept: a ship's profile and a scanner's, back and forth. */
+const MOST_PLACES = 60;
 const MAX_CSS_HEIGHT = 3000;
 /** The largest side of a picture the DLL takes (overlay.cpp): on a larger one it hangs up, and every slot's HUD goes. */
 const MAX_SIDE = 4096;
-/** The page's content height and HUD size (theme.ts puts the size on the root's font size, in %). */
+/**
+ * The page's content height and HUD size (theme.ts puts the size on the root's font size, in %), the size of its window as
+ * it sees it, and whether it has the game's data.
+ */
 const MEASURE_PAGE = `(() => {
   const s = document.querySelector(".shell");
   if (!s) return null;
   const sc = parseFloat(document.documentElement.style.fontSize) / 100;
-  return { h: Math.ceil(s.getBoundingClientRect().height) + 2, sc: sc > 0 ? sc : 1 };
+  const data = !!(window.HUD && window.HUD.lastSnapshot);
+  return { h: Math.ceil(s.getBoundingClientRect().height) + 2, sc: sc > 0 ? sc : 1, w: innerWidth, wh: innerHeight, data };
 })()`;
 
 /** The page's HUD size as measured (`sc`), within what theme.ts allows. @param {unknown} sc */
@@ -96,6 +116,15 @@ function cockpitWindowSize(m, zoom = ZOOM) {
     width: Math.min(MAX_SIDE, Math.round(CSS_WIDTH * pageScale(m && m.sc) * zoom)),
     height: Math.min(MAX_SIDE, Math.round(pageHeight(h) * zoom)),
   };
+}
+
+/**
+ * The page as asked for: the game's data is in it, and its zoom and its window's size have both arrived.
+ * @param {{ h?: unknown, sc?: unknown, w?: unknown, wh?: unknown, data?: unknown } | null | undefined} m
+ */
+function pageFits(m) {
+  if (!m || m.data !== true) return false;
+  return Math.abs(Number(m.w) - CSS_WIDTH * pageScale(m.sc)) <= 3 && Math.abs(Number(m.wh) - pageHeight(Number(m.h))) <= 6;
 }
 
 /** A page's content height as drawn. @param {number} h */
@@ -373,6 +402,7 @@ const COCKPIT_DEFAULTS = Object.freeze({
   edit: 0,
   giants: false,
   hideFocus: true,
+  gameLight: false,
   ownOrder: false,
   slots: [SLOT_DEFAULTS],
 });
@@ -447,7 +477,7 @@ function newSlot(slots, taken) {
 
 /**
  * A full, clean settings object: `patch` over `base`, every value checked and clamped. A patch may carry:
- * enabled, place, colour, slotMode, edit, giants, hideFocus; `slot: k` (1-based) with slot fields for that slot; `addSlot: true` (with
+ * enabled, place, colour, slotMode, edit, giants, hideFocus, gameLight; `slot: k` (1-based) with slot fields for that slot; `addSlot: true` (with
  * `taken`: sections a new slot should not start with); `removeSlot: k` (2 or more); or `slots: [...]` whole.
  * @param {Record<string, unknown>} patch
  * @param {CockpitSettings} [base]
@@ -487,6 +517,7 @@ function cleanCockpitSettings(patch, base = COCKPIT_DEFAULTS) {
     edit: Math.min(edit, slots.length),
     giants: has("giants") ? p.giants === true : base.giants,
     hideFocus: has("hideFocus") ? p.hideFocus === true : base.hideFocus,
+    gameLight: has("gameLight") ? p.gameLight === true : base.gameLight,
     ownOrder: has("ownOrder") ? p.ownOrder === true : base.ownOrder === true,
     slots,
   };
@@ -527,6 +558,7 @@ function slotFromIni(v, prefix) {
   // 3D rotate's own values (EDEXO's keys; the DLL reads turn / pitch / roll, which are 0 outside 3D rotate)
   for (const [key, field] of [["rotpitch", "pitch"], ["rotyaw", "yaw"], ["rotroll", "roll"]])
     if (v[prefix + key] !== undefined) out[field] = v[prefix + key];
+  if (v[prefix + "ownbrightness"] !== undefined) out.brightness = v[prefix + "ownbrightness"];
   out.behind = v[prefix + "behind"] === "1";
   if (hasRect) [out.x, out.y, out.width, out.height] = rect;
   return out;
@@ -553,6 +585,7 @@ function readCockpitSettings(text) {
     slotMode: v.slotmode === "1",
     giants: v.giants === "1",
     hideFocus: v.hidefocus !== "0", // a file from before 1.4.9 has no line
+    gameLight: v.gamelight === "1",
     ownOrder: v.ownorder === "1", // a file from before 1.4.10 has no line
     slots,
   };
@@ -562,14 +595,19 @@ function readCockpitSettings(text) {
   return cleanCockpitSettings(patch, { ...COCKPIT_DEFAULTS, slots: [SLOT_DEFAULTS] });
 }
 
+/** With the game's own brightness followed, never darker than this: a HUD that is on has to be seen. */
+const DARKEST = 0.1;
+
 /** @param {number} n */
 const num = (n) => String(Math.round(n * 1000) / 1000);
 
 /**
  * The DLL's settings file for these settings (the whole file, with its explanations; CRLF, as the DLL writes its own).
  * @param {CockpitSettings} s
+ * @param {number | null} [light]  the game's own HUD brightness (gameHudLight.cjs), for `gameLight`; null: not known
  */
-function cockpitIniText(s) {
+function cockpitIniText(s, light = null) {
+  const dim = s.gameLight ? Math.max(DARKEST, light ?? 1) : 1;
   /** @param {CockpitSlot} slot @param {string} prefix */
   const slotLines = (slot, prefix) => {
     // 3D rotate: the DLL turns the picture; any other angle is the page's, and the DLL's stays flat
@@ -587,7 +625,8 @@ function cockpitIniText(s) {
     `${prefix}rotpitch = ${num(slot.pitch)}`,
     `${prefix}rotyaw = ${num(slot.yaw)}`,
     `${prefix}rotroll = ${num(slot.roll)}`,
-    `${prefix}brightness = ${num(slot.brightness)}`,
+    `${prefix}brightness = ${num(slot.brightness * dim)}`,
+    ...(s.gameLight ? [`${prefix}ownbrightness = ${num(slot.brightness)}`] : []),
     `${prefix}opacity = ${num(slot.opacity)}`,
     `${prefix}shadow = ${num(slot.shadow)}`,
     `${prefix}behind = ${slot.behind ? 1 : 0}`,
@@ -610,6 +649,8 @@ function cockpitIniText(s) {
     ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
     "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv beside this file, for EDEXO.",
     "; hidefocus: 1 fades the HUD out while the game shows a panel, a map or a menu (EDEXO's; the DLL skips it).",
+    "; gamelight: 1 makes brightness the slot's own (ownbrightness) times the game's own HUD brightness (EDEXO's; the DLL",
+    ";   reads brightness only).",
     "; ownorder: 1 shows each slot's sections in the order they are listed (EDEXO's; the DLL skips it).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,
@@ -620,6 +661,7 @@ function cockpitIniText(s) {
     `edit = ${s.edit}`,
     `giants = ${s.giants ? 1 : 0}`,
     `hidefocus = ${s.hideFocus ? 1 : 0}`,
+    `gamelight = ${s.gameLight ? 1 : 0}`,
     `ownorder = ${s.ownOrder ? 1 : 0}`,
     ...s.slots.flatMap((slot, i) => slotLines(slot, i === 0 ? "" : `slot${i + 1}.`)),
     "",
@@ -690,6 +732,7 @@ function cockpitPages(s, pathnames, order = []) {
  * @param {() => string | null} deps.getBaseUrl  the local server's address, null before it runs
  * @param {() => string[]} deps.getPathnames  the open overlays' pages, else the last ones open
  * @param {() => string[]} [deps.getOrder]  the card order, as sections
+ * @param {() => number | null} [deps.getGameLight]  the game's own HUD brightness, 0 to 1 (gameHudLight.cjs)
  * @param {(what: string) => void} [deps.log]
  * @param {string | null} [deps.iniPath]
  * @param {string} [deps.pipeName]
@@ -704,22 +747,31 @@ function createHudCockpit(deps) {
 
   /**
    * One off-screen page per slot shown (0-based slot).
-   * @typedef {{ win: any, page: string, fitTimer: ReturnType<typeof setInterval> | null, frames: number, slot: number, zoom: number, lookSent: string, steady: { seen: { t: number, w: number }[], zoom: number | null, grow: number }, tall: { seen: { t: number, r: number }[], use: number | null } }} SlotPage
+   * @typedef {{ win: any, page: string, fitTimer: ReturnType<typeof setInterval> | null, frames: number, slot: number, zoom: number, start: number, lookSent: string, steady: { seen: { t: number, w: number }[], zoom: number | null, grow: number }, tall: { seen: { t: number, r: number }[], use: number | null }, place: string, ready: boolean, fresh: boolean, fits: number, cap: any }} SlotPage
+   *   `start`: its zoom until it is measured; `place`: where its measurements are from (placeOf); `ready`: its pictures go
+   *   out; `fresh`: the HUD waits for it; `fits`: how often in a row it was as asked for.
    * @type {Map<number, SlotPage>}
    */
   const pages = new Map();
+  /** What was measured at a place (placeOf), so that coming back there nothing has to be found out again. @type {Map<string, { zoom: number, tall: number | null }>} */
+  const known = new Map();
+  /** From when on (inSight) a slot's measurements are those of its place, after it moved. @type {Map<number, number>} */
+  const trustFrom = new Map();
   /** @type {net.Server | null} */
   let server = null;
   /**
    * The DLLs connected; `slots`: it said hello (version 2), so it takes the other slots' frames too; `away`: version 3,
    * so it fades; `size`: version 4, so it draws larger when told. `pending`: slots whose frame was skipped while the
-   * pipe was full, sent again once it drains (a page paints only when it changes).
-   * @type {Map<net.Socket, { slots: boolean, away: boolean, size: boolean, busy: boolean, pending: Set<number>, hello: Buffer }>}
+   * pipe was full, sent again once it drains (a page paints only when it changes); `back`: to be told after them that the
+   * HUD is there again.
+   * @type {Map<net.Socket, { slots: boolean, away: boolean, size: boolean, busy: boolean, back: boolean, pending: Set<number>, hello: Buffer }>}
    */
   const clients = new Map();
-  /** @type {Map<number, Buffer>} */
+  /** Each slot's last picture, its header apart from it: put together they would be one more copy of 10 MB. @type {Map<number, [Buffer, Buffer]>} */
   const lastFrames = new Map();
   let iniStamp = "";
+  /** The game's HUD brightness that the file was last written for (`gameLight`). @type {number | null} */
+  let lightWritten = null;
   /** @type {CockpitSettings} */
   let settings = readCockpitSettings("");
   let timer = /** @type {any} */ (null);
@@ -736,6 +788,9 @@ function createHudCockpit(deps) {
   let guiFocusAt = 0;
   /** The scanner (its `GuiFocus`) whose own HUD profile is in use, as the launcher says; 0: none (hudProfiles.js). */
   let screen = 0;
+  /** The launcher is changing the profile (`hold`), and it was done a moment ago (PLACED_MS): their timers. */
+  let held = /** @type {any} */ (null);
+  let placing = /** @type {any} */ (null);
   let away = false;
   let awaySince = 0;
   /** How long the HUD was hidden, over the whole run. */
@@ -744,17 +799,113 @@ function createHudCockpit(deps) {
    * The HUD out of the way while the game shows something else (owner, 2026-12-23: "if GuiFocus is something else that
    * isnt a 0, the EDEXO GUI gets hidden"): nothing doubled, nothing over or behind other text. Not while a slot is being
    * placed: it has to be seen then. A scanner's own profile shows in that scanner and nowhere else: on the way in and
-   * out the HUD stays away until the launcher has changed the profile, or for SCREEN_LEFT_MS if it never does.
+   * out the HUD stays away until the launcher has changed the profile, or for SCREEN_LEFT_MS if it never does. And so it
+   * does while a profile changes, until its pages are as they stay (SETTLE_STEP_MS).
    */
   function lookAway() {
     if (screen && guiFocus !== screen && now() - guiFocusAt >= SCREEN_LEFT_MS) screen = 0;
-    const want = settings.hideFocus && !settings.edit && (screen ? guiFocus !== screen : guiFocus > 0);
+    const covered = settings.hideFocus && (screen ? guiFocus !== screen : guiFocus > 0);
+    const unsettled = !!placing || [...pages.values()].some((sp) => sp.fresh);
+    const want = !!held || (!settings.edit && (covered || unsettled));
     if (want === away) return;
     if (away) hiddenMs += now() - awaySince;
     else awaySince = now();
     away = want;
-    for (const [c, info] of clients) if (info.away && !c.destroyed) c.write(awayMessage(away, AWAY_FADE_MS));
+    for (const [c, info] of clients) tellAway(c, info);
     if (!away) repaintAll(); // what was painted meanwhile was not sent
+  }
+  /** Back only behind the pictures still waiting for the pipe. @param {net.Socket} c @param {{ away: boolean, back: boolean, pending: Set<number> }} info */
+  function tellAway(c, info) {
+    info.back = !away && info.pending.size > 0;
+    if (info.away && !info.back && !c.destroyed) c.write(awayMessage(away, AWAY_FADE_MS));
+  }
+  /** The time the HUD has been in sight: it stands still while it is away. */
+  const inSight = () => (away ? awaySince : now()) - hiddenMs;
+
+  /**
+   * The launcher changes the profile from here (`on`) to there. Then every page has to be as it stays, and the DLL to have
+   * read where the slots are now, before the HUD is back.
+   * @param {boolean} on
+   * @returns {number} how long until the HUD is out of sight
+   */
+  function hold(on) {
+    const shows = !away && clients.size > 0;
+    const was = held;
+    clearTimeout(held);
+    held = null;
+    if (on) held = later(() => hold(false), HOLD_MOST_MS);
+    else if (was) {
+      clearTimeout(placing);
+      placing = later(() => {
+        placing = null;
+        lookAway();
+      }, PLACED_MS);
+      for (const sp of pages.values()) unsettle(sp, true);
+    }
+    lookAway();
+    return on && shows ? AWAY_FADE_MS : 0;
+  }
+  /** A timer that keeps nothing running. @param {() => void} fn @param {number} ms */
+  function later(fn, ms) {
+    const t = setTimeout(fn, ms);
+    if (typeof t.unref === "function") t.unref();
+    return t;
+  }
+
+  /** Where a slot is and how it is drawn: what its measurements depend on. @param {number} slot */
+  function placeOf(slot) {
+    const s = settings.slots[slot] ?? SLOT_DEFAULTS;
+    const angles = s.tiltMode === "rotate" ? [s.pitch, s.yaw, s.roll] : [];
+    return JSON.stringify([size, look && look.detail, settings.place, s.surface, s.x, s.y, s.width, s.height, s.depth, ...angles]);
+  }
+  /** What was measured where a page is, kept. @param {SlotPage} sp */
+  function keepMeasured(sp) {
+    if (sp.steady.zoom == null || inSight() < (trustFrom.get(sp.slot) ?? 0)) return;
+    known.delete(sp.place);
+    known.set(sp.place, { zoom: sp.steady.zoom, tall: sp.tall.use });
+    for (const old of known.keys()) if (known.size > MOST_PLACES) known.delete(old);
+  }
+  /** The slots that are somewhere else now, or drawn in another way: what is known of there counts, the last numbers do not. */
+  function slotsMoved() {
+    for (const sp of pages.values()) {
+      const place = placeOf(sp.slot);
+      if (place === sp.place) continue;
+      keepMeasured(sp);
+      sp.place = place;
+      trustFrom.set(sp.slot, inSight() + MEASURED_MS);
+      const k = known.get(place);
+      sp.start = k?.zoom ?? sp.steady.zoom ?? sp.start;
+      sp.steady = { seen: [], zoom: k?.zoom ?? null, grow: 0 };
+      sp.tall = { seen: [], use: k ? k.tall : sp.tall.use };
+    }
+  }
+
+  /** No picture of this page until it is as asked for; `fresh`: nor the HUD itself. @param {SlotPage} sp @param {boolean} fresh */
+  function unsettle(sp, fresh) {
+    const running = !sp.ready;
+    sp.ready = false;
+    sp.fresh ||= fresh;
+    sp.fits = 0;
+    if (running) return;
+    sp.cap = later(() => settled(sp), SETTLE_MOST_MS);
+    void settle(sp);
+  }
+  /** @param {SlotPage} sp */
+  async function settle(sp) {
+    while (!sp.ready && pages.get(sp.slot) === sp) {
+      await fitToPage(sp);
+      if (sp.fits > 1) repaint(sp.slot); // the picture that makes it ready (paint)
+      await new Promise((r) => setTimeout(r, SETTLE_STEP_MS));
+    }
+  }
+  /** @param {SlotPage} sp */
+  function settled(sp) {
+    clearTimeout(sp.cap);
+    if (sp.ready || pages.get(sp.slot) !== sp) return;
+    sp.ready = true;
+    sp.fresh = false;
+    lookAway();
+    repaint(sp.slot);
   }
 
   /** How large the DLL draws the panels. */
@@ -764,8 +915,7 @@ function createHudCockpit(deps) {
     if (next === size) return;
     size = next;
     for (const [c, info] of clients) if (info.size && !c.destroyed) c.write(sizeMessage(size));
-    // How tall a page can be before it leaves the screen was measured at the other size.
-    for (const sp of pages.values()) sp.tall.seen = [];
+    slotsMoved();
     log(`cockpit: panels at ${size} times their size`);
   }
 
@@ -792,20 +942,22 @@ function createHudCockpit(deps) {
       info.pending.add(slot);
       return;
     }
-    if (!c.write(frame)) {
+    c.write(frame[0]);
+    if (!c.write(frame[1])) {
       info.busy = true;
       c.once("drain", () => {
         info.busy = false;
         const again = [...info.pending];
         info.pending.clear();
         for (const s of again) writeTo(c, s);
+        if (info.back) tellAway(c, info);
         for (const s of paintLater) repaint(s);
         paintLater.clear();
       });
     }
   }
 
-  /** @param {number} slot @param {Buffer} frame */
+  /** @param {number} slot @param {[Buffer, Buffer]} frame  its header, the picture */
   function send(slot, frame) {
     lastFrames.set(slot, frame);
     for (const c of clients.keys()) writeTo(c, slot);
@@ -814,7 +966,7 @@ function createHudCockpit(deps) {
   function startPipe() {
     if (server) return;
     server = net.createServer((sock) => {
-      const info = { slots: false, away: false, size: false, busy: false, pending: new Set(), hello: Buffer.alloc(0) };
+      const info = { slots: false, away: false, size: false, busy: false, back: false, pending: new Set(), hello: Buffer.alloc(0) };
       clients.set(sock, info);
       log(`cockpit: the game's DLL connected (${clients.size})`);
       repaintAll();
@@ -951,10 +1103,13 @@ function createHudCockpit(deps) {
     const had = pages.get(slot);
     if (had && had.win && !had.win.isDestroyed() && had.page === page) return;
     stopPage(slot);
+    const place = placeOf(slot);
+    const here = known.get(place);
+    const zoom = here?.zoom ?? had?.zoom ?? ZOOM;
     const { BrowserWindow } = deps.electron;
     const win = new BrowserWindow({
-      width: Math.round(CSS_WIDTH * ZOOM),
-      height: Math.round(CSS_HEIGHT * ZOOM),
+      width: Math.round(CSS_WIDTH * zoom),
+      height: Math.round(CSS_HEIGHT * zoom),
       show: false,
       frame: false,
       transparent: true,
@@ -970,17 +1125,33 @@ function createHudCockpit(deps) {
         spellcheck: false,
         // Its zoom is its own (slotZoom): cockpitPreload.cjs.
         preload: path.join(__dirname, "cockpitPreload.cjs"),
-        additionalArguments: [`--edexo-cockpit-zoom=${ZOOM}`],
+        additionalArguments: [`--edexo-cockpit-zoom=${zoom}`],
         // In memory, the slots' own (ONE_PROCESS).
         partition: PAGE_SESSION,
       },
     });
     /** @type {SlotPage} */
-    const sp = { win, page, fitTimer: null, frames: 0, slot, zoom: ZOOM, lookSent: "", steady: { seen: [], zoom: null, grow: 0 }, tall: { seen: [], use: null } };
+    const sp = {
+      win,
+      page,
+      fitTimer: null,
+      frames: 0,
+      slot,
+      zoom,
+      start: zoom,
+      lookSent: "",
+      steady: { seen: [], zoom: here?.zoom ?? null, grow: 0 },
+      tall: { seen: [], use: here?.tall ?? null },
+      place,
+      ready: true, // until unsettle, below
+      fresh: false,
+      fits: 0,
+      cap: null,
+    };
     // A page loaded again has no Look yet, and the zoom it started with: handed over now, or on the next fit.
     win.webContents.on("did-finish-load", () => {
       sp.lookSent = "";
-      if (sp.zoom !== ZOOM) win.webContents.send("cockpit-zoom", sp.zoom);
+      if (sp.zoom !== zoom) win.webContents.send("cockpit-zoom", sp.zoom);
       void sendLook(sp);
     });
     // The other slots' pages went with it: each is made anew (check).
@@ -994,20 +1165,23 @@ function createHudCockpit(deps) {
     win.webContents.on(
       "paint",
       /** @param {any} _e @param {any} _dirty @param {any} image */ (_e, _dirty, image) => {
-        if (!clients.size) return;
-        // Hidden in every game: nobody sees this picture (lookAway asks for a fresh one).
-        if (away && [...clients.values()].every((i) => i.away)) return;
+        if (!sp.ready && sp.fits < 2) return;
+        if (!clients.size) return settled(sp);
+        // Hidden in every game: nobody sees this picture (lookAway asks for a fresh one). The one the HUD waits for has to
+        // be there before it.
+        if (sp.ready && away && [...clients.values()].every((i) => i.away)) return;
         // Every DLL still busy with the last frame: no copy now (8 MB a frame at Detail 2), a fresh paint on the drain.
         if ([...clients.values()].every((i) => i.busy)) {
           paintLater.add(slot);
           return;
         }
-        const size = image.getSize();
+        const { width, height } = image.getSize();
         const px = image.toBitmap();
-        if (!size.width || !size.height || px.length !== size.width * size.height * 4) return;
-        if (size.width > MAX_SIDE || size.height > MAX_SIDE) return;
-        send(slot, Buffer.concat([frameHeader(size.width, size.height, FLAG_PREMULTIPLIED | FLAG_BGRA, slot), px]));
-        if (++sp.frames === 1) log(`cockpit: slot ${slot + 1} first frame ${size.width}x${size.height}`);
+        if (!width || !height || px.length !== width * height * 4) return;
+        if (width > MAX_SIDE || height > MAX_SIDE) return;
+        send(slot, [frameHeader(width, height, FLAG_PREMULTIPLIED | FLAG_BGRA, slot), px]);
+        if (++sp.frames === 1) log(`cockpit: slot ${slot + 1} first frame ${width}x${height}`);
+        settled(sp);
       },
     );
     // The page goes only to the local server; anything else it tries to open is refused.
@@ -1018,14 +1192,23 @@ function createHudCockpit(deps) {
       .catch((/** @type {any} */ e) => log(`cockpit: page did not load (${e && e.message})`))
       .finally(joined);
     log(`cockpit: slot ${slot + 1} drawing ${page} off screen`);
-    sp.fitTimer = setInterval(() => void fitToPage(sp), FIT_MS);
+    sp.fitTimer = setInterval(() => sp.ready && void fitToPage(sp), FIT_MS);
     if (sp.fitTimer && typeof sp.fitTimer.unref === "function") sp.fitTimer.unref();
+    unsettle(sp, false);
   }
 
   /** The window as tall as the page's content and as wide as the HUD's size (see FIT_MS). @param {SlotPage} sp */
   async function fitToPage(sp) {
     const w = sp.win;
     if (!w || w.isDestroyed() || typeof w.webContents.executeJavaScript !== "function") return;
+    /*
+      A hidden HUD is not measured: its last value, often of the view already turned away, stood alone after a minute on
+      a map and the page came back in another size. So the minute stands still with it.
+    */
+    const at = inSight();
+    const measured = away || at < (trustFrom.get(sp.slot) ?? 0) ? null : readMeasured();
+    steadyTall(sp.tall, measured?.tall.get(sp.slot), at);
+    await sendLook(sp); // first: it changes the page's height
     let m = null;
     try {
       m = await w.webContents.executeJavaScript(MEASURE_PAGE, true);
@@ -1033,19 +1216,13 @@ function createHudCockpit(deps) {
       return; // still loading, or gone
     }
     if (w !== sp.win || w.isDestroyed()) return;
-    /*
-      A hidden HUD is not measured: its last value, often of the view already turned away, stood alone after a minute on
-      a map and the page came back in another size. So the minute stands still with it.
-    */
-    const measured = away ? null : readMeasured();
-    const at = (away ? awaySince : now()) - hiddenMs;
-    steadyTall(sp.tall, measured?.tall.get(sp.slot), at);
-    void sendLook(sp);
     const detail = look && typeof look.detail === "number" ? look.detail : DETAIL_DEFAULT;
     const picked = steadyZoom(sp.steady, measured?.widths.get(sp.slot), m && m.sc, detail, at);
-    const z = zoomThatFits(sp.steady.zoom ?? ZOOM, m && m.h, picked ? 0 : sp.zoom);
+    const z = zoomThatFits(sp.steady.zoom ?? sp.start, m && m.h, picked ? 0 : sp.zoom);
+    sp.fits = z === sp.zoom && pageFits(m) ? sp.fits + 1 : 0;
     if (z !== sp.zoom) {
       sp.zoom = z;
+      if (sp.ready) unsettle(sp, false); // its zoom and its window's size do not change in the same picture
       w.webContents.send("cockpit-zoom", z);
       log(`cockpit: slot ${sp.slot + 1} drawn at ${z}x (detail ${detail}x)`);
     }
@@ -1061,7 +1238,9 @@ function createHudCockpit(deps) {
   function stopPage(slot) {
     const sp = pages.get(slot);
     if (!sp) return;
+    keepMeasured(sp);
     if (sp.fitTimer) clearInterval(sp.fitTimer);
+    clearTimeout(sp.cap);
     if (sp.win && !sp.win.isDestroyed()) sp.win.destroy();
     pages.delete(slot);
     lastFrames.delete(slot);
@@ -1086,12 +1265,16 @@ function createHudCockpit(deps) {
       iniStamp = stamp;
       const next = readCockpitSettings(text);
       if (next.enabled !== settings.enabled) log(`cockpit: ${next.enabled ? "on" : "off"} (the DLL's settings)`);
-      // A slot moved: what was measured at its old place says nothing about the new one.
-      for (const [slot, sp] of pages)
-        if (JSON.stringify(next.slots[slot]) !== JSON.stringify(settings.slots[slot])) sp.tall.seen = [];
       settings = next;
+      slotsMoved();
     }
-    lookAway();
+    if (settings.enabled && settings.gameLight) {
+      const light = gameLight();
+      if (light !== lightWritten) {
+        lightWritten = light; // first: setSettings comes back here
+        if (!setSettings({}).ok) lightWritten = null;
+      }
+    }
     if (settings.enabled && Date.now() < pipeBlockedUntil) {
       stopPages();
     } else if (settings.enabled) {
@@ -1104,6 +1287,7 @@ function createHudCockpit(deps) {
       stopPages();
       stopPipe();
     }
+    lookAway(); // with the pages that are to come
   }
 
   /** Empty when it is not there; null: it is, and another program holds it. Taken for empty, everything set would be gone. @returns {string | null} */
@@ -1114,6 +1298,8 @@ function createHudCockpit(deps) {
       return /** @type {NodeJS.ErrnoException} */ (e).code === "ENOENT" ? "" : null;
     }
   }
+
+  const gameLight = () => (deps.getGameLight ? deps.getGameLight() : null);
 
   /** The card order of the HUD over the game, as sections. */
   function cardOrder() {
@@ -1142,6 +1328,7 @@ function createHudCockpit(deps) {
       if (!Object.keys(rest).length) return { ok: true };
       patch = rest;
     }
+    if (patch && Object.prototype.hasOwnProperty.call(patch, "hold")) return { ok: true, wait: hold(patch.hold === true) };
     // The Look is not the DLL's: kept here, handed to the pages (cleanCockpitLook).
     if (patch && Object.prototype.hasOwnProperty.call(patch, "look")) {
       const next = cleanCockpitLook(patch.look);
@@ -1149,7 +1336,12 @@ function createHudCockpit(deps) {
         const detailChanged = (next && next.detail) !== (look && look.detail);
         look = next;
         for (const sp of pages.values()) {
-          if (detailChanged) sp.steady.zoom = null; // its size is picked again on the next fit
+          if (detailChanged) {
+            keepMeasured(sp);
+            sp.place = placeOf(sp.slot);
+            sp.start = sp.steady.zoom ?? sp.start;
+            sp.steady.zoom = null; // its size is picked again on the next fit
+          }
           void sendLook(sp);
         }
       }
@@ -1162,7 +1354,7 @@ function createHudCockpit(deps) {
     const before = readFile();
     if (before === null) return { ok: false, error: "another program holds the settings file; try again" };
     const next = withOwnOrder(cleanCockpitSettings(patch, basisFor(readCockpitSettings(before), patch)), cardOrder());
-    const text = cockpitIniText(next);
+    const text = cockpitIniText(next, next.gameLight ? gameLight() : null);
     if (text !== before)
       try {
         fs.mkdirSync(path.dirname(iniPath), { recursive: true });
@@ -1205,6 +1397,8 @@ function createHudCockpit(deps) {
     dispose() {
       if (timer) clearInterval(timer);
       timer = null;
+      clearTimeout(held);
+      clearTimeout(placing);
       stopPages();
       stopPipe();
     },

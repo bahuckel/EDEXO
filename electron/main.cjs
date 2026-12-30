@@ -32,6 +32,7 @@ const {
 const { createTrayControl } = require("./tray.cjs");
 const { createAimWindow } = require("./aimWindow.cjs");
 const { createHudCockpit, sectionOrderOf } = require("./hudCockpit.cjs");
+const { createGameHudLight } = require("./gameHudLight.cjs");
 const { createKeybinds } = require("./keybinds.cjs");
 const { createScreenshots, registerScreenshotsIpc, sendShotToLauncher, sendkeyPath } = require("./screenshots.cjs");
 const { createKeyHold } = require("./keyHold.cjs");
@@ -190,6 +191,7 @@ const cockpit = createHudCockpit({
     return Array.isArray(l.lastOpen) ? l.lastOpen.map((o) => o.pathname) : [];
   },
   getOrder: () => sectionOrderOf(/** @type {{ order?: unknown }} */ (huds.layout()).order),
+  getGameLight: createGameHudLight(),
   log: (m) => huds.log(m),
 });
 

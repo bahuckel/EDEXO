@@ -146,7 +146,8 @@ updates as you jump. In the desktop app, turn on **LAN access** in Network setti
 **Backups.** **Settings → Backups** in the launcher zips your journals, the app's own data (settings, on-foot
 scans, surface marks, the miss log) and your exomastery and codex downloads — when you leave the game,
 on a timer, or when you ask. Every backup is complete; unchanged files are copied from the one before,
-so it stays quick. Saved browser passwords stay out (they can be read on this PC only). Choose a folder on another drive, a USB drive or a synced folder: the launcher warns
+so it stays quick. The cockpit HUD's logs stay out, its settings are in. A backup that fails is tried again after an
+hour, then after two, and so on. Saved browser passwords stay out (they can be read on this PC only). Choose a folder on another drive, a USB drive or a synced folder: the launcher warns
 in red when the folder shares a partition with your journals, and in yellow when it shares the physical
 drive. A restore never overwrites: app data goes back at the next start with the replaced files set
 aside, and journals go into a folder you pick.
@@ -175,7 +176,7 @@ off until you turn it on.
 - **Body tabs**: every body with biological signals, switched when you target one in the game, plus
   AutoScanned bodies that still want an FSS. Marks for a species missing from your codex (CX) and a
   first codex entry for the region (FCX). In system order, by value, by name, nearest first, or as the
-  Scan route flies them.
+  Scan route flies them. With **+ Notable** on, bodies worth a look without plants stand among them, marked NOTABLE.
 - **Body facts**: class, atmosphere and pressure, gravity, temperature, distance from arrival,
   volcanism and its geological signal count, and the jumponium and AFM refill materials in its crust.
 - **Payout**: the least and most the body should pay, the x5 first-footfall bonus, and what you have
@@ -451,13 +452,16 @@ a slider per panel), over the game's HUD or behind it (a box per panel). Two joy
 moves it, one turns it. Their arrows go by 0.01 (an angle by a degree); drag the middle and it moves for as long as
 you hold it, faster the nearer to the edge. The panels fade out while one of the game's own panels, a map, the station
 menu or a scanner without a profile of its own is open, and back in when you look ahead again (a box, on by default); a long list stops above the
-edge of the screen and says how many rows are left. In a Rhino, whose cockpit shows them smaller, the panels are drawn a
+edge of the screen and says how many rows are left. If you like, they are **as bright as the game's own HUD**: turned
+down in the game, they go down with it. In a Rhino, whose cockpit shows them smaller, the panels are drawn a
 third larger by themselves. At the end of both tabs, **Save or load these settings** keeps the
 settings of the HUD windows and the cockpit HUD in one file. The tab finds the game folders and installs the DLL with
 a backup first: beside EDHM (one block in its `d3dx.ini`), behind ED-UP, the ED Unofficial Patch (as
 `d3d11_edexo.dll`, named in its settings), or, without either, as the game's `d3d11.dll`; it never replaces another
 mod's DLL, and **Uninstall** puts back what was there. Once it is in, an EDEXO update brings its
-newer DLL along by itself: while the game is closed, or as soon as you close it. Folders it may not write get the
+newer DLL along by itself: while the game is closed, or as soon as you close it. **After an EDHM update:** with the game
+closed, start EDHM and update it, then start EDEXO, wait 5 seconds while it puts its DLL back beside EDHM's, and then
+start the game. Folders it may not write get the
 steps to do it by hand. The same DLL carries a **System map fix** (on by default, in the launcher's **Settings → Game**) for the faint
 streaks beside the bodies on the system map since the game's 4.5 update, and EDEXO's own **Antialiasing** (off by
 default, there too): it puts several frames together before the game draws its HUD, so thin lines stop breaking up and
@@ -486,24 +490,29 @@ their own, and there the guess stays. Nothing in the game is changed.
   map fix, and each put back when you switch it off.
   - **The game's HUD colour**: red, blue, yellow, the colour of EDEXO's own HUD, or any other. With EDEXO's DLL in the
     game it changes while you play, also while you move about in the palette; without it, from the game's next start.
-    With EDHM active it stays off; EDEXO can take EDHM's colour instead (**Colour scheme**, below).
+    With EDHM installed you choose who colours the HUD, **EDHM or EDEXO**, with the game closed: for EDEXO, EDHM's
+    `d3d11.dll` is set aside in the game folder, and choosing EDHM puts it back. While EDHM does it, EDEXO can take
+    EDHM's colour (**Colour scheme**, below).
   - **More than the graphics menu offers**: a farther **draw distance** for rocks and plants (2 to 12 times; needs the
-    Custom preset), a **sky** with more stars and nebulas, and planets that are **sharp sooner**, or finer too. They
-    show from the game's next start. Values you put into `GraphicsConfigurationOverride.xml` yourself are left alone.
+    Custom preset), a **sky** with more stars and nebulas, planets that are **sharp sooner**, or finer too, **less
+    glare** around stars and lights, **no lens flares** and **no star streaks** each on its own, and the size of the
+    game's **high-resolution screenshots** (2 or 3 times the screen in place of 4). They show from the game's next start. Values you put into `GraphicsConfigurationOverride.xml` yourself are left alone.
   - **Antialiasing**, the **system map fix** and the **gas giant scanner**, all through the DLL.
   - **Safe copies** of the game's key binds, graphics, gameplay options and audio, made by themselves when they have
     changed (the first and the newest 14 are kept); each part can be put back on its own while the game is closed.
 - **Screenshots**: a key of your own takes the game's screenshot (EDEXO presses the game's F10, or Alt+F10 for high
   resolution, so it is the game's own picture) and saves it as JPG, PNG, WebP (lossless or at a quality you set) or
-  BMP, named by system, body, date and time; **Convert** does the same for shots you already have, one or a whole
+  BMP, named by system, body, date and time (a JPG also holds the date as "Date taken"); **Convert** does the same for shots you already have, one or a whole
   folder, with a before / after preview. The original BMP is kept or goes to the Recycle Bin, as you choose. If you
   like, a **second picture** is saved in the folder `Marked`, or in one folder for each sector there, with the details:
   commander, system and body, date and time, coordinates on a planet, each with a tick. They stand in a strip under
   the picture, or on it without the strip: the EDEXO logo at the bottom left, the details at the bottom right. Taken at
-  a notable stellar phenomenon, it also says which one.
-  - **Plant shots**: hold a key of your choice (K at first) with the game's F10 or Alt+F10, and the second picture also
+  a notable stellar phenomenon, it also says which one, and so does the file's name. **Keep only the marked one** saves
+  no plain copy and sends the original to the Recycle Bin.
+  - **Plant shots**: hold a key of your choice (K at first; in **Key binds**, under Screenshots) with the game's F10 or Alt+F10, and the second picture also
     names the plant you scanned last on that body, on foot or with the composition scanner, or at a phenomenon what you scanned
-    there. Off until you tick it.
+    there. The file is named for it, with the system and body after it, without the date (a JPG
+    holds it as "Date taken"). Off until you tick it.
     EDEXO then asks Windows about F10 and that one key, only while the game is in front.
 - **Download / update data**: every downloadable file (galaxy index, stations, neutron stars, jumponium, the
   Finder index, boxel facts and metallicity, species tables, EDAstro's fleet carriers, points of interest, stellar
@@ -536,7 +545,7 @@ their own, and there the guess stays. Nothing in the game is changed.
   about 30 seconds on the developer's PC). It stays on your PC and is what the predictions are corrected from.
 - **Colour scheme** for the app and the HUDs (a dark colour is lightened until it reads, and the text can take
   a colour of its own). **Same as the game** takes the colour of the game's own HUD, or the one most of
-  your EDHM theme's lines, bars and icons have, and changes with it; **key binds** in one place (one clears the current
+  your EDHM theme's lines, bars and icons have, and changes with it; **key binds** in one place, which also says when Elite's own key binds use the same key (one clears the current
   planet's radar marks), live only while Elite or the app is in front; **snapshot images** that render what you see without taking a screenshot of your
   screen; **About this install** for a bug report with paths masked.
 - **Opt-ins**, each off by default: EDSM look-ups and journal upload (your own API key), Canonn, EDDN upload, the EDDN watch.

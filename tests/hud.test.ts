@@ -345,6 +345,18 @@ describe("HUD tracker", () => {
     expect(readFileSync("public/hud.css", "utf8")).toMatch(/\.trk--away \.minimap-sweep \{\s*animation-play-state: paused;/);
   });
 
+  it("lets nothing move without end in the cockpit's copy, where each step is a new picture for the game", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("public/hud.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/html\.cockpit \.panel__body::after \{\s*content: none;/);
+    // Whatever runs without end elsewhere stands still there or goes in steps. The jump's own spinner is over in seconds.
+    const endless = [...css.matchAll(/([^{}]+)\{[^{}]*animation:[^;]*infinite[^;]*;/g)].flatMap((m) => m[1]!.trim().split(/,\s*/));
+    expect(endless.length).toBeGreaterThan(6);
+    const told = [...css.matchAll(/html\.cockpit ([^{}]+)\{\s*(?:content: none|animation-timing-function: steps\(\d+\));/g)].map((m) => m[1]!).join(" ");
+    const last = (s: string) => s.split(" ").pop()!.replace(/^\.shell\.shell--ok/, ".shell--ok");
+    expect(endless.map(last).filter((s) => s !== ".fss-jump__tri" && !told.includes(s))).toEqual([]);
+  });
+
   it("counts the completion banner down from its end time (the frame no longer changes every second)", () => {
     const show = (celebrationUntilMs: number | null) => {
       HUD.render({

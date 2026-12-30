@@ -37,7 +37,7 @@ function pick(from, keys) {
 /** hudWindows.cjs setHudLayout checks each. */
 const layoutOf = (/** @type {unknown} */ v) => pick(v, ["corner", "order", "freeOn", "free", "freeEach", "hideUnfocused"]);
 /** hudCockpit.cjs cleanCockpitSettings checks each. */
-const d3dHudOf = (/** @type {unknown} */ v) => pick(v, ["enabled", "place", "colour", "slotMode", "hideFocus", "ownOrder", "slots"]);
+const d3dHudOf = (/** @type {unknown} */ v) => pick(v, ["enabled", "place", "colour", "slotMode", "hideFocus", "gameLight", "ownOrder", "slots"]);
 const markerBox = () => /** @type {HTMLInputElement | null} */ (el("hudAim"));
 const rangeBox = () => /** @type {HTMLInputElement | null} */ (el("radarRadiusM"));
 
@@ -132,7 +132,8 @@ async function useElectron(p, { back = false, quiet = false }) {
 /** @param {D3dPart} p */
 async function useD3d(p) {
   setLook(p.look);
-  const r = await window.edexoElectron?.setCockpitHud?.(p.hud);
+  // With the Look as setLook has made it, which itself is sent a moment later: a page is not drawn in two steps.
+  const r = await window.edexoElectron?.setCockpitHud?.({ ...p.hud, look: readLook() });
   if (!r || !r.ok) throw new Error((r && r.error) || "The cockpit HUD is set from the EDEXO app.");
   await loadCockpitTab();
 }
