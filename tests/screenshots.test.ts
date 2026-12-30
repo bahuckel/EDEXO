@@ -8,18 +8,26 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bmpBytes, cleanFormat, encodePicture, outputName, shotLines, sizeText } from "../src/client/screenshotEncode.js";
+import { DEFAULT_HOLD_KEY, holdKeyOf } from "../src/client/launcher/holdKey.js";
+import { stampCorners } from "../src/client/pictureStamp.js";
+import { bmpBytes, cleanFormat, encodePicture, markedFolders, outputName, shotLines, sizeText } from "../src/client/screenshotEncode.js";
+import { shotSector } from "../src/server/routes/screenshotRoutes.js";
 import { createShotIndex, freeName, journalStartFromName, listImages, pictureFile, saveImage, shotEventsIn } from "../src/server/screenshotFiles.js";
 
 const require = createRequire(import.meta.url);
 type Shots = {
   take: (done: (r: { ok: boolean; error?: string }) => void) => void;
-  setPrefs: (p: { highRes?: boolean; convertF10?: boolean; gameDir?: string }) => unknown;
+  setPrefs: (p: { highRes?: boolean; convertF10?: boolean; gameDir?: string; plantKey?: string }) => unknown;
+  plantHeld: () => void;
   dispose: () => void;
 };
 const { createScreenshots, SHOT } = require("../electron/screenshots.cjs") as {
   createScreenshots: (deps: Record<string, unknown>) => Shots;
   SHOT: RegExp;
+};
+const { createKeyHold, HOLD_KEY } = require("../electron/keyHold.cjs") as {
+  createKeyHold: (deps: Record<string, unknown>) => { possible: () => boolean; set: (key: string) => void; gameInFront: () => void; stop: () => void };
+  HOLD_KEY: RegExp;
 };
 
 let dir = "";
@@ -73,6 +81,56 @@ describe("file names", () => {
     expect(shotLines({ ...shot, body: null, lat: null, lon: null, commander: null }, all)).toEqual(["2026-12-17 00:52 UTC", "Leamuae BA-A f389"]);
     expect(shotLines(shot, { ...all, commander: false, time: false, place: false })).toEqual(["12.5000 / -45.6789"]);
     expect(shotLines(shot, { ...all, coords: false, commander: false })).toEqual(["2026-12-17 00:52 UTC", "Leamuae BA-A f389 A 1"]);
+  });
+  it("names a plant shot's plant above them, and only a plant shot's", () => {
+    const want = { commander: true, place: false, time: false, coords: false };
+    const shot = { commander: "Jameson", system: "S", body: "S 1", lat: null, lon: null, atMs: 0, plant: "Bacterium Tela - Green" };
+    expect(shotLines(shot, want, true)).toEqual(["Bacterium Tela - Green", "CMDR Jameson"]);
+    expect(shotLines(shot, want)).toEqual(["CMDR Jameson"]);
+    expect(shotLines({ ...shot, plant: null }, want, true)).toEqual(["CMDR Jameson"]);
+  });
+  it("puts the marked ones in a folder of their own, by sector when asked", () => {
+    expect(markedFolders(false, "Wregoe")).toEqual(["Marked"]);
+    expect(markedFolders(true, "Col 285 Sector")).toEqual(["Marked", "Col 285 Sector"]);
+    expect(markedFolders(true, null)).toEqual(["Marked"]);
+    expect(markedFolders(true, "..\\a/b. ")).toEqual(["Marked", ".._a_b"]);
+    expect(markedFolders(true, "..")).toEqual(["Marked"]);
+  });
+  it("without the strip: the mark at the bottom left and the lines at the bottom right, on the picture", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("document", { documentElement: {} });
+    vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "" }));
+    vi.stubGlobal(
+      "Image",
+      class {
+        onload = () => {};
+        set src(url: string) {
+          urls.push(url);
+          queueMicrotask(() => this.onload());
+        }
+      },
+    );
+    try {
+      const drawn: unknown[][] = [];
+      const g = {
+        canvas: { width: 3440 },
+        globalAlpha: 1,
+        save: () => {},
+        restore: () => {},
+        drawImage: (_: unknown, x: number, y: number, w: number) => drawn.push(["mark", g.globalAlpha < 1, x, y + w]),
+        strokeText: (l: string) => drawn.push(["edge", l]),
+        fillText: (l: string, x: number, y: number) => drawn.push([l, x, y, g.globalAlpha]),
+      };
+      const strip = await stampCorners(1, ["above", "below"]);
+      expect(strip.height).toBe(0);
+      strip.draw(g as never, 1440);
+      expect(drawn).toEqual([["mark", true, 14, 1426], ["edge", "above"], ["above", 3426, 1405, 1], ["edge", "below"], ["below", 3426, 1423, 1]]);
+      // Drawn from the large file where the small one would blur.
+      await stampCorners(6.4, []);
+      expect(urls).toEqual(["/edexo-icon-124.webp", "/edexo-icon.png"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it("draws the details under the picture, and says so when that is more than a WebP can hold", async () => {
     const drawn: unknown[] = [];
@@ -158,6 +216,70 @@ describe("the server's files", () => {
     const second = "HighResScreenShot_2022-11-03_21-37-54.bmp";
     writeFileSync(file, readFileSync(file, "utf8") + line(second, now + 1000, { Latitude: 1.5, Longitude: -2.5 }));
     expect(idx.find(dir, second, now + 1000)).toMatchObject({ commander: "Jameson", lat: 1.5, lon: -2.5 });
+  });
+
+  it("knows the last plant scanned on this body, on foot or with the composition scanner", () => {
+    let n = 0;
+    const line = (event: string, more = {}) =>
+      JSON.stringify({ timestamp: new Date(Date.UTC(2026, 11, 17, 1, n++)).toISOString(), event, ...more });
+    const shot = (System = "Blae Drye AA-A b0") => line("Screenshot", { Filename: `\\ED_Pictures\\Screenshot_000${n}.bmp`, System, Body: "x" });
+    const foot = (name: string, Body: number, SystemAddress = 1) =>
+      line("ScanOrganic", { ScanType: "Log", Species_Localised: name.split(" - ")[0], Variant_Localised: name, SystemAddress, Body });
+    const codex = (name: string, BodyID: number, SubCategory = "$Codex_SubCategory_Organic_Structures;") =>
+      line("CodexEntry", { Name_Localised: name, SubCategory, SystemAddress: 1, BodyID });
+    const lines = [
+      line("LoadGame", { Commander: "Jameson" }),
+      line("Location", { StarSystem: "Blae Drye AA-A b0", SystemAddress: 1, StarPos: [1, 2, 3], BodyID: 0 }),
+      shot(),
+      line("Touchdown", { SystemAddress: 1, BodyID: 5 }),
+      codex("Tussock Pennata - Lime", 5),
+      codex("Water Ice Geyser", 5, "$Codex_SubCategory_Geology_and_Anomalies;"),
+      shot(),
+      line("ScanOrganic", { Species_Localised: "Bacterium Tela", SystemAddress: 1, Body: 5 }), // before the game named colours
+      shot(),
+      foot("Bacterium Tela - Green", 5),
+      shot(),
+      line("ApproachBody", { SystemAddress: 1, BodyID: 6 }), // another planet: it is not in this picture
+      shot(),
+      line("Disembark", { SystemAddress: 1, BodyID: 5 }),
+      shot(),
+      line("FSDJump", { StarSystem: "Sol", SystemAddress: 2, StarPos: [0, 0, 0], BodyID: 5 }),
+      shot("Sol"),
+      shot("Elsewhere"),
+    ].join("\n");
+    const got = shotEventsIn(lines);
+    expect(got.map((s) => s.plant)).toEqual([null, "Tussock Pennata - Lime", "Bacterium Tela", "Bacterium Tela - Green", null, "Bacterium Tela - Green", null, null]);
+    expect(got.map((s) => s.pos)).toEqual([...Array(6).fill([1, 2, 3]), [0, 0, 0], null]);
+  });
+
+  it("remembers the plant when the game was started again, but not another commander's", () => {
+    const j = (n: number, lines: unknown[]) => {
+      const f = path.join(dir, `Journal.2026-12-17T0${n}0000.01.log`);
+      writeFileSync(f, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+    };
+    const at = "2026-12-17T03:10:00Z";
+    const shot = { timestamp: at, event: "Screenshot", Filename: "\\ED_Pictures\\Screenshot_0001.bmp", System: "S", Body: "S 1" };
+    const here = { timestamp: at, event: "Location", StarSystem: "S", SystemAddress: 1, StarPos: [0, 0, 0], BodyID: 5 };
+    const scan = (name: string) => ({ timestamp: at, event: "ScanOrganic", Variant_Localised: name, SystemAddress: 1, Body: 5 });
+    const load = (Commander: string) => ({ timestamp: at, event: "LoadGame", Commander });
+    const found = () => createShotIndex().find(dir, "Screenshot_0001.bmp", Date.parse(at));
+    j(1, [load("Jameson"), scan("Tussock Pennata - Lime")]);
+    j(2, [load("Jameson"), scan("Bacterium Tela - Green")]);
+    j(3, [load("Jameson"), here, shot]);
+    expect(found()?.plant).toBe("Bacterium Tela - Green");
+    j(3, [load("Halsey"), here, shot]);
+    expect(found()).toMatchObject({ commander: "Halsey", plant: null });
+    j(3, [load("Jameson"), { ...here, BodyID: 7 }, shot]);
+    expect(found()?.plant).toBeNull();
+  });
+
+  it("names the sector by the system's name, or for a named system by where it is", () => {
+    const root = path.join(import.meta.dirname, "..");
+    expect(shotSector({ system: "Blae Drye AA-A b0", pos: [0, 0, 0] }, root)).toBe("Blae Drye");
+    expect(shotSector({ system: "Col 285 Sector IR-V c2-16", pos: null }, root)).toBe("Col 285 Sector");
+    expect(shotSector({ system: "Sol", pos: [0, 0, 0] }, root)).toBe("Wregoe");
+    expect(shotSector({ system: "Sol", pos: null }, root)).toBeNull();
+    expect(shotSector({ system: null, pos: [0, 90_000, 0] }, root)).toBeNull();
   });
 
   it("reads only the journals that can hold a shot of that time (review 2026-12-18)", () => {
@@ -293,6 +415,162 @@ describe("the key's shot (electron/screenshots.cjs)", () => {
     vi.advanceTimersByTime(4000);
     expect(sent).toEqual([900, 100]);
     sh.dispose();
+  });
+
+  it("takes the shot after a press with the plant key held for one of a plant, also from his bind's key", () => {
+    vi.useFakeTimers();
+    let t = 1_000_000;
+    const files = new Map<string, { size: number; mtimeMs: number }>();
+    const f = fakeFs(files);
+    const sent: { name: string; ours: boolean; plant: boolean }[] = [];
+    const keys: string[] = [];
+    const notes: string[] = [];
+    const sh = createScreenshots({
+      picturesDir: dir,
+      send: (s: { name: string; ours: boolean; plant: boolean }) => sent.push(s),
+      note: (x: string) => notes.push(x),
+      now: () => t,
+      fs: f.fs as never,
+      platform: "win32",
+      resourcesPath: dir,
+      hold: { possible: () => true, set: (k: string) => keys.push(k) },
+      run: (_exe: string, _args: string[], done: (e: Error | null) => void) => done(null),
+    });
+    mkdirSync(path.join(dir, "edexo"), { recursive: true });
+    writeFileSync(path.join(dir, "edexo", "edexo-sendkey.exe"), "");
+    const write = (n: number) => {
+      const name = `Screenshot_000${n}.bmp`;
+      files.set(name, { size: 100, mtimeMs: t });
+      f.watchers.at(-1)!("rename", name);
+    };
+    const got = () => sent.splice(0).map((s) => [s.name.slice(-5, -4), s.ours, s.plant]);
+    expect(sh.setPrefs({ plantKey: "s2D" })).toMatchObject({ plantKey: "s2D", plantShots: true });
+    sh.setPrefs({ plantKey: "F10" });
+    sh.setPrefs({ plantKey: "s2D" });
+    expect(keys).toEqual(["s2D", "", "s2D"]);
+    // Watched from the start: the game may write the shot before the press is heard here.
+    expect(f.watchers.length).toBeGreaterThan(0);
+    write(1);
+    vi.advanceTimersByTime(1500);
+    expect(got()).toEqual([]); // plain F10: his own business
+
+    // Two in a second, then a plain one: the first two are the plants'.
+    t += 5000;
+    sh.plantHeld();
+    write(2);
+    vi.advanceTimersByTime(500);
+    t += 600;
+    sh.plantHeld();
+    f.watchers.at(-1)!("change", "Screenshot_0001.bmp"); // an old one, touched
+    write(3);
+    vi.advanceTimersByTime(500);
+    write(4);
+    vi.advanceTimersByTime(2000);
+    expect(got()).toEqual([["2", false, true], ["3", false, true]]);
+    sh.plantHeld();
+    f.watchers.at(-1)!("change", "Screenshot_0003.bmp"); // handed over already: not the next one's
+    vi.advanceTimersByTime(600);
+    write(8);
+    vi.advanceTimersByTime(2000);
+    expect(got()).toEqual([["8", false, true]]);
+
+    // His own bind, the key held with it: one shot.
+    t += 60_000;
+    sh.take(() => {});
+    sh.plantHeld();
+    write(5);
+    write(6);
+    vi.advanceTimersByTime(2000);
+    expect(got()).toEqual([["5", true, true]]);
+    expect(notes).toEqual([]);
+
+    // The bind still waits for its shot, or the game is still writing it: not pressed again.
+    t += 60_000;
+    const again: unknown[] = [];
+    sh.take(() => {});
+    sh.take((r) => again.push(r.ok));
+    write(7);
+    vi.advanceTimersByTime(500);
+    sh.take((r) => again.push(r.ok));
+    vi.advanceTimersByTime(1000);
+    sh.take((r) => again.push(r.ok));
+    expect(again).toEqual([false, false, true]);
+    vi.advanceTimersByTime(31_000);
+    expect(notes).toHaveLength(1);
+    sh.dispose();
+  });
+
+  it("starts the key's helper once the game is in front, again when it dies, and not for ever", () => {
+    vi.useFakeTimers();
+    const runs: string[][] = [];
+    const children: (EventEmitter & { stdout: EventEmitter; kill: () => void })[] = [];
+    let held = 0;
+    let killed = 0;
+    const hold = createKeyHold({
+      exe: () => "edexo-sendkey.exe",
+      onHeld: () => held++,
+      platform: "win32",
+      run: (_exe: string, args: string[]) => {
+        runs.push(args);
+        const c = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), kill: () => void killed++ });
+        children.push(c);
+        return c;
+      },
+    });
+    expect(hold.possible()).toBe(true);
+    hold.set("s2D");
+    expect(runs).toEqual([]); // no game yet
+    hold.set("");
+    hold.gameInFront();
+    expect(runs).toEqual([]); // no key asked for
+    hold.set("s2D");
+    hold.set("s2D");
+    hold.gameInFront();
+    expect(killed).toBe(0);
+    expect(runs).toEqual([["watch", String(process.pid), "s2D"]]);
+    children[0]!.stdout.emit("data", Buffer.from("held\r\nheld\n"));
+    expect(held).toBe(2);
+    hold.set("v67");
+    expect(killed).toBe(1);
+    expect(runs[1]![2]).toBe("v67");
+    children[0]!.stdout.emit("data", Buffer.from("held\n")); // the old one's last word
+    children[0]!.emit("exit");
+    expect([held, runs.length]).toEqual([2, 2]);
+    for (let i = 0; i < 5; i++) {
+      const before = runs.length;
+      children.at(-1)!.emit("exit");
+      hold.gameInFront();
+      expect(runs.length).toBe(before); // a while later, not at once
+      vi.advanceTimersByTime(20_000);
+    }
+    expect(runs.length).toBe(7);
+    children.at(-1)!.emit("exit");
+    vi.advanceTimersByTime(60_000);
+    expect(runs.length).toBe(7); // given up, until the game comes to the front again
+    hold.gameInFront();
+    expect(runs.length).toBe(8);
+    hold.set("");
+    hold.set("s2D");
+    expect(runs.length).toBe(9);
+    children.at(-1)!.emit("exit");
+    hold.stop();
+    vi.advanceTimersByTime(60_000);
+    expect(runs.length).toBe(9);
+    expect(createKeyHold({ exe: () => null, onHeld: () => {}, platform: "win32" }).possible()).toBe(false);
+    expect(createKeyHold({ exe: () => "x", onHeld: () => {}, platform: "linux" }).possible()).toBe(false);
+  });
+
+  it("takes the plant key by its place on the keyboard, under the name printed on it", () => {
+    expect(holdKeyOf({ code: "KeyK", key: "k" })).toEqual(DEFAULT_HOLD_KEY);
+    expect(holdKeyOf({ code: "KeyX", key: "x" })).toEqual({ code: "s2D", name: "X" });
+    expect(holdKeyOf({ code: "KeyQ", key: "a" })).toEqual({ code: "s10", name: "A" }); // a French keyboard
+    expect(holdKeyOf({ code: "KeyL", key: "l" })!.code).toBe("s26");
+    expect(holdKeyOf({ code: "Digit0", key: "0" })!.code).toBe("s0B");
+    expect(holdKeyOf({ code: "Backquote", key: "Dead" })).toEqual({ code: "s29", name: "Backquote" });
+    expect(holdKeyOf({ code: "Slash", key: "/" })!.code).toBe("s35");
+    expect(holdKeyOf({ code: "Numpad7", key: "7" })).toEqual({ code: "v67", name: "Num 7" });
+    for (const code of ["AltLeft", "ControlLeft", "ShiftLeft", "F10", "F9", "Escape"]) expect(holdKeyOf({ code, key: code }), code).toBeNull();
+    for (const k of [DEFAULT_HOLD_KEY, holdKeyOf({ code: "Numpad7", key: "7" })!]) expect(k.code).toMatch(HOLD_KEY);
   });
 
   it("knows the game's shot names", () => {

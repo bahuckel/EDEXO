@@ -1,12 +1,16 @@
 /**
- * The strip under a picture that says where it is from: the EDEXO mark on the left, the lines it is given on the right.
+ * What says where a picture is from: the EDEXO mark on the left, the lines it is given on the right, in a strip under it.
  * Under the camera buttons' pictures of a panel (panelSnapshot.ts), and under the second picture of a screenshot
  * (launcher/screenshots.js).
  */
 const ICON_URL = "/edexo-icon-124.webp";
+/** For a picture so large that the small mark would be drawn blurred. */
+const ICON_LARGE_URL = "/edexo-icon.png";
+const iconFor = (size: number) => loadImage(size > 124 ? ICON_LARGE_URL : ICON_URL);
 const PAD = 14;
 const ICON = 36;
 const LINE = 17;
+const CORNER_ICON = 48;
 
 export function cssVar(name: string, fallback: string): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -39,9 +43,9 @@ export interface Strip {
 
 /** The strip at `scale` pixels to one of the page. `by`: the small line under the mark. */
 export async function stampStrip(scale: number, by: string, lines: readonly string[], background = pageColour()): Promise<Strip> {
-  const icon = await loadImage(ICON_URL);
   const pad = PAD * scale;
   const iconSize = ICON * scale;
+  const icon = await iconFor(iconSize);
   const height = Math.round(Math.max(iconSize, lines.length * LINE * scale) + pad * 2);
   return {
     height,
@@ -77,6 +81,39 @@ export async function stampStrip(scale: number, by: string, lines: readonly stri
       g.font = `500 ${12.5 * scale}px ${font}`;
       const top = midY - ((lines.length - 1) * LINE * scale) / 2;
       lines.forEach((l, i) => g.fillText(l, width - pad, top + i * LINE * scale));
+    },
+  };
+}
+
+/** The same without a strip: the see-through mark at the picture's bottom left, the lines on it at the bottom right. */
+export async function stampCorners(scale: number, lines: readonly string[]): Promise<Strip> {
+  const pad = PAD * scale;
+  const iconSize = CORNER_ICON * scale;
+  const icon = await iconFor(iconSize);
+  return {
+    height: 0,
+    draw(g, y0) {
+      const bottom = y0 - pad;
+      g.save();
+      if (icon) {
+        g.globalAlpha = 0.6;
+        g.drawImage(icon, pad, bottom - iconSize, iconSize, iconSize);
+        g.globalAlpha = 1;
+      }
+      g.textBaseline = "alphabetic";
+      g.textAlign = "right";
+      g.font = `600 ${13.5 * scale}px ${cssVar("--hud-font", "Bahnschrift, 'Segoe UI', system-ui, sans-serif")}`;
+      g.fillStyle = cssVar("--hud-text", "#ffe6cf");
+      // Dark around the letters: they are read on snow and on a black sky alike.
+      g.lineJoin = "round";
+      g.lineWidth = 3 * scale;
+      g.strokeStyle = "rgba(0, 0, 0, 0.7)";
+      lines.forEach((l, i) => {
+        const y = bottom - 3 * scale - (lines.length - 1 - i) * (LINE + 1) * scale;
+        g.strokeText(l, g.canvas.width - pad, y);
+        g.fillText(l, g.canvas.width - pad, y);
+      });
+      g.restore();
     },
   };
 }

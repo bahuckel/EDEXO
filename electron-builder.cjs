@@ -147,6 +147,7 @@ module.exports = {
     "electron/foregroundHost.cjs",
     "electron/windowGuards.cjs",
     "electron/keybinds.cjs",
+    "electron/keyHold.cjs",
     "electron/screenshots.cjs",
     "electron/tabWindows.cjs",
     // The EDEXO browser (plan 9).

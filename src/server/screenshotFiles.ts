@@ -112,22 +112,68 @@ export interface ShotEvent {
   lon: number | null;
   /** Whose journal it is. */
   commander: string | null;
+  /** Where its system is; null when the journal has not said. */
+  pos: readonly [number, number, number] | null;
+  /** The last plant scanned before it on this body, on foot or with the composition scanner. */
+  plant: string | null;
+}
+
+/** What a journal has said so far, line by line. */
+interface JournalSoFar {
+  commander: string | null;
+  systemName: string | null;
+  pos: readonly [number, number, number] | null;
+  /** The game's numbers for the system and the body he is at. */
+  system: number | null;
+  body: number | null;
+  plant: { name: string; system: number | null; body: number | null } | null;
+}
+
+const NOTHING_YET: JournalSoFar = { commander: null, systemName: null, pos: null, system: null, body: null, plant: null };
+
+/** The plant scanned last, unless he is at another body by now: it cannot be in the picture then. */
+function plantHere({ plant, system, body }: JournalSoFar): string | null {
+  const other = (a: number | null, b: number | null) => a != null && b != null && a !== b;
+  return plant && !other(plant.system, system) && !other(plant.body, body) ? plant.name : null;
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
-/** The `Screenshot` lines of one journal's text. */
-export function shotEventsIn(journal: string): ShotEvent[] {
+const READ = /"event":"(?:Screenshot|LoadGame|Location|FSDJump|CarrierJump|ApproachBody|Touchdown|Disembark|ScanOrganic|CodexEntry)"/;
+
+/** Takes in what a line says of where he is, who he is and what he scanned. */
+function follow(so: JournalSoFar, j: Record<string, unknown>): void {
+  if (j.event === "LoadGame") {
+    const who = text(j.Commander) ?? so.commander;
+    if (so.commander && who !== so.commander) so.plant = null;
+    so.commander = who;
+    return;
+  }
+  so.system = num(j.SystemAddress) ?? so.system;
+  so.body = num(j.BodyID) ?? so.body;
+  if (Array.isArray(j.StarPos) && j.StarPos.length === 3 && j.StarPos.every((v) => typeof v === "number")) {
+    so.pos = j.StarPos as [number, number, number];
+    so.systemName = text(j.StarSystem);
+  }
+  const plant =
+    j.event === "ScanOrganic"
+      ? (text(j.Variant_Localised) ?? text(j.Species_Localised))
+      : j.event === "CodexEntry" && j.SubCategory === "$Codex_SubCategory_Organic_Structures;"
+        ? text(j.Name_Localised)
+        : null;
+  if (plant) so.plant = { name: plant, system: so.system, body: num(j.BodyID) ?? num(j.Body) };
+}
+
+/** The `Screenshot` lines of one journal's text; `so` is left as the journal's end has it. */
+export function shotEventsIn(journal: string, so: JournalSoFar = { ...NOTHING_YET }): ShotEvent[] {
   const out: ShotEvent[] = [];
-  let commander: string | null = null;
   for (const line of journal.split("\n")) {
-    const shot = line.includes('"event":"Screenshot"');
-    if (!shot && !line.includes('"event":"LoadGame"')) continue;
+    if (!READ.test(line)) continue;
     try {
       const j = JSON.parse(line) as Record<string, unknown>;
-      if (!shot) {
-        commander = text(j.Commander) ?? commander;
+      if (j.event !== "Screenshot") {
+        follow(so, j);
         continue;
       }
       const fn = typeof j.Filename === "string" ? j.Filename : "";
@@ -142,7 +188,9 @@ export function shotEventsIn(journal: string): ShotEvent[] {
         height: num(j.Height),
         lat: num(j.Latitude),
         lon: num(j.Longitude),
-        commander,
+        commander: so.commander,
+        pos: so.systemName != null && so.systemName === j.System ? so.pos : null,
+        plant: plantHere(so),
       });
     } catch {
       /* a torn line */
@@ -196,9 +244,24 @@ export function createShotIndex() {
     listing = { dir: journalDir, at: t, files };
     return files;
   }
+  /** The commander and the last plant of the journal before this one: the game was started again on the same spot. */
+  function before(files: ReturnType<typeof journals>, startMs: number): JournalSoFar {
+    let last: (typeof files)[number] | null = null;
+    for (const j of files) if (j.startMs < startMs && (!last || j.startMs > last.startMs)) last = j;
+    const so = { ...NOTHING_YET };
+    if (last) {
+      try {
+        shotEventsIn(readFileSync(last.f, "utf8"), so);
+      } catch {
+        /* gone: nothing known from before */
+      }
+    }
+    return { ...NOTHING_YET, commander: so.commander, plant: so.plant };
+  }
   function eventsNear(journalDir: string, mtimeMs: number): ShotEvent[] {
     const all: ShotEvent[] = [];
-    for (const j of journals(journalDir)) {
+    const files = journals(journalDir);
+    for (const j of files) {
       if (j.mtimeMs < mtimeMs - MATCH_MS) continue;
       if (Number.isFinite(j.startMs) && j.startMs > mtimeMs + DAY_MS) continue;
       let hit = perFile.get(j.f);
@@ -209,7 +272,7 @@ export function createShotIndex() {
         } catch {
           continue;
         }
-        hit = { size: j.size, events: journal.includes('"event":"Screenshot"') ? shotEventsIn(journal) : [] };
+        hit = { size: j.size, events: journal.includes('"event":"Screenshot"') ? shotEventsIn(journal, before(files, j.startMs)) : [] };
         perFile.set(j.f, hit);
       }
       all.push(...hit.events);

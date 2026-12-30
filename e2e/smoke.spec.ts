@@ -120,7 +120,7 @@ test("launcher: renders with the live strip", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("launcher: a screenshot is saved as it is, and once more with its details under it", async ({ page }) => {
+test("launcher: a screenshot is saved as it is, and once more with its details in the folder Marked", async ({ page }) => {
   page.setDefaultTimeout(15_000);
   const errors = watchErrors(page);
   const dir = mkdtempSync(path.join(tmpdir(), "edexo-e2e-shots-"));
@@ -129,7 +129,7 @@ test("launcher: a screenshot is saved as it is, and once more with its details u
   const name = "HighResScreenShot_2026-12-17_00-52-07.bmp";
   writeFileSync(path.join(dir, name), bmpBytes({ width, height, data: new Uint8Array(width * height * 4).fill(90) }));
   await page.route("**/api/screenshots/shot-info*", (r) =>
-    r.fulfill({ json: { ok: true, shot: { commander: "Jameson", system: "Sol", body: "Earth", lat: 12.5, lon: -45.67891, atMs: Date.UTC(2026, 11, 17, 0, 52, 7) } } }),
+    r.fulfill({ json: { ok: true, shot: { commander: "Jameson", system: "Sol", body: "Earth", lat: 12.5, lon: -45.67891, atMs: Date.UTC(2026, 11, 17, 0, 52, 7), plant: "Bacterium Tela - Green", sector: "Wregoe" } } }),
   );
   await page.addInitScript((srcDir) => {
     localStorage.setItem("edexo.launcher.wizardDone", "1");
@@ -154,22 +154,95 @@ test("launcher: a screenshot is saved as it is, and once more with its details u
     expect(await convert()).toEqual(["Sol Earth.png"]);
     await page.locator("#shotsDetails").check();
     await expect(page.locator("#shotsDetailCoords")).toBeChecked();
-    expect(await convert()).toEqual(["Sol Earth (2).png", "Sol Earth with details.png", "Sol Earth.png"]);
+    expect(await convert()).toEqual(["Marked", "Sol Earth (2).png", "Sol Earth.png"]);
+    const marked = path.join(dir, "EDEXO", "Marked");
+    expect(readdirSync(marked)).toEqual(["Sol Earth (2).png"]);
     const size = (f: string) => {
-      const b = readFileSync(path.join(dir, "EDEXO", f));
+      const b = readFileSync(f);
       return [b.readUInt32BE(16), b.readUInt32BE(20)];
     };
-    expect(size("Sol Earth (2).png")).toEqual([width, height]);
-    const [w, h] = size("Sol Earth with details.png");
+    expect(size(path.join(dir, "EDEXO", "Sol Earth (2).png"))).toEqual([width, height]);
+    const [w, h] = size(path.join(marked, "Sol Earth (2).png"));
     expect(w).toBe(width);
     expect(h).toBeGreaterThan(height + 40);
-    copyFileSync(path.join(dir, "EDEXO", "Sol Earth with details.png"), `${OUT}/screenshot-details.png`);
+    copyFileSync(path.join(marked, "Sol Earth (2).png"), `${OUT}/screenshot-details.png`);
+    // A folder for each sector, and the details on the picture itself: it keeps its size and is no longer the plain one.
+    await page.locator("#shotsBySector").check();
+    await page.locator("#shotsNoStrip").check();
+    await convert();
+    const own = path.join(marked, "Wregoe", "Sol Earth (3).png");
+    expect(size(own)).toEqual([width, height]);
+    expect(readFileSync(own).equals(readFileSync(path.join(dir, "EDEXO", "Sol Earth (3).png")))).toBe(false);
+    copyFileSync(own, `${OUT}/screenshot-corners.png`);
     await page.screenshot({ path: `${OUT}/launcher-screenshots.png` });
     // Kept for the next start.
     await page.reload();
     await page.locator("#btnSettings").click();
     await page.locator("#btnScreenshots").click();
-    await expect(page.locator("#shotsDetails")).toBeChecked();
+    for (const id of ["#shotsDetails", "#shotsBySector", "#shotsNoStrip"]) await expect(page.locator(id)).toBeChecked();
+    await expect(page.locator("#shotsPlantRow")).toBeHidden(); // the key is the desktop app's
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("launcher: a plant shot names the plant scanned last, with the key he picked", async ({ page }) => {
+  page.setDefaultTimeout(15_000);
+  const errors = watchErrors(page);
+  const dir = mkdtempSync(path.join(tmpdir(), "edexo-e2e-plant-"));
+  const file = path.join(dir, "Screenshot_0001.bmp");
+  writeFileSync(file, bmpBytes({ width: 344, height: 144, data: new Uint8Array(344 * 144 * 4).fill(90) }));
+  let plant: string | null = "Bacterium Tela - Green";
+  await page.route("**/api/screenshots/shot-info*", (r) =>
+    r.fulfill({ json: { ok: true, shot: { commander: "Jameson", system: "Sol", body: "Earth", lat: null, lon: null, atMs: 0, plant, sector: null } } }),
+  );
+  await page.addInitScript(() => {
+    localStorage.setItem("edexo.launcher.wizardDone", "1");
+    localStorage.setItem("edexo.screenshots.v1", JSON.stringify({ format: "png", pattern: "{orig}" }));
+    const w = window as unknown as Record<string, unknown>;
+    w.sentPrefs = [];
+    w.edexoElectron = {
+      setScreenshotPrefs: async (p: { gameDir: string }) => {
+        (w.sentPrefs as unknown[]).push(p);
+        return { ...p, plantShots: true };
+      },
+      onScreenshotReady: (cb: unknown) => void (w.shotReady = cb),
+    };
+  });
+  const keySent = () => page.evaluate(() => (window as unknown as { sentPrefs: { plantKey: string }[] }).sentPrefs.at(-1)!.plantKey);
+  const take = (isPlant: boolean) =>
+    page.evaluate(([p, on]) => (window as unknown as { shotReady: (s: unknown) => Promise<void> }).shotReady({ path: p, mtimeMs: 1, plant: on }), [file, isPlant] as const);
+  try {
+    await page.goto("/launcher.html");
+    await page.locator("#btnSettings").click();
+    await page.locator("#btnScreenshots").click();
+    await expect(page.locator("#shotsDetailRow")).toBeHidden();
+    expect(await keySent()).toBe("");
+    await page.locator("#shotsPlant").check();
+    expect(await keySent()).toBe("s25");
+    await expect(page.locator("#shotsDetailRow")).toBeVisible();
+    const key = page.locator("#shotsPlantKey");
+    await key.click();
+    await expect(key).toHaveText("Press a key…");
+    await page.keyboard.press("F10");
+    await expect(page.locator("#shotsMsg")).toContainText("cannot be held");
+    await page.keyboard.press("Escape");
+    await expect(key).toHaveText("K");
+    await key.click();
+    await page.keyboard.press("x");
+    await expect(key).toHaveText("X");
+    expect(await keySent()).toBe("s2D");
+
+    await take(false);
+    await expect(page.locator("#shotsMsg")).toHaveText(/^Screenshot saved: Screenshot_0001\.png \([\d.]+ [KM]?B\)$/);
+    await take(true);
+    await expect(page.locator("#shotsMsg")).toContainText("and with its details in Marked: Bacterium Tela - Green");
+    expect(readdirSync(path.join(dir, "EDEXO", "Marked"))).toEqual(["Screenshot_0001 (2).png"]);
+    plant = null;
+    await take(true);
+    await expect(page.locator("#shotsMsg")).toContainText("no plant scanned on this body yet");
+    await page.screenshot({ path: `${OUT}/launcher-plant-shot.png` });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

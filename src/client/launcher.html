@@ -477,6 +477,16 @@
                 </p>
                 <label class="shots-check"><input type="checkbox" id="shotsHighRes" /> High resolution (the game's Alt+F10; slower)</label>
                 <label class="shots-check"><input type="checkbox" id="shotsConvertF10" /> Also convert the shots you take with F10</label>
+                <div id="shotsPlantRow" hidden>
+                  <div class="shots-check">
+                    <label class="shots-check shots-check--in"><input type="checkbox" id="shotsPlant" /> Plant shots: F10 or Alt+F10 while holding</label>
+                    <button type="button" class="btn-mini" id="shotsPlantKey" title="Click, then press the key to hold">K</button>
+                  </div>
+                  <p class="hud-hint shots-under">
+                    The second picture then names the plant you scanned last, on foot or with the composition scanner. The
+                    game hears the key too: K does nothing in its own presets, X would throw a grenade on foot.
+                  </p>
+                </div>
               </div>
               <div class="modal-section">
                 <h4>Saving</h4>
@@ -492,12 +502,14 @@
                   <span>Save to</span>
                   <span class="shots-path"><input type="text" id="shotsOutDir" spellcheck="false" /><button type="button" class="btn-mini" id="shotsOutDirPick">Choose</button></span>
                 </label>
-                <label class="shots-check" title="Two pictures of every shot: one as you saw it, and one with a strip under it that says what the journal knows of it. The strip covers nothing of the picture."><input type="checkbox" id="shotsDetails" /> Save a second picture with the details under it</label>
+                <label class="shots-check" title="Two pictures of every shot: one as you saw it, and one, in the folder Marked, that says what the journal knows of it"><input type="checkbox" id="shotsDetails" /> Save a second picture with its details, in the folder Marked</label>
                 <div class="shots-details" id="shotsDetailRow" hidden>
                   <label class="shots-check"><input type="checkbox" id="shotsDetailCommander" /> Commander</label>
                   <label class="shots-check"><input type="checkbox" id="shotsDetailPlace" /> System and body</label>
                   <label class="shots-check"><input type="checkbox" id="shotsDetailTime" /> Date and time (UTC)</label>
                   <label class="shots-check" title="Over or on a planet"><input type="checkbox" id="shotsDetailCoords" /> Coordinates</label>
+                  <label class="shots-check shots-check--line"><input type="checkbox" id="shotsBySector" /> A folder for each sector (Marked\Wregoe)</label>
+                  <label class="shots-check shots-check--line" title="The EDEXO logo at the bottom left and the details at the bottom right, on the picture itself"><input type="checkbox" id="shotsNoStrip" /> No strip under it: logo and details on the picture</label>
                 </div>
                 <label class="shots-check"><input type="checkbox" id="shotsRecycle" /> Send the original to the Recycle Bin once it is saved</label>
                 <details class="hud-group hud-more" data-group="shots-more">

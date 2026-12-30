@@ -90,6 +90,10 @@ export interface ShotDetails {
   lon: number | null;
   /** When it was taken. */
   atMs: number;
+  /** The last plant scanned there before it. */
+  plant?: string | null;
+  /** For the marked pictures' folders. */
+  sector?: string | null;
 }
 
 /** Which of them go under the picture. */
@@ -100,15 +104,24 @@ export interface ShotDetailPrefs {
   coords: boolean;
 }
 
-/** The lines under a shot: who and when, then where. */
-export function shotLines(d: ShotDetails, want: ShotDetailPrefs): string[] {
+/** The lines of a marked shot: who and when, then where; a plant shot's plant above them. */
+export function shotLines(d: ShotDetails, want: ShotDetailPrefs, plantShot = false): string[] {
   // A body's name has its system's in front; a station's, or Earth's, has not.
   const place = d.system && d.body && !d.body.startsWith(d.system) ? `${d.system} · ${d.body}` : d.body || d.system;
   const line = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(" · ");
   return [
+    line(plantShot && (d.plant ?? null)),
     line(want.commander && d.commander && `CMDR ${d.commander}`, want.time && stampTime(new Date(d.atMs))),
     line(want.place && place, want.coords && d.lat != null && d.lon != null && `${d.lat.toFixed(4)} / ${d.lon.toFixed(4)}`),
   ].filter(Boolean);
+}
+
+const safe = (s: string) => s.replace(CONTROL, "").replace(BAD, "_").trim().replace(/[. ]+$/, "");
+
+/** Where a marked shot goes under the output folder: `Marked`, or `Marked\<sector>`. */
+export function markedFolders(bySector: boolean, sector: string | null | undefined): string[] {
+  const own = bySector && sector ? safe(sector) : "";
+  return own ? ["Marked", own] : ["Marked"];
 }
 
 // What Windows refuses in a file name; control characters are taken out first (CONTROL).

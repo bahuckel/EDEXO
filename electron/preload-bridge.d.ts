@@ -167,8 +167,14 @@ interface EdexoBridge {
   saveTextFile(opts: { defaultName: string; text: string }): Promise<{ saved: boolean; path?: string; error?: string }>;
   pickFolder(opts?: { defaultPath?: string }): Promise<{ path: string | null }>;
   /** Screenshots (plan-1.4.8 item 14; electron/screenshots.cjs). Launcher only. */
-  setScreenshotPrefs(p: { highRes?: boolean; convertF10?: boolean; gameDir?: string }): Promise<{ highRes: boolean; convertF10: boolean; gameDir: string }>;
-  onScreenshotReady(cb: (shot: { path: string; name: string; bytes: number; mtimeMs: number; ours: boolean }) => void): () => void;
+  setScreenshotPrefs(p: {
+    highRes?: boolean;
+    convertF10?: boolean;
+    gameDir?: string;
+    /** Held with F10 for a plant shot (electron/keyHold.cjs HOLD_KEY); "" for none. */
+    plantKey?: string;
+  }): Promise<{ highRes: boolean; convertF10: boolean; gameDir: string; plantKey: string; plantShots?: boolean }>;
+  onScreenshotReady(cb: (shot: { path: string; name: string; bytes: number; mtimeMs: number; ours: boolean; plant: boolean }) => void): () => void;
   /** What went wrong with the screenshot key (no helper, the folder missing, no shot within 30 s). */
   onScreenshotNote(cb: (text: string) => void): () => void;
   trashFile(path: string): Promise<{ ok: boolean; error?: string }>;

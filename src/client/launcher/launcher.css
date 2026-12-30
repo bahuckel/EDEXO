@@ -2633,6 +2633,15 @@ input[type="checkbox"] {
   margin: 8px 0 0;
   font-size: 0.75rem;
 }
+.shots-check--in {
+  margin: 0;
+}
+.shots-check--line {
+  flex: 1 0 100%;
+}
+.shots-under {
+  margin: 4px 0 0 20px;
+}
 .shots-details {
   display: flex;
   flex-wrap: wrap;

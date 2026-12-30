@@ -33,7 +33,8 @@ const { createTrayControl } = require("./tray.cjs");
 const { createAimWindow } = require("./aimWindow.cjs");
 const { createHudCockpit, sectionOrderOf } = require("./hudCockpit.cjs");
 const { createKeybinds } = require("./keybinds.cjs");
-const { createScreenshots, registerScreenshotsIpc, sendShotToLauncher } = require("./screenshots.cjs");
+const { createScreenshots, registerScreenshotsIpc, sendShotToLauncher, sendkeyPath } = require("./screenshots.cjs");
+const { createKeyHold } = require("./keyHold.cjs");
 const { createTabWindows } = require("./tabWindows.cjs");
 const updater = require("./updater.cjs");
 const { watchForegroundOffMain, isGameOrOwn, isGame, nativeWatcherPath } = require("./foregroundWatch.cjs");
@@ -254,11 +255,14 @@ ipcMain.on("edexo:ui-ack", (_e, r) => {
 */
 /** @type {ReturnType<typeof createScreenshots> | null} */
 let screenshots = null;
+/** The key held with F10 for a plant shot (keyHold.cjs). */
+const plantKey = createKeyHold({ exe: () => sendkeyPath(process.resourcesPath), onHeld: () => shots().plantHeld() });
 function shots() {
   screenshots ??= createScreenshots({
     picturesDir: app.getPath("pictures"),
     resourcesPath: process.resourcesPath,
     send: sendShotToLauncher(() => mainWindow),
+    hold: plantKey,
     // What went wrong (no helper, no folder, no shot), shown in the launcher's Screenshots line.
     note: (text) => {
       if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("edexo:screenshot-note", text);
@@ -921,6 +925,7 @@ async function start() {
       if (isGame(name) && at) huds.setGamePoint(at);
       // The game just came to the front (the watcher reports changes only): put the HUDs back on top.
       if (isGame(name)) huds.raiseVisible();
+      if (isGame(name)) plantKey.gameInFront();
       if (isGameOrOwn(name, own)) {
         if (hideTimer) clearTimeout(hideTimer);
         hideTimer = null;
@@ -1269,5 +1274,6 @@ function closeForQuit() {
   screenshots?.dispose();
   if (foregroundStartTimer) clearTimeout(foregroundStartTimer);
   foreground?.stop();
+  plantKey.stop();
   trayControl.destroy();
 }

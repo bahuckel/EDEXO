@@ -13,11 +13,15 @@
 
   The game re-uses screenshot numbers after deletes (Screenshot_0001.bmp again): a shot is a file written after the
   press or after the watch began, never a name alone.
+
+  A plant shot is the game's own F10 / Alt+F10 pressed with one more key held (keyHold.cjs tells): the next BMP goes the
+  same way, marked as one, and the launcher adds the plant scanned last to its details.
 */
 
 const fs = require("fs");
 const path = require("path");
 const { execFile } = require("child_process");
+const { HOLD_KEY } = require("./keyHold.cjs");
 
 const KEY_F10 = "44";
 const KEY_ALT_F10 = "38+44";
@@ -65,8 +69,9 @@ function defaultGameShotsDir(picturesDir) {
 }
 
 /**
- * @typedef {{ path: string, name: string, bytes: number, mtimeMs: number, ours: boolean }} Shot
- * @typedef {{ highRes: boolean, convertF10: boolean, gameDir: string }} ShotPrefs
+ * @typedef {{ path: string, name: string, bytes: number, mtimeMs: number, ours: boolean, plant: boolean }} Shot
+ * @typedef {{ highRes: boolean, convertF10: boolean, gameDir: string, plantKey: string }} ShotPrefs
+ * @typedef {{ since: number, plant: boolean, bind: boolean }} Press  `bind`: EDEXO pressed the game's key
  */
 
 /**
@@ -76,6 +81,7 @@ function defaultGameShotsDir(picturesDir) {
  *   send: (shot: Shot) => void,
  *   note?: (text: string) => void,
  *   log?: (what: string) => void,
+ *   hold?: { possible: () => boolean, set: (key: string) => void },
  *   now?: () => number,
  *   fs?: typeof fs,
  *   run?: (exe: string, args: string[], done: (err: Error | null) => void) => void,
@@ -93,27 +99,39 @@ function createScreenshots(deps) {
   };
   /** @type {ReturnType<typeof setTimeout> | null} */
   let retry = null;
-  /** @type {ReturnType<typeof setTimeout> | null} */
-  let expire = null;
   const run = deps.run ?? ((exe, args, done) => void execFile(exe, args, { windowsHide: true, timeout: 5000 }, (e) => done(e)));
   /** @type {ShotPrefs} */
-  let prefs = { highRes: false, convertF10: false, gameDir: defaultGameShotsDir(deps.picturesDir) };
+  let prefs = { highRes: false, convertF10: false, gameDir: defaultGameShotsDir(deps.picturesDir), plantKey: "" };
   /** @type {fs.FSWatcher | null} */
   let watcher = null;
   let watchingDir = "";
-  /** Since when a new BMP counts: the press (ours) or the watch's start (F10 shots). */
+  /** Since when an F10 shot counts: the watch's start. */
   let watchSince = 0;
-  /** @type {{ since: number, until: number } | null} */
-  let pending = null;
+  /** The presses whose shot has not shown up yet, the oldest first. @type {Press[]} */
+  let presses = [];
   /** name -> write time already sent */
   const sent = new Map();
-  /** Shots seen as ours whose steady check is still running. */
-  const oursWriting = new Set();
+  /** name -> its press, while the game still writes it. @type {Map<string, Press>} */
+  const writing = new Map();
   /** name -> timer of its steady check */
   const checking = new Map();
 
   function wanted() {
-    return prefs.convertF10 || (pending != null && pending.until > now());
+    // With a plant key the watch stays: the game writes the shot the moment the press is heard here.
+    return prefs.convertF10 || !!prefs.plantKey || presses.length > 0;
+  }
+
+  /** A press waits for its shot; none within the wait: say so, and let the watch go. @param {Press} press */
+  function expect(press) {
+    presses.push(press);
+    ensureWatch();
+    const t = setTimeout(() => {
+      if (!presses.includes(press)) return;
+      presses = presses.filter((p) => p !== press);
+      ensureWatch();
+      note(`no new screenshot appeared in ${prefs.gameDir} within ${WAIT_MS / 1000} s (is that the game's screenshot folder?)`);
+    }, WAIT_MS + STEADY_MS);
+    t.unref?.();
   }
 
   /** The watch again in 30 s (the folder missing, moved, or the watch lost), while one is wanted. */
@@ -168,18 +186,24 @@ function createScreenshots(deps) {
         st = fsx.statSync(file);
       } catch {
         checking.delete(name);
-        oursWriting.delete(name);
+        writing.delete(name);
         return;
       }
-      // Written after the press (ours), or after "convert F10 shots too" was turned on; a second of clock slack. Once
-      // seen as ours it stays ours while the game still writes it (review 2026-12-18: a slow high-resolution shot
-      // outlived the wait and was dropped).
-      const ours = oursWriting.has(name) || (!!pending && pending.until > now() && st.mtimeMs >= pending.since - 1000);
-      if (ours) oursWriting.add(name);
+      // Written after a press, or after "convert F10 shots too" was turned on; a second of clock slack. Once a press has
+      // its shot it keeps it, however long the game still writes it, and no other shot is taken for it.
+      const done = sent.get(name) === st.mtimeMs;
+      let press = writing.get(name);
+      if (!press && !done) {
+        press = presses.find((p) => st.mtimeMs >= p.since - 1000);
+        if (press) {
+          writing.set(name, press);
+          presses = presses.filter((p) => p !== press);
+        }
+      }
       const f10 = prefs.convertF10 && st.mtimeMs >= watchSince - 1000;
-      if ((!ours && !f10) || sent.get(name) === st.mtimeMs) {
+      if ((!press && !f10) || done) {
         checking.delete(name);
-        oursWriting.delete(name);
+        writing.delete(name);
         return;
       }
       if (st.size !== last || st.size === 0) {
@@ -194,10 +218,9 @@ function createScreenshots(deps) {
         return;
       }
       checking.delete(name);
-      oursWriting.delete(name);
-      if (ours) pending = null;
+      writing.delete(name);
       sent.set(name, st.mtimeMs);
-      deps.send({ path: file, name, bytes: st.size, mtimeMs: st.mtimeMs, ours });
+      deps.send({ path: file, name, bytes: st.size, mtimeMs: st.mtimeMs, ours: !!press?.bind, plant: !!press?.plant });
       ensureWatch();
     };
     checking.set(name, setTimeout(step, STEADY_MS));
@@ -210,12 +233,14 @@ function createScreenshots(deps) {
       if (p && typeof p === "object") {
         if (typeof p.highRes === "boolean") next.highRes = p.highRes;
         if (typeof p.convertF10 === "boolean") next.convertF10 = p.convertF10;
+        if (typeof p.plantKey === "string") next.plantKey = HOLD_KEY.test(p.plantKey) ? p.plantKey : "";
         if (typeof p.gameDir === "string") next.gameDir = p.gameDir.trim() || defaultGameShotsDir(deps.picturesDir);
       }
       if (next.convertF10 && !prefs.convertF10) watchSince = now();
       prefs = next;
+      deps.hold?.set(prefs.plantKey);
       ensureWatch();
-      return { ...prefs };
+      return { ...prefs, plantShots: !!deps.hold?.possible() };
     },
     getPrefs: () => ({ ...prefs, defaultGameDir: defaultGameShotsDir(deps.picturesDir) }),
     /**
@@ -227,25 +252,12 @@ function createScreenshots(deps) {
       const exe = sendkeyPath(deps.resourcesPath);
       if (!exe) return done({ ok: false, error: "edexo-sendkey.exe is missing" });
       // One press at a time: a key held down repeats, and the game writes one shot per press anyway.
-      if (pending && now() < pending.until) return done({ ok: false, error: "a screenshot is still on its way" });
-      const t = now();
-      const mine = { since: t, until: t + WAIT_MS };
-      pending = mine;
-      ensureWatch();
-      // No shot within the wait: say so, and let the watch go (it stayed open for good before).
-      if (expire) clearTimeout(expire);
-      expire = setTimeout(() => {
-        expire = null;
-        // A shot of ours still being written is no failure: its check ends the wait.
-        if (pending !== mine || oursWriting.size) return;
-        pending = null;
-        ensureWatch();
-        note(`no new screenshot appeared in ${prefs.gameDir} within ${WAIT_MS / 1000} s (is that the game's screenshot folder?)`);
-      }, WAIT_MS + STEADY_MS);
-      expire.unref?.();
+      if ([...presses, ...writing.values()].some((p) => p.bind)) return done({ ok: false, error: "a screenshot is still on its way" });
+      const mine = { since: now(), plant: false, bind: true };
+      expect(mine);
       run(exe, [prefs.highRes ? KEY_ALT_F10 : KEY_F10], (err) => {
         if (err) {
-          pending = null;
+          presses = presses.filter((p) => p !== mine);
           ensureWatch();
           note(`the key press failed: ${err.message}`);
           return done({ ok: false, error: err.message });
@@ -253,12 +265,18 @@ function createScreenshots(deps) {
         done({ ok: true });
       });
     },
+    /** F10 went down in the game with the plant key held: pressed by him, or by take() for his bind. */
+    plantHeld() {
+      const bind = presses.find((p) => p.bind && !p.plant);
+      if (bind) bind.plant = true;
+      else expect({ since: now(), plant: true, bind: false });
+    },
     dispose() {
       for (const t of checking.values()) clearTimeout(t);
       checking.clear();
       if (retry) clearTimeout(retry);
-      if (expire) clearTimeout(expire);
-      retry = expire = null;
+      retry = null;
+      presses = [];
       stopWatch();
     },
   };

@@ -9,8 +9,9 @@
   original sent to the Recycle Bin only if he ticked that. The same for every picture of a folder he picks: one, some
   or all, with progress and Stop, and a before/after wipe of the one he clicks.
 */
-import { FORMATS, cleanFormat, encodePicture, outputName, shotLines, sizeText } from "../screenshotEncode";
-import { stampStrip } from "../pictureStamp";
+import { FORMATS, cleanFormat, encodePicture, markedFolders, outputName, shotLines, sizeText } from "../screenshotEncode";
+import { stampCorners, stampStrip } from "../pictureStamp";
+import { DEFAULT_HOLD_KEY, holdKeyOf } from "./holdKey";
 
 const STORE = "edexo.screenshots.v1";
 /** What the second picture can say, by its tick box. @type {readonly (readonly [string, keyof import("../screenshotEncode").ShotDetailPrefs])[]} */
@@ -25,7 +26,8 @@ const DEFAULT_PATTERN = "{system} {body} {date} {time}";
 /**
  * @typedef {{ format: import("../screenshotEncode").ShotFormat, quality: number, pattern: string, outDir: string,
  *   recycle: boolean, highRes: boolean, convertF10: boolean, gameDir: string, srcDir: string,
- *   details: boolean, detail: import("../screenshotEncode").ShotDetailPrefs }} ShotSettings
+ *   details: boolean, detail: import("../screenshotEncode").ShotDetailPrefs,
+ *   bySector: boolean, noStrip: boolean, plantShots: boolean, plantKey: import("./holdKey").HoldKey }} ShotSettings
  * @typedef {{ name: string, bytes: number, mtimeMs: number }} ImageFile
  */
 
@@ -61,6 +63,10 @@ function loadSettings() {
       time: s.detail?.time !== false,
       coords: s.detail?.coords !== false,
     },
+    bySector: s.bySector === true,
+    noStrip: s.noStrip === true,
+    plantShots: s.plantShots === true,
+    plantKey: typeof s.plantKey?.code === "string" && typeof s.plantKey.name === "string" ? s.plantKey : DEFAULT_HOLD_KEY,
   };
 }
 
@@ -128,30 +134,37 @@ async function savePicture(target, blob, mtimeMs) {
 }
 
 /**
- * One picture converted and saved, and with "a second picture" on, once more with its details under it. Returns what was
- * written; `detailed` is null when the journal has nothing to say about it (or he did not ask).
- * @param {ShotSettings} s @param {string} file @param {number} mtimeMs @param {boolean} [fresh] just taken
+ * One picture converted and saved, and with "a second picture" on (or for a plant shot), once more with its details, in
+ * the folder of the marked ones. Returns what was written; `marked` is null when the journal has nothing to say about it
+ * (or he did not ask), else its folder; `plant` the plant it names.
+ * @param {ShotSettings} s @param {string} file @param {number} mtimeMs
+ * @param {{ fresh?: boolean, plant?: boolean }} [shot] `fresh`: just taken; `plant`: with the plant key held
  */
-async function convertOne(s, file, mtimeMs, fresh = false) {
+async function convertOne(s, file, mtimeMs, { fresh = false, plant = false } = {}) {
   const name = file.split(/[\\/]/).pop() || file;
   const src = await readPicture(file);
-  const info = s.details || /\{(system|body)\}/.test(s.pattern) ? await shotInfo(name, mtimeMs, fresh) : null;
+  const mark = s.details || plant;
+  const info = mark || /\{(system|body)\}/.test(s.pattern) ? await shotInfo(name, mtimeMs, fresh) : null;
   const outName = outputName(s.pattern, { orig: name, mtimeMs, system: info?.system, body: info?.body }, s.format);
-  const target = join(s.outDir || join(dirOf(file), "EDEXO"), outName);
-  const lines = s.details && info ? shotLines(info, s.detail) : [];
+  const outDir = s.outDir || join(dirOf(file), "EDEXO");
+  const lines = mark && info ? shotLines(info, s.detail, plant) : [];
   const bitmap = await createImageBitmap(src);
   let after = 0;
   let j;
-  let detailed = null;
+  let marked = null;
   try {
     const blob = await encodePicture(bitmap, s.format, s.quality / 100);
-    j = await savePicture(target, blob, mtimeMs);
+    j = await savePicture(join(outDir, outName), blob, mtimeMs);
     after = blob.size;
     if (lines.length) {
       // As large on a 1440 or 4K shot as on a small one.
-      const strip = await stampStrip(Math.max(0.75, bitmap.height / 900), "bahuckel.com/projects/edexo-compare", lines);
+      const scale = Math.max(0.75, bitmap.height / 900);
+      const strip = await (s.noStrip ? stampCorners(scale, lines) : stampStrip(scale, "bahuckel.com/projects/edexo-compare", lines));
       const second = await encodePicture(bitmap, s.format, s.quality / 100, strip);
-      detailed = (await savePicture(target.replace(/(\.[^.]+)$/, " with details$1"), second, mtimeMs)).name;
+      const folders = markedFolders(s.bySector, info?.sector);
+      // Named as the first one was saved ("... (2)" too), so the two are found by one name.
+      await savePicture([...folders, j.name].reduce(join, outDir), second, mtimeMs);
+      marked = folders.join("\\");
       after += second.size;
     }
   } finally {
@@ -163,7 +176,7 @@ async function convertOne(s, file, mtimeMs, fresh = false) {
     const t = await bridge.trashFile(file);
     recycled = !!(t && t.ok);
   }
-  return { path: j.path, name: j.name, detailed, before: src.size, after, recycled };
+  return { path: j.path, name: j.name, marked, plant: plant && info ? (info.plant ?? null) : null, before: src.size, after, recycled };
 }
 
 export function start() {
@@ -192,7 +205,10 @@ export function start() {
 
   function pushToMain() {
     if (!electron || !bridge) return;
-    void bridge.setScreenshotPrefs({ highRes: s.highRes, convertF10: s.convertF10, gameDir: s.gameDir }).then((p) => {
+    const plantKey = s.plantShots ? s.plantKey.code : "";
+    void bridge.setScreenshotPrefs({ highRes: s.highRes, convertF10: s.convertF10, gameDir: s.gameDir, plantKey }).then((p) => {
+      const plants = el("shotsPlantRow");
+      if (plants) plants.hidden = !p.plantShots;
       const g = input("shotsGameDir");
       if (g && !s.gameDir) g.placeholder = p.gameDir;
     });
@@ -232,8 +248,13 @@ export function start() {
     tick("shotsHighRes", s.highRes);
     tick("shotsConvertF10", s.convertF10);
     tick("shotsDetails", s.details);
+    tick("shotsBySector", s.bySector);
+    tick("shotsNoStrip", s.noStrip);
+    tick("shotsPlant", s.plantShots);
+    const hold = el("shotsPlantKey");
+    if (hold) hold.textContent = s.plantKey.name;
     const which = el("shotsDetailRow");
-    if (which) which.hidden = !s.details;
+    if (which) which.hidden = !s.details && !s.plantShots;
     for (const [id, key] of DETAILS) tick(id, s.detail[key]);
     const take = el("shotsTake");
     if (take) take.hidden = !electron;
@@ -247,7 +268,7 @@ export function start() {
     s = { ...s, ...patch };
     saveSettings(s);
     show();
-    if ("highRes" in patch || "convertF10" in patch || "gameDir" in patch) pushToMain();
+    if (["highRes", "convertF10", "gameDir", "plantShots", "plantKey"].some((k) => k in patch)) pushToMain();
     if ("format" in patch || "quality" in patch) void previewAgain();
   }
 
@@ -266,6 +287,23 @@ export function start() {
   input("shotsHighRes")?.addEventListener("change", (e) => change({ highRes: /** @type {HTMLInputElement} */ (e.target).checked }));
   input("shotsConvertF10")?.addEventListener("change", (e) => change({ convertF10: /** @type {HTMLInputElement} */ (e.target).checked }));
   input("shotsDetails")?.addEventListener("change", (e) => change({ details: /** @type {HTMLInputElement} */ (e.target).checked }));
+  input("shotsBySector")?.addEventListener("change", (e) => change({ bySector: /** @type {HTMLInputElement} */ (e.target).checked }));
+  input("shotsNoStrip")?.addEventListener("change", (e) => change({ noStrip: /** @type {HTMLInputElement} */ (e.target).checked }));
+  input("shotsPlant")?.addEventListener("change", (e) => change({ plantShots: /** @type {HTMLInputElement} */ (e.target).checked }));
+  // The plant key: click, then the next key; Esc or a click elsewhere leaves it as it is.
+  const holdBtn = el("shotsPlantKey");
+  holdBtn?.addEventListener("click", () => {
+    holdBtn.textContent = "Press a key…";
+  });
+  holdBtn?.addEventListener("blur", show);
+  holdBtn?.addEventListener("keydown", (e) => {
+    if (holdBtn.textContent === s.plantKey.name) return;
+    e.preventDefault();
+    if (e.key === "Escape") return show();
+    const plantKey = holdKeyOf(e);
+    if (plantKey) change({ plantKey });
+    else msg("That key cannot be held for a plant shot: pick a letter, a number or a number-pad key.");
+  });
   for (const [id, key] of DETAILS)
     input(id)?.addEventListener("change", (e) => change({ detail: { ...s.detail, [key]: /** @type {HTMLInputElement} */ (e.target).checked } }));
 
@@ -477,9 +515,14 @@ export function start() {
     pushToMain();
     bridge.onScreenshotReady(async (shot) => {
       try {
-        const r = await convertOne(s, shot.path, shot.mtimeMs, true);
-        const second = !s.details ? "" : r.detailed ? ", twice: one with its details" : ", without a second one: the journal says nothing about this shot";
-        const line = `Screenshot saved: ${r.name} (${sizeText(r.after)})${second}${r.recycled ? ", the BMP is in the Recycle Bin" : ""}`;
+        const r = await convertOne(s, shot.path, shot.mtimeMs, { fresh: true, plant: shot.plant });
+        const second = r.marked
+          ? `, and with its details in ${r.marked}`
+          : s.details || shot.plant
+            ? ", without a second one: the journal says nothing about this shot"
+            : "";
+        const plant = !shot.plant || !r.marked ? "" : r.plant ? `: ${r.plant}` : " (no plant scanned on this body yet)";
+        const line = `Screenshot saved: ${r.name} (${sizeText(r.after)})${second}${plant}${r.recycled ? ", the BMP is in the Recycle Bin" : ""}`;
         msg(line);
         const sub = el("shotsSub");
         if (sub) sub.textContent = line;

@@ -496,8 +496,12 @@ their own, and there the guess stays. Nothing in the game is changed.
   resolution, so it is the game's own picture) and saves it as JPG, PNG, WebP (lossless or at a quality you set) or
   BMP, named by system, body, date and time; **Convert** does the same for shots you already have, one or a whole
   folder, with a before / after preview. The original BMP is kept or goes to the Recycle Bin, as you choose. If you
-  like, a **second picture** is saved beside the plain one with a strip of details under it: commander, system and
-  body, date and time, coordinates on a planet, each with a tick.
+  like, a **second picture** is saved in the folder `Marked`, or in one folder for each sector there, with the details:
+  commander, system and body, date and time, coordinates on a planet, each with a tick. They stand in a strip under
+  the picture, or on it without the strip: the EDEXO logo at the bottom left, the details at the bottom right.
+  - **Plant shots**: hold a key of your choice (K at first) with the game's F10 or Alt+F10, and the second picture also
+    names the plant you scanned last on that body, on foot or with the composition scanner. Off until you tick it.
+    EDEXO then asks Windows about F10 and that one key, only while the game is in front.
 - **Download / update data**: every downloadable file (galaxy index, stations, neutron stars, jumponium, the
   Finder index, boxel facts and metallicity, species tables, EDAstro's fleet carriers, points of interest, stellar
   phenomena and galactic records) with its date here and at the source and an Update button; checked once at every start, nothing downloaded until you press it. The

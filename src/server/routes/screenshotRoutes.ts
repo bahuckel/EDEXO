@@ -7,12 +7,22 @@ import express from "express";
 import path from "node:path";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { localOnly } from "../lanAuth.js";
-import { createShotIndex, listImages, openImage, pictureFile, saveImage } from "../screenshotFiles.js";
+import { sectorCellFromCoords, systemSector } from "../../shared/sectorName.js";
+import { loadSectorNames } from "../expedition.js";
+import { createShotIndex, listImages, openImage, pictureFile, saveImage, type ShotEvent } from "../screenshotFiles.js";
 
 /** A converted high-resolution shot as BMP can pass 100 MB. */
 const SAVE_LIMIT = "400mb";
 
-export function registerScreenshotRoutes(app: express.Express, opts: HttpServerOptions, _ctx: RouteContext): void {
+/** The sector a shot was taken in: from the system's name, or for a named one (Sol) by where it is. */
+export function shotSector(shot: Pick<ShotEvent, "system" | "pos">, root: string): string | null {
+  const named = shot.system ? systemSector(shot.system) : null;
+  if (named || !shot.pos) return named;
+  const cell = sectorCellFromCoords(...shot.pos);
+  return loadSectorNames(root).byCell.get(`${cell.x},${cell.y},${cell.z}`)?.name ?? null;
+}
+
+export function registerScreenshotRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   const shots = createShotIndex();
 
   app.get("/api/screenshots/list", localOnly, (req, res) => {
@@ -51,12 +61,13 @@ export function registerScreenshotRoutes(app: express.Express, opts: HttpServerO
     },
   );
 
-  // The journal's Screenshot event for a file (name + write time): its system and body, for the file name pattern.
+  // The journal's Screenshot event for a file (name + write time), for the file name pattern and the details.
   app.get("/api/screenshots/shot-info", localOnly, (req, res) => {
     const name = typeof req.query.name === "string" ? path.basename(req.query.name) : "";
     const mtime = Number(req.query.mtime);
     const journalDir = opts.getSnapshot().journalDir;
     if (!name || !Number.isFinite(mtime) || !journalDir) return void res.json({ ok: true, shot: null });
-    res.json({ ok: true, shot: shots.find(journalDir, name, mtime) });
+    const shot = shots.find(journalDir, name, mtime);
+    res.json({ ok: true, shot: shot && { ...shot, sector: shotSector(shot, ctx.root) } });
   });
 }

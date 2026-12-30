@@ -5,7 +5,15 @@
 //! F10, `38+44` for Alt+F10. Sent as scan codes (SendInput with KEYEVENTF_SCANCODE): the game reads keys by scan code,
 //! as voice-command tools that press keys in it do. First waits (at most 1.5 s) until Ctrl, Shift, Alt and Windows
 //! are up, so the keys of the bind that started it are not pressed with it. Exit code 0 when every key went out.
+//!
+//! Usage: edexo-sendkey watch <parent pid> <key>. Presses nothing: writes a line each time F10 goes down in the game
+//! while <key> is held (electron/keyHold.cjs), so EDEXO knows which of the game's own shots is one of a plant. It asks
+//! Windows for these two keys and no other, only while the game is in front. <key>: `s2D`, a set-1 scan code (the key
+//! of that place on the keyboard), or `v67`, a virtual key. Ends with its parent, or when nobody reads the output.
 #![windows_subsystem = "windows"]
+
+#[cfg(windows)]
+mod winproc;
 
 #[cfg(windows)]
 mod win {
@@ -43,6 +51,9 @@ mod win {
     extern "system" {
         pub fn SendInput(count: u32, inputs: *const Input, size: i32) -> u32;
         pub fn GetAsyncKeyState(vk: i32) -> i16;
+        pub fn MapVirtualKeyW(code: u32, map: u32) -> u32;
+        pub fn GetForegroundWindow() -> crate::winproc::Handle;
+        pub fn GetWindowThreadProcessId(hwnd: crate::winproc::Handle, pid: *mut u32) -> u32;
     }
 }
 
@@ -61,8 +72,68 @@ fn send(scan: u16, up: bool) -> bool {
 }
 
 #[cfg(windows)]
+fn down(vk: i32) -> bool {
+    unsafe { win::GetAsyncKeyState(vk) as u16 & 0x8000 != 0 }
+}
+
+#[cfg(windows)]
 fn modifiers_down() -> bool {
-    win::MODIFIERS.iter().any(|&vk| unsafe { win::GetAsyncKeyState(vk) } as u16 & 0x8000 != 0)
+    win::MODIFIERS.iter().any(|&vk| down(vk))
+}
+
+/// `s2D` or `v67`: the virtual key to ask Windows for, by the keyboard layout in use for a scan code.
+#[cfg(windows)]
+fn key_code(arg: &str) -> Option<i32> {
+    const MAPVK_VSC_TO_VK: u32 = 1;
+    let code = u32::from_str_radix(arg.get(1..)?, 16).ok()?;
+    let vk = match arg.as_bytes()[0] {
+        b's' => unsafe { win::MapVirtualKeyW(code, MAPVK_VSC_TO_VK) },
+        b'v' => code,
+        _ => 0,
+    };
+    (1..=0xFE).contains(&vk).then_some(vk as i32)
+}
+
+/// A plant shot: F10 goes down (it was up a moment ago) while the key is held.
+fn pressed(f10_was: &mut bool, f10: bool, key: bool) -> bool {
+    !std::mem::replace(f10_was, f10) && f10 && key
+}
+
+#[cfg(windows)]
+fn watch(parent: u32, key: i32) {
+    use std::io::Write;
+    use std::{thread::sleep, time::Duration, time::Instant};
+    const VK_F10: i32 = 0x79;
+    const LOOK: Duration = Duration::from_millis(400);
+    let parent = winproc::Parent::new(parent);
+    let mut out = std::io::stdout().lock();
+    let (mut pid, mut game, mut looked) = (0u32, false, None::<Instant>);
+    // A press already under way when the game comes to the front is none of the game's.
+    let mut was = true;
+    loop {
+        if looked.map_or(true, |t| t.elapsed() >= LOOK) {
+            looked = Some(Instant::now());
+            if parent.gone() {
+                return;
+            }
+            let mut front = 0u32;
+            unsafe { win::GetWindowThreadProcessId(win::GetForegroundWindow(), &mut front) };
+            if front != pid {
+                pid = front;
+                game = winproc::process_name(pid).eq_ignore_ascii_case("EliteDangerous64");
+            }
+        }
+        if !game {
+            was = true;
+            sleep(LOOK);
+            continue;
+        }
+        if pressed(&mut was, down(VK_F10), down(key)) && out.write_all(b"held\n").and_then(|_| out.flush()).is_err() {
+            return;
+        }
+        // Shorter than any press.
+        sleep(Duration::from_millis(15));
+    }
 }
 
 fn parse(arg: &str) -> Option<Vec<u16>> {
@@ -73,6 +144,14 @@ fn parse(arg: &str) -> Option<Vec<u16>> {
 #[cfg(windows)]
 fn main() {
     use std::{thread::sleep, time::Duration};
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("watch") {
+        let parent = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(0);
+        let Some(key) = args.get(2).and_then(|a| key_code(a)) else {
+            std::process::exit(2);
+        };
+        return watch(parent, key);
+    }
     let Some(keys) = std::env::args().nth(1).as_deref().and_then(parse) else {
         std::process::exit(2);
     };
@@ -113,5 +192,24 @@ mod tests {
         assert_eq!(parse(""), None);
         assert_eq!(parse("zz"), None);
         assert_eq!(parse("0"), None);
+    }
+
+    #[test]
+    fn one_line_a_press() {
+        let mut was = true; // down as the game comes to the front: not pressed in it
+        let looks = [(true, true), (false, true), (true, true), (true, true), (false, true), (true, false), (true, true), (false, false)];
+        let told: Vec<bool> = looks.iter().map(|&(f10, key)| super::pressed(&mut was, f10, key)).collect();
+        assert_eq!(told, [false, false, true, false, false, false, false, false]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn held_key() {
+        use super::key_code;
+        assert_eq!(key_code("s39"), Some(0x20)); // the space bar, the same on every layout
+        assert_eq!(key_code("v67"), Some(0x67));
+        for bad in ["", "s", "x2D", "szz", "v0", "v1FF", "watch"] {
+            assert_eq!(key_code(bad), None, "{bad}");
+        }
     }
 }
