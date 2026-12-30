@@ -32,7 +32,7 @@ export interface GameTweaks {
   drawDistance: DrawDistance | null;
   sky: SkyLevel;
   planets: PlanetLevel;
-  /** About half the glow around stars and lights. */
+  /** A quarter of the glow around stars and lights. */
   lessGlare: boolean;
   noFlares: boolean;
   noStreaks: boolean;
@@ -74,8 +74,8 @@ const PLANETS: Record<PlanetLevel, Record<string, number>> = {
   faster: { "Planets/WorkPerFrame": 512 },
   sharper: { "Planets/WorkPerFrame": 512, "Planets/TextureSize": 4096, "Planets/TexturePoolBudget": 160 },
 };
-/** The game's own: 0.04, on High 0.055. */
-const GLARE = { "Bloom/GlareScale": 0.0225 };
+/** The game's own: 0.04, on High 0.055. About half of it (0.0225) could hardly be told from it in the game. */
+const GLARE = { "Bloom/GlareScale": 0.01 };
 const FLARES = { "LensFlares/Enabled": "false" };
 const STREAKS = { "Trails/EnableStarTrails": 0 };
 /** The levels that have the value; the one named Off has none of the glare, the flares and the streaks. */

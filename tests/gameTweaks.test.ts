@@ -91,9 +91,9 @@ describe("the override file", () => {
 
   it("less glare, no flares, no streaks: on the levels that have them, and not where the game's own is so already", () => {
     expect(Object.fromEntries(overrideValues({ lessGlare: true, noFlares: true, noStreaks: true }))).toEqual({
-      "Bloom/Medium/GlareScale": "0.0225",
-      "Bloom/High/GlareScale": "0.0225",
-      "Bloom/Ultra/GlareScale": "0.0225",
+      "Bloom/Medium/GlareScale": "0.01",
+      "Bloom/High/GlareScale": "0.01",
+      "Bloom/Ultra/GlareScale": "0.01",
       "LensFlares/Low/Enabled": "false",
       "LensFlares/Medium/Enabled": "false",
       "LensFlares/High/Enabled": "false",

@@ -259,6 +259,11 @@ function render(s) {
     }
     if (out) out.textContent = fmt(v);
   }
+  // as bright as the game's own HUD: the slider rests, its value stays
+  const own = /** @type {HTMLInputElement | null} */ (el("ckBrightness"));
+  if (own) own.disabled = s.gameLight === true;
+  const ownOut = el("ckBrightnessOut");
+  if (ownOut && s.gameLight) ownOut.textContent = "the game's";
   // the angle: swing, slant or 3D rotate, the picked one's sliders shown; a hint when swing / slant lack the Elite Style
   const tiltMode = /** @type {HTMLSelectElement | null} */ (el("ckTiltMode"));
   const angle = slot.tiltMode === "slant" || slot.tiltMode === "rotate" ? slot.tiltMode : "turn";

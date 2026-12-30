@@ -139,7 +139,7 @@ describe("gameColourNow (what EDEXO's own colours follow)", () => {
   /** The channels of "#rrggbb". */
   const rgb = (hex: string | null) => [1, 3, 5].map((i) => parseInt(hex!.slice(i, i + 2), 16));
 
-  it("is null for the game's own orange, and the colour the orange is drawn in otherwise", () => {
+  it("is null for the game's own oranges, and the colour they are drawn in otherwise", () => {
     writeFileSync(override, empty);
     expect(gameColourNow(display, journals, false, 1_000, none)).toBeNull();
     setGameHudColour(display, journals, GAME_HUD_PRESETS.blue, Date.now(), null);
@@ -154,7 +154,7 @@ describe("gameColourNow (what EDEXO's own colours follow)", () => {
   it("reads a colour of the commander's own too, and none when there is no file at all", () => {
     expect(gameColourNow(display, journals, null, 1_000, none)).toBeNull();
     writeFileSync(override, OWN);
-    expect(gameColourNow(display, journals, null, 9_000, none)).toBe("#00c0ff");
+    expect(gameColourNow(display, journals, null, 9_000, none)).toBe("#00c6ff");
   });
 
   it("waits with a change the running game shows only at its next start", () => {

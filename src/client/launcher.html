@@ -429,18 +429,10 @@
                   </select>
                 </div>
                 <div class="hud-set-row">
-                  <label for="gameShots" title="How large a picture of Alt+F10 is, times your screen in width and in height. The game's own is 4 times: at 3440 x 1440 a file of about 240 MB, which takes seconds to write. 2 times: about 60 MB, and still four times the pixels of F10. The game writes this file itself, so it changes while the game is closed.">High-resolution screenshots</label>
-                  <select id="gameShots">
-                    <option value="">The game's own (4 times)</option>
-                    <option value="3">3 times the screen</option>
-                    <option value="2">2 times the screen</option>
-                  </select>
+                  <label title="A quarter of the glow around stars, lamps and bright windows. The game's menu only picks the kind of bloom, not how strong it is. With bloom off in that menu there is nothing to make less, and a ReShade preset with a bloom of its own adds its glow after the game's. Costs nothing."><input type="checkbox" id="gameGlare" /> Less glare around stars and lights</label>
                 </div>
                 <div class="hud-set-row">
-                  <label title="About half the glow around stars, lamps and bright windows. The game's menu only picks the kind of bloom, not how strong it is. Costs nothing."><input type="checkbox" id="gameGlare" /> Less glare around stars and lights</label>
-                </div>
-                <div class="hud-set-row">
-                  <label title="The rings and spots across the picture when you look toward a star. In the game's menu they go only with FX, which takes the light cones, debris and smoke along."><input type="checkbox" id="gameFlares" /> No lens flares</label>
+                  <label title="The rings and spots across the picture when a bright star is in view, near the middle or at the edge. In the game's menu they go only with FX, which takes the light cones, debris and smoke along."><input type="checkbox" id="gameFlares" /> No lens flares</label>
                 </div>
                 <div class="hud-set-row">
                   <label title="The stars drawn as streaks while you fly fast. The trails of engines and weapons, and the jump itself, stay as they are."><input type="checkbox" id="gameStreaks" /> No star streaks</label>
@@ -503,6 +495,15 @@
                   it writes is saved in the format below.
                 </p>
                 <label class="shots-check"><input type="checkbox" id="shotsHighRes" /> High resolution (the game's Alt+F10; slower)</label>
+                <div class="hud-set-row" id="gameShotsRow">
+                  <label for="gameShots" title="How large a picture of Alt+F10 is, times your screen in width and in height. The game's own is 4 times: at 3440 x 1440 a file of about 240 MB, which takes seconds to write. 2 times: about 60 MB, and still four times the pixels of F10. The game writes this file itself, so it changes while the game is closed.">Size of a high-resolution shot</label>
+                  <select id="gameShots">
+                    <option value="">4 times the screen (the game's own)</option>
+                    <option value="3">3 times the screen</option>
+                    <option value="2">2 times the screen</option>
+                  </select>
+                </div>
+                <p class="hud-hint shots-under" id="gameShotsNote" role="status" aria-live="polite" hidden></p>
                 <label class="shots-check"><input type="checkbox" id="shotsConvertF10" /> Also convert the shots you take with F10</label>
                 <div id="shotsPlantRow" hidden>
                   <div class="shots-check">
@@ -1183,7 +1184,7 @@
                     <input type="range" id="ckBrightness" min="0" max="2" step="0.05" />
                   </div>
                   <div class="hud-set-row">
-                    <label title="Every slot's brightness times the game's own interface brightness (the ship's right-hand panel): turn the game's HUD down and this one goes with it, a few seconds after the game has saved it. At the game's full brightness nothing changes."><input type="checkbox" id="ckGameLight" /> As bright as the game's own HUD</label>
+                    <label title="Every slot as bright as the game's own HUD, in place of the slider above: turn the game's interface brightness down (the ship's right-hand panel) and this one goes with it, as soon as the game has saved it. The slider's value stays for when this is off."><input type="checkbox" id="ckGameLight" /> As bright as the game's own HUD</label>
                   </div>
                   <div class="hud-set-row">
                     <label for="ckOpacity" title="How solid the whole HUD is, text and background alike.">Opacity <output id="ckOpacityOut"></output></label>

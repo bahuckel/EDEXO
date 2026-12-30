@@ -273,7 +273,7 @@ describe("backup service", () => {
   });
 
   it("says a backup is running and resolves when it is done; clears a half-written one at start", async () => {
-    const { svc, out, root } = setup();
+    const { svc, out, root, now } = setup();
     expect(svc.isRunning()).toBe(false);
     const job = svc.runNow();
     expect(svc.isRunning()).toBe(true);
@@ -298,6 +298,12 @@ describe("backup service", () => {
     cleanup.push(() => again.dispose());
     await expect.poll(() => existsSync(partial)).toBe(false);
     expect([written, foreign].map((p) => existsSync(p))).toEqual([true, true]);
+    // The one of today too, once it has stood still for some hours: after the next backup, without a start.
+    const hoursAgo = new Date(now() - 4 * 3_600_000);
+    utimesSync(written, hoursAgo, hoursAgo);
+    await svc.runNow();
+    await expect.poll(() => existsSync(written)).toBe(false);
+    expect(existsSync(foreign)).toBe(true);
   });
 
   it("never runs two at once, and keeps a failure to show", async () => {

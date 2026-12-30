@@ -382,8 +382,11 @@ describe("the page the cockpit shows", () => {
 
 type Painter = (e: unknown, dirty: unknown, image: { getSize: () => { width: number; height: number }; toBitmap: () => Buffer }) => void;
 
-/** The zoom a page's window was made with. */
-const zoomOf = (w: { options: { webPreferences: Record<string, unknown> } }) => Number((w.options.webPreferences.additionalArguments as string[])[0]!.split("=")[1]);
+type Page = { size: [number, number]; zooms: number[]; first: number };
+/** The zoom a page is at: what it was told last, or the one it started with. */
+const zoomOf = (w: Page) => w.zooms.at(-1) ?? w.first;
+/** How wide the page is laid out (css px). */
+const wide = (w: Page) => Math.round(w.size[0] / zoomOf(w));
 
 /** A BrowserWindow that records what it was asked for and lets the test paint. */
 function fakeElectron() {
@@ -395,8 +398,10 @@ function fakeElectron() {
     rate: number;
     scripts: string[];
     /** What the page measures, its zoom and the window's size. */
-    page: { h: number; sc: number; data?: boolean } | null;
+    page: { h: number; sc: number; w?: number; data?: boolean; moving?: boolean } | null;
     zooms: number[];
+    /** The zoom it starts with: the slots' pages share a process, and its arguments are those of the first page. */
+    first: number;
     size: [number, number];
     /** How often the feed asked the page to paint itself again, and the page's own "loaded". */
     repaints: number;
@@ -410,7 +415,8 @@ function fakeElectron() {
     rec: Made;
     webContents: Record<string, unknown>;
     constructor(options: Made["options"]) {
-      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], size: [options.width, options.height], repaints: 0, paints: false, loaded: null, gone: null };
+      const first = made[0]?.first ?? Number((options.webPreferences.additionalArguments as string[])[0]!.split("=")[1]);
+      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], first, size: [options.width, options.height], repaints: 0, paints: false, loaded: null, gone: null };
       made.push(this.rec);
       const rec = this.rec;
       this.webContents = {
@@ -429,7 +435,7 @@ function fakeElectron() {
         executeJavaScript: (code: string) => {
           rec.scripts.push(code);
           if (code.includes("__edexoCockpitLook")) return Promise.resolve(1);
-          const zoom = rec.zooms.at(-1) ?? zoomOf(rec);
+          const zoom = zoomOf(rec);
           return Promise.resolve({ data: true, w: rec.size[0] / zoom, wh: rec.size[1] / zoom, ...(rec.page ?? { h: 667, sc: 1 }) });
         },
         send: (what: string, z: number) => what === "cockpit-zoom" && rec.zooms.push(z),
@@ -827,7 +833,15 @@ describe("the cockpit feed", () => {
     w.page = { h: 800, sc: 1 };
     w.paint!(null, null, early);
     await until(() => w.size[1] === 1200);
+    w.page = { h: 700, sc: 1, moving: true }; // on its way to a smaller size
+    await until(() => w.size[1] === 1050);
+    await new Promise((r) => setTimeout(r, 350));
+    w.paint!(null, null, early);
+    w.page = { h: 700, sc: 1, w: 808 }; // laid out at another width: its zoom has not come yet
+    await new Promise((r) => setTimeout(r, 350));
+    w.paint!(null, null, early);
     expect(early.copied).toBe(0);
+    w.page = { h: 700, sc: 1 };
     w.repaints = 0;
     await until(() => w.repaints > 0); // as asked for: it is asked to paint
     w.paint!(null, null, picture(2));
@@ -944,17 +958,28 @@ describe("the cockpit feed", () => {
       expect(fake.made[0]!.zooms).toEqual([2]); // Detail 2
       await settled();
       await go(scanner);
-      expect(zoomOf(fake.made[1]!)).toBe(2); // its size is not known yet: as it was
+      expect([zoomOf(fake.made[1]!), wide(fake.made[1]!)]).toEqual([2, 404]); // its size is not known yet: as it was
+      // The arguments are the process's, which the pages share: no page's own zoom goes there.
+      for (const w of fake.made) expect(w.options.webPreferences.additionalArguments).toEqual(["--edexo-cockpit-zoom=1.5"]);
       await pass(1); // the file still has the ship's numbers
       writeFileSync(seenFile, "slot1 = 202\nslot1.tall = 1000\n");
       await pass(3);
-      expect(fake.made[1]!.zooms).toEqual([1.01]);
+      expect(fake.made[1]!.zooms.at(-1)).toBe(1.01);
       await settled();
       await go(ship);
-      expect([zoomOf(fake.made[2]!), ...fake.made[2]!.size]).toEqual([2, 808, 1334]);
+      expect([zoomOf(fake.made[2]!), wide(fake.made[2]!), ...fake.made[2]!.size]).toEqual([2, 404, 808, 1334]);
       expect(fake.made[2]!.scripts.some((c) => c.includes(`"maxHeight":${pageMaxHeight(2)}`))).toBe(true);
       await go(scanner);
-      expect(zoomOf(fake.made[3]!)).toBe(1.01);
+      expect([zoomOf(fake.made[3]!), wide(fake.made[3]!)]).toEqual([1.01, 404]);
+      // Loaded again it is at the zoom every page starts with, and is told its own.
+      const w = fake.made[3]!;
+      w.zooms.length = 0;
+      w.loaded!();
+      expect(w.zooms).toEqual([1.01]);
+      // Told while it could not hear it: seen by how wide it is laid out.
+      w.zooms.length = 0;
+      await pass(2);
+      expect(wide(w)).toBe(404);
     } finally {
       vi.useRealTimers();
     }
@@ -1316,22 +1341,23 @@ describe("the cockpit feed", () => {
     expect(cleanCockpitSettings({ enabled: true }, off).hideFocus).toBe(false);
   });
 
-  it("goes with the game's own brightness when asked to, and keeps the commander's own for later", () => {
-    let game: number | null = 0.5;
+  it("is as bright as the game's own HUD when asked to, and keeps the commander's own for later", () => {
+    let game: number | null = 1;
     const { ini, cockpit } = setup({ getGameLight: () => game });
     const lines = () => [...readFileSync(ini, "utf8").matchAll(/^(\S*brightness) = (\S+)/gm)].map((m) => `${m[1]} ${m[2]}`);
     cockpit.setSettings({ enabled: true, slotMode: true, slots: [{ brightness: 1.2 }, { brightness: 0.8, sections: ["jump"] }] });
     expect(lines()).toEqual(["brightness 1.2", "slot2.brightness 0.8"]);
     expect(cockpit.getSettings().gameLight).toBe(false);
     cockpit.setSettings({ gameLight: true });
-    expect(lines()).toEqual(["brightness 0.6", "ownbrightness 1.2", "slot2.brightness 0.4", "slot2.ownbrightness 0.8"]);
+    // Every slot, whatever its own is.
+    expect(lines()).toEqual(["brightness 0.46", "ownbrightness 1.2", "slot2.brightness 0.46", "slot2.ownbrightness 0.8"]);
     // Turned down in the game: at the next look. Not to black, and as it was where the game's cannot be told.
-    game = 0.25;
+    game = 0.5;
     cockpit.check();
-    expect(lines()[0]).toBe("brightness 0.3");
+    expect(lines()[0]).toBe("brightness 0.23");
     game = 0;
     cockpit.check();
-    expect(lines()[0]).toBe("brightness 0.12");
+    expect(lines()[0]).toBe("brightness 0.1");
     game = null;
     cockpit.check();
     expect(lines()[0]).toBe("brightness 1.2");
@@ -1340,7 +1366,7 @@ describe("the cockpit feed", () => {
     // The launcher shows and changes the commander's own.
     expect(cockpit.getSettings().slots.map((s) => s.brightness)).toEqual([1.2, 0.8]);
     cockpit.setSettings({ slot: 1, brightness: 1 });
-    expect(lines().slice(0, 2)).toEqual(["brightness 0.5", "ownbrightness 1"]);
+    expect(lines().slice(0, 2)).toEqual(["brightness 0.23", "ownbrightness 1"]);
     // Nothing changed: the file is left alone.
     const kept = readFileSync(ini, "utf8");
     rmSync(ini);

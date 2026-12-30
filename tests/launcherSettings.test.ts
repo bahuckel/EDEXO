@@ -137,6 +137,25 @@ describe("Settings, Game", () => {
     expect(sent.map(([, body]) => body)).toEqual([{ lessGlare: false }, { noFlares: true }, { shotScale: 3 }, { shotScale: null }]);
   });
 
+  it("the size of a high-resolution shot is in the Screenshots dialog, with what it waits for", async () => {
+    const waiting = state({ running: true, shots: "waiting", tweaks: { ...state().tweaks, shotScale: 2 } });
+    await open(waiting);
+    const size = el<HTMLSelectElement>("gameShots");
+    expect(size.closest(".modal-bg")!.id).toBe("screenshotsModal");
+    expect([el("gameShotsNote").hidden, el("gameShotsNote").textContent]).toEqual([false, "The size changes when you close the game, and shows from its next start."]);
+    expect(el("gameNote").textContent).not.toMatch(/size/);
+    // Asked anew with that dialog too; and nothing under it when it is in.
+    const now = (s: unknown) => vi.stubGlobal("fetch", async () => ({ ok: !!s, json: async () => s }));
+    now(state({ shots: "in", tweaks: { ...state().tweaks, shotScale: 3 } }));
+    el("btnScreenshots").click();
+    await vi.waitFor(() => expect(size.value).toBe("3"));
+    expect(el("gameShotsNote").hidden).toBe(true);
+    // Not on a phone.
+    now(null);
+    el("btnScreenshots").click();
+    await vi.waitFor(() => expect(el("gameShotsRow").hidden).toBe(true));
+  });
+
   describe("who colours the game's HUD", () => {
     /** The dialog with EDHM in the game folder or not; the switch's answers come from `now`. */
     const withHud = async (first: Record<string, unknown>, answers: Record<string, unknown> = {}) => {
@@ -219,8 +238,8 @@ describe("Settings, Game", () => {
       p.value = hex;
       p.dispatchEvent(new Event("input"));
     }
-    await vi.waitFor(() => expect(sent.at(-1)).toEqual(["/api/game-hud-colour", { hex: "#112233", preview: true }]));
-    expect(sent.length).toBeLessThan(3); // one at a time: what came in between is skipped
+    await vi.waitFor(() => expect(sent).toContainEqual(["/api/game-hud-colour", { hex: "#112233", preview: true }]));
+    expect(sent.filter(([, b]) => (b as { preview?: boolean }).preview).length).toBeLessThan(3); // one at a time: what came in between is skipped
     // the field beside it and the swatch follow at once, whatever the palette does when it closes
     const text = el<HTMLInputElement>("gameHudHexText");
     const chosen = () => el("gameHudSwatches").querySelector('[aria-pressed="true"]')!.getAttribute("aria-label");

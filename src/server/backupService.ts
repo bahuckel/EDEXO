@@ -63,8 +63,8 @@ export const QUIET_MS = 20 * 60_000;
 const TICK_MS = 5 * 60_000;
 /** After a failed backup the next one by itself waits this long, then twice as long each time, a day at most. */
 export const RETRY_MS = 60 * 60_000;
-/** A half-written backup untouched this long is one that was cut off. */
-const PARTIAL_LEFT_MS = 24 * 60 * 60_000;
+/** A half-written backup untouched this long is one that was cut off: one being made is written to all the time. */
+const PARTIAL_LEFT_MS = 3 * 60 * 60_000;
 /** After start, before looking for a backup missed while the app was closed. */
 export const STARTUP_CHECK_MS = 60_000;
 
@@ -229,6 +229,7 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
         lastBackupAt = now();
         known = true;
         failed = { times: 0, at: 0 };
+        void clearLeftovers();
         lastError = r.errors.length ? { at: new Date(now()).toISOString(), message: `Saved with ${r.errors.length} problem(s), kept beside the complete backups: ${r.errors[0]}` } : null;
         log(
           `backup (${why}): ${r.file}, ${r.journals} journal files, ${r.appDataFiles} app files ` +
@@ -295,9 +296,12 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
   const startTimer = setTimeout(() => void catchUp(), STARTUP_CHECK_MS);
   startTimer.unref?.();
 
-  // A backup cut off by an exit leaves its `.partial` file. Only ours, and only an old one: the folder may be shared
-  // with other programs, or with another PC whose backup is being written there now.
-  void (async () => {
+  /**
+   * A backup cut off by an exit leaves its `.partial` file, as large as it had become: gone at the next start or after the
+   * next backup. Only ours, and only an old one: the folder may be shared with other programs, or with another PC whose
+   * backup is being written there now.
+   */
+  async function clearLeftovers(): Promise<void> {
     try {
       const dir = folder();
       for (const n of (await readdir(dir)).filter(isBackupPartial)) {
@@ -307,7 +311,8 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
     } catch {
       /* no folder yet */
     }
-  })();
+  }
+  void clearLeftovers();
 
   return {
     async status() {

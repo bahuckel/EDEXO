@@ -1,24 +1,84 @@
 /**
- * The game's HUD colour from a palette (owner 2026-12-20): the matrix that draws the HUD's orange in the colour picked,
- * keeps white, stays readable for the screen readers, and the GUIColour block written into the game's override file.
+ * The game's HUD colour from a palette: the matrix that draws the cockpit's oranges in the colour picked, keeps white and
+ * stays readable for the screen readers, and the GUIColour block written into the game's override file.
  */
 import { describe, expect, it } from "vitest";
 import { applyHudMatrix, parseHudColourMatrix } from "../src/shared/hudColourMatrix";
-import { GAME_HUD_PRESETS, HUD_ORANGE, colourSupport, guiColourBlock, hexToRgb, matrixForColour, readGuiColourBlock, withGuiColour } from "../src/shared/gameHudColour";
+import { GAME_HUD_PRESETS, HUD_ORANGE, colourSupport, guiColourBlock, hexToRgb, hueApart, hueOf, matrixForColour, readGuiColourBlock, withGuiColour } from "../src/shared/gameHudColour";
 
 const near = (a: readonly number[], b: readonly number[], tol = 1.5) => a.every((v, i) => Math.abs(v - b[i]!) <= tol);
 
 describe("matrixForColour", () => {
-  it.each([...Object.values(GAME_HUD_PRESETS), "#00ff66", "#ffff00", "#7a3cff", "#ff8a1f"])("draws the orange as %s (dimmed 15 %% at most) and keeps white", (hex) => {
-    const m = matrixForColour(hex)!;
-    expect(m).not.toBeNull();
-    const got = applyHudMatrix(m, ...HUD_ORANGE);
-    const want = hexToRgb(hex)!;
-    const k = Math.max(...got) / Math.max(...want);
-    expect(k).toBeGreaterThanOrEqual(0.84);
-    expect(k).toBeLessThanOrEqual(1.01);
-    expect(near(got, want.map((v) => v * k))).toBe(true);
+  /** As the screen shows it. */
+  const shown = (m: Parameters<typeof applyHudMatrix>[0], c: readonly [number, number, number]) =>
+    applyHudMatrix(m, ...c).map((v) => Math.min(255, Math.max(0, v))) as [number, number, number];
+  /** The panels' orange, and the lighter ones of the cockpit's own text, lines and bars. */
+  const ORANGES = [HUD_ORANGE, [255, 139, 0], [255, 150, 0], [255, 162, 0]] as const;
+
+  it.each([...Object.values(GAME_HUD_PRESETS), "#ff0000", "#ff2e2e", "#ff9a9a", "#00ff66", "#ffff00", "#7a3cff", "#ff00ff"])(
+    "draws every orange of the cockpit in the hue of %s, dimmed 15 percent at most, and keeps white",
+    (hex) => {
+      const m = matrixForColour(hex)!;
+      const want = hexToRgb(hex)!;
+      for (const orange of ORANGES) {
+        const got = shown(m, orange);
+        expect(hueApart(hueOf(got)!, hueOf(want)!), `${orange}: ${got.map(Math.round)}`).toBeLessThan(11);
+        const k = Math.max(...got) / Math.max(...want);
+        expect(k).toBeGreaterThanOrEqual(0.84);
+        expect(k).toBeLessThanOrEqual(1.01);
+      }
+      expect(near(applyHudMatrix(m, 255, 255, 255), [255, 255, 255])).toBe(true);
+    },
+  );
+
+  it.each(["#b00000", "#800000", "#803000", "#500000", "#0000ff", "#000080", "#008000", "#008080"])(
+    "keeps white white, and the readers reading, with a dark one too: %s",
+    (hex) => {
+      const m = matrixForColour(hex)!;
+      const text = shown(m, [255, 137, 0]);
+      expect(near(applyHudMatrix(m, 255, 255, 255), [255, 255, 255])).toBe(true);
+      expect(hueApart(hueOf(text)!, hueOf(hexToRgb(hex)!)!)).toBeLessThan(8);
+      expect(near([Math.max(...text)], [Math.max(...hexToRgb(hex)!)], 12)).toBe(true);
+      expect(colourSupport(hex)).toBe("undo");
+    },
+  );
+
+  it("keeps white white even where the readers have to give up", () => {
+    const m = matrixForColour("#400000")!;
+    expect(colourSupport("#400000")).toBe("unsupported");
     expect(near(applyHudMatrix(m, 255, 255, 255), [255, 255, 255])).toBe(true);
+  });
+
+  it("dims a full colour a little where the readers could not follow it otherwise", () => {
+    const m = matrixForColour("#00ff00")!;
+    expect(colourSupport("#00ff00")).toBe("undo");
+    expect(Math.max(...applyHudMatrix(m, ...HUD_ORANGE))).toBeGreaterThan(0.84 * 255);
+  });
+
+  it("lets little green through a darker one, so it does not outshine the text", () => {
+    const green = shown(matrixForColour("#c80000")!, [0, 255, 0]);
+    expect(Math.max(...green)).toBeLessThan(115);
+  });
+
+  it("has the middle one of them right on a red that is picked", () => {
+    const [r, g, b] = shown(matrixForColour("#ff2e2e")!, [255, 137, 0]);
+    expect(near([r, g, b], [255, 46, 46], 3)).toBe(true);
+  });
+
+  it("leaves a green green, and tells it from the text", () => {
+    for (const hex of ["#ff0000", "#3d9cff", "#ffff00"]) {
+      const green = shown(matrixForColour(hex)!, [0, 255, 0]);
+      expect(hueOf(green), hex).toBeCloseTo(120, 0);
+      expect(green[1], hex).toBeGreaterThan(110);
+    }
+  });
+
+  it("goes over to the game's own look for a colour near its orange", () => {
+    const green = (hex: string) => matrixForColour(hex)![1][1];
+    expect(green("#ff0000")).toBeCloseTo(0.2, 2);
+    expect(green("#ff5a00")).toBeGreaterThan(0.6);
+    expect(green("#ff6400")).toBeGreaterThan(green("#ff5a00"));
+    expect(green("#ff8a1f")).toBeGreaterThan(0.6);
   });
 
   it("turns the HUD grey for a white or grey pick (no matrix keeps white apart from it)", () => {

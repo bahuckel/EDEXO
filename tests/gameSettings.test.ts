@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { gameHudColourStatus, setGameHudColour } from "../src/server/gameHudColour";
 import { createGameSettings, type GameSettings } from "../src/server/gameSettings";
 import { COPIES_KEPT, copyGameSettings, gameSettingsCopies } from "../src/server/gameSettingsCopies";
-import { readLod, readOverrideValue } from "../src/shared/gameTweaks";
+import { readLod, readOverrideValue, withOverrideValue } from "../src/shared/gameTweaks";
 import { GAME_HUD_PRESETS } from "../src/shared/gameHudColour";
 
 let dir: string;
@@ -314,7 +314,7 @@ describe("the sky and the planets", () => {
   it("so do less glare, no flares and no streaks, each on its own", async () => {
     const at = (p: Parameters<typeof readOverrideValue>[1]) => readOverrideValue(override(), p);
     await settings.set({ lessGlare: true, noStreaks: true });
-    expect([at("Bloom/Ultra/GlareScale"), at("Trails/High/EnableStarTrails"), at("LensFlares/High/Enabled")]).toEqual(["0.0225", "0", null]);
+    expect([at("Bloom/Ultra/GlareScale"), at("Trails/High/EnableStarTrails"), at("LensFlares/High/Enabled")]).toEqual(["0.01", "0", null]);
     const r = await settings.set({ noFlares: true, lessGlare: false });
     expect([at("Bloom/Ultra/GlareScale"), at("Trails/High/EnableStarTrails"), at("LensFlares/High/Enabled")]).toEqual([null, "0", "false"]);
     expect(r.tweaks).toMatchObject({ lessGlare: false, noFlares: true, noStreaks: true });
@@ -340,6 +340,24 @@ describe("the sky and the planets", () => {
     expect((await settings.set({ sky: "more" })).nextStart).toBe(true);
     running = false;
     expect((await settings.status()).nextStart).toBe(false);
+  });
+
+  it("are put in anew at the start when this EDEXO has another value than the one that set them", async () => {
+    await settings.set({ lessGlare: true, noFlares: true });
+    settings.stop();
+    // As an EDEXO before this one left them; the flares on High are the commander's since.
+    const state = path.join(dir, "data", readdirSync(path.join(dir, "data")).find((f) => /game-settings.*\.json$/.test(f))!);
+    writeFileSync(state, readFileSync(state, "utf8").replaceAll('"0.01"', '"0.0225"'));
+    const file = at("Graphics", "GraphicsConfigurationOverride.xml");
+    writeFileSync(file, withOverrideValue(override().replaceAll(">0.01<", ">0.0225<"), "LensFlares/High/Enabled", "true"));
+    await start();
+    expect(readOverrideValue(override(), "Bloom/Medium/GlareScale")).toBe("0.01");
+    expect(readOverrideValue(override(), "LensFlares/High/Enabled")).toBe("true");
+    // Nothing to renew: the file is left alone.
+    const kept = override();
+    settings.stop();
+    await start();
+    expect(override()).toBe(kept);
   });
 
   it("are not touched before anything is switched on", async () => {

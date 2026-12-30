@@ -566,6 +566,19 @@ describe("starting and stopping in the middle", () => {
     expect([profile(), brightness()]).toEqual(["Default", 0.5]);
   });
 
+  it("rests the brightness slider while the HUD is as bright as the game's own", async () => {
+    await openLauncher();
+    const slider = el<HTMLInputElement>("ckBrightness");
+    const said = () => el("ckBrightnessOut").textContent;
+    const tick = el<HTMLInputElement>("ckGameLight");
+    for (const on of [false, true, false]) {
+      tick.checked = on;
+      tick.dispatchEvent(new Event("change"));
+      await settle();
+      expect([slider.disabled, said()]).toEqual([on, on ? "the game's" : "100 %"]);
+    }
+  });
+
   it("starts with Default from settings that cannot be read", async () => {
     localStorage.setItem("edexoHudProfiles", "{");
     await openLauncher();

@@ -87,14 +87,16 @@ const MAX_CSS_HEIGHT = 3000;
 const MAX_SIDE = 4096;
 /**
  * The page's content height and HUD size (theme.ts puts the size on the root's font size, in %), the size of its window as
- * it sees it, and whether it has the game's data.
+ * it sees it, whether it has the game's data, and whether something in it is still moving to its place (the distance
+ * tracker folds away for half a second after loading; what blinks on and on does not count).
  */
 const MEASURE_PAGE = `(() => {
   const s = document.querySelector(".shell");
   if (!s) return null;
   const sc = parseFloat(document.documentElement.style.fontSize) / 100;
   const data = !!(window.HUD && window.HUD.lastSnapshot);
-  return { h: Math.ceil(s.getBoundingClientRect().height) + 2, sc: sc > 0 ? sc : 1, w: innerWidth, wh: innerHeight, data };
+  const moving = document.getAnimations().some((a) => a.playState === "running" && a.effect && a.effect.getTiming().iterations !== Infinity);
+  return { h: Math.ceil(s.getBoundingClientRect().height) + 2, sc: sc > 0 ? sc : 1, w: innerWidth, wh: innerHeight, data, moving };
 })()`;
 
 /** The page's HUD size as measured (`sc`), within what theme.ts allows. @param {unknown} sc */
@@ -119,12 +121,16 @@ function cockpitWindowSize(m, zoom = ZOOM) {
 }
 
 /**
- * The page as asked for: the game's data is in it, and its zoom and its window's size have both arrived.
- * @param {{ h?: unknown, sc?: unknown, w?: unknown, wh?: unknown, data?: unknown } | null | undefined} m
+ * The page as asked for: the game's data is in it, nothing moves, and its zoom and its window's size have both arrived.
+ * @param {{ h?: unknown, sc?: unknown, w?: unknown, wh?: unknown, data?: unknown, moving?: unknown } | null | undefined} m
  */
 function pageFits(m) {
-  if (!m || m.data !== true) return false;
-  return Math.abs(Number(m.w) - CSS_WIDTH * pageScale(m.sc)) <= 3 && Math.abs(Number(m.wh) - pageHeight(Number(m.h))) <= 6;
+  if (!m || m.data !== true || m.moving) return false;
+  return pageWide(m) && Math.abs(Number(m.wh) - pageHeight(Number(m.h))) <= 6;
+}
+/** Laid out as wide as a page is: at another zoom than its window's the text is drawn too small, or cut. @param {{ sc?: unknown, w?: unknown }} m */
+function pageWide(m) {
+  return Math.abs(Number(m.w) - CSS_WIDTH * pageScale(m.sc)) <= 3;
 }
 
 /** A page's content height as drawn. @param {number} h */
@@ -595,7 +601,12 @@ function readCockpitSettings(text) {
   return cleanCockpitSettings(patch, { ...COCKPIT_DEFAULTS, slots: [SLOT_DEFAULTS] });
 }
 
-/** With the game's own brightness followed, never darker than this: a HUD that is on has to be seen. */
+/*
+  `gameLight`: how bright the HUD has to be drawn to look as bright as the game's own at full interface brightness (its
+  bars and lines beside this HUD's in one picture: 0.72 of full light against 0.78 at 0.5), and never darker than
+  DARKEST: a HUD that is on has to be seen.
+*/
+const AS_THE_GAME = 0.46;
 const DARKEST = 0.1;
 
 /** @param {number} n */
@@ -607,7 +618,8 @@ const num = (n) => String(Math.round(n * 1000) / 1000);
  * @param {number | null} [light]  the game's own HUD brightness (gameHudLight.cjs), for `gameLight`; null: not known
  */
 function cockpitIniText(s, light = null) {
-  const dim = s.gameLight ? Math.max(DARKEST, light ?? 1) : 1;
+  /** The game's own, for every slot; null: each slot's own. */
+  const same = s.gameLight && light !== null ? Math.max(DARKEST, AS_THE_GAME * light) : null;
   /** @param {CockpitSlot} slot @param {string} prefix */
   const slotLines = (slot, prefix) => {
     // 3D rotate: the DLL turns the picture; any other angle is the page's, and the DLL's stays flat
@@ -625,7 +637,7 @@ function cockpitIniText(s, light = null) {
     `${prefix}rotpitch = ${num(slot.pitch)}`,
     `${prefix}rotyaw = ${num(slot.yaw)}`,
     `${prefix}rotroll = ${num(slot.roll)}`,
-    `${prefix}brightness = ${num(slot.brightness * dim)}`,
+    `${prefix}brightness = ${num(same ?? slot.brightness)}`,
     ...(s.gameLight ? [`${prefix}ownbrightness = ${num(slot.brightness)}`] : []),
     `${prefix}opacity = ${num(slot.opacity)}`,
     `${prefix}shadow = ${num(slot.shadow)}`,
@@ -649,8 +661,8 @@ function cockpitIniText(s, light = null) {
     ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
     "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv beside this file, for EDEXO.",
     "; hidefocus: 1 fades the HUD out while the game shows a panel, a map or a menu (EDEXO's; the DLL skips it).",
-    "; gamelight: 1 makes brightness the slot's own (ownbrightness) times the game's own HUD brightness (EDEXO's; the DLL",
-    ";   reads brightness only).",
+    "; gamelight: 1 makes brightness that of the game's own HUD; ownbrightness is the slot's own meanwhile (EDEXO's; the",
+    ";   DLL reads brightness only).",
     "; ownorder: 1 shows each slot's sections in the order they are listed (EDEXO's; the DLL skips it).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,
@@ -887,7 +899,10 @@ function createHudCockpit(deps) {
     sp.fresh ||= fresh;
     sp.fits = 0;
     if (running) return;
-    sp.cap = later(() => settled(sp), SETTLE_MOST_MS);
+    sp.cap = later(() => {
+      log(`cockpit: slot ${sp.slot + 1} shown as it is, not the size asked for after ${SETTLE_MOST_MS / 1000} s`);
+      settled(sp);
+    }, SETTLE_MOST_MS);
     void settle(sp);
   }
   /** @param {SlotPage} sp */
@@ -1125,7 +1140,8 @@ function createHudCockpit(deps) {
         spellcheck: false,
         // Its zoom is its own (slotZoom): cockpitPreload.cjs.
         preload: path.join(__dirname, "cockpitPreload.cjs"),
-        additionalArguments: [`--edexo-cockpit-zoom=${zoom}`],
+        // Of the process, not of the page: the slots share one, so each page starts at this zoom and is told its own.
+        additionalArguments: [`--edexo-cockpit-zoom=${ZOOM}`],
         // In memory, the slots' own (ONE_PROCESS).
         partition: PAGE_SESSION,
       },
@@ -1148,10 +1164,10 @@ function createHudCockpit(deps) {
       fits: 0,
       cap: null,
     };
-    // A page loaded again has no Look yet, and the zoom it started with: handed over now, or on the next fit.
+    // A page that has loaded has no Look yet, and the zoom every page starts with: handed over now, or on the next fit.
     win.webContents.on("did-finish-load", () => {
       sp.lookSent = "";
-      if (sp.zoom !== zoom) win.webContents.send("cockpit-zoom", sp.zoom);
+      if (sp.zoom !== ZOOM) win.webContents.send("cockpit-zoom", sp.zoom);
       void sendLook(sp);
     });
     // The other slots' pages went with it: each is made anew (check).
@@ -1229,7 +1245,11 @@ function createHudCockpit(deps) {
     const want = cockpitWindowSize(m, sp.zoom);
     if (!want) return;
     const [cw, ch] = w.getSize();
-    if (Math.abs(cw - want.width) <= 1 && Math.abs(ch - want.height) <= 2) return;
+    if (Math.abs(cw - want.width) <= 1 && Math.abs(ch - want.height) <= 2) {
+      // Its window is right and it is laid out at another width all the same: its zoom never reached it.
+      if (!pageWide(m)) w.webContents.send("cockpit-zoom", sp.zoom);
+      return;
+    }
     w.setSize(want.width, want.height);
     log(`cockpit: page ${want.width}x${want.height}`);
   }

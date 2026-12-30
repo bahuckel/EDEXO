@@ -1,9 +1,9 @@
 // @ts-check
 /*
   Settings, Game: what EDEXO changes in the game itself, in one dialog. This module opens it, sets the graphics beyond the
-  game's own menu, and lists the copies of the game's settings (server/gameSettings.ts). The HUD colour is
-  gameHudColour.js's, the DLL's switches are hudDllInstall.js's and the scanner's is hudCockpitTab.js's; all are asked
-  again when the dialog opens.
+  game's own menu (the size of a high-resolution shot in the Screenshots dialog), and lists the copies of the game's
+  settings (server/gameSettings.ts). The HUD colour is gameHudColour.js's, the DLL's switches are hudDllInstall.js's and
+  the scanner's is hudCockpitTab.js's; all are asked again when the dialog opens.
 */
 import { sendJson } from "../http";
 import { refresh as refreshColour } from "./gameHudColour.js";
@@ -30,28 +30,35 @@ const TICKS = { gameGlare: "lessGlare", gameFlares: "noFlares", gameStreaks: "no
 /** While something waits for the game to close, the dialog looks again now and then. */
 let again = 0;
 
+/**
+ * What a value waits for that goes in while the game is closed; "" when it does not.
+ * @param {Status} s @param {string} what @param {Closed} state @param {string | null} problem
+ */
+function waits(s, what, state, problem) {
+  if (state !== "waiting") return "";
+  if (s.running) return `${what} changes when you close the game, and shows from its next start.`;
+  return s.running === null ? `${what} waits: EDEXO cannot tell whether the game is closed.` : `${what} is not in the game's file yet. ${problem ?? ""}`.trim();
+}
+
+/** Under the size of a high-resolution shot. @param {Status} s */
+const shotsNote = (s) =>
+  !s.found
+    ? "The game's settings folder was not found: start the game once on this PC."
+    : s.shots === "missing"
+      ? "Needs the game's Settings.xml: apply its graphics menu once."
+      : waits(s, "The size", s.shots, s.shotsProblem);
+
 /** @param {Status} s @returns {string[]} */
 function notes(s) {
   if (!s.found) return ["The game's settings folder was not found: start the game once on this PC."];
   /** @type {string[]} */
   const lines = [];
   const { drawDistance } = s.tweaks;
+  const draw = waits(s, "The draw distance", s.draw, s.drawProblem);
   if (drawDistance && s.preset && s.preset !== "Custom")
     lines.push(`The game is on its "${s.preset}" preset, which has a draw distance of its own: choose Custom in its graphics menu.`);
-  for (const [what, state, problem] of /** @type {const} */ ([
-    ["The draw distance", s.draw, s.drawProblem],
-    ["The screenshots' size", s.shots, s.shotsProblem],
-  ]))
-    if (state === "waiting")
-      lines.push(
-        s.running
-          ? `${what} changes when you close the game, and shows from its next start.`
-          : s.running === null
-            ? `${what} waits: EDEXO cannot tell whether the game is closed.`
-            : `${what} is not in the game's file yet. ${problem ?? ""}`.trim(),
-      );
+  if (draw) lines.push(draw);
   if (s.draw === "missing") lines.push("The draw distance needs the Custom preset: change one setting in the game's graphics menu and apply it, once.");
-  if (s.shots === "missing") lines.push("The screenshots' size needs the game's Settings.xml: apply its graphics menu once.");
   if (s.nextStart) lines.push("The rest of what you changed here shows at the game's next start.");
   if (s.kept.length)
     lines.push(`Values of your own in GraphicsConfigurationOverride.xml stay as they are: ${s.kept.map((k) => k.replaceAll("/", " ")).join(", ")}.`);
@@ -120,6 +127,8 @@ function renderCopies(copies) {
   }
 }
 
+const inShots = () => !!el("screenshotsModal")?.classList.contains("on");
+
 /** @param {Status | null} s @param {string} [failed] why a change was not made */
 function render(s, failed = "") {
   const note = el("gameNote");
@@ -129,6 +138,13 @@ function render(s, failed = "") {
   const shots = select("gameShots");
   const ticks = Object.entries(TICKS).map(([id, key]) => ({ box: /** @type {HTMLInputElement | null} */ (el(id)), key }));
   for (const x of [draw, sky, planets, shots, ...ticks.map((t) => t.box)]) if (x) x.disabled = !s?.found;
+  const shotsSay = el("gameShotsNote");
+  if (shotsSay) {
+    shotsSay.textContent = s ? shotsNote(s) || (failed && inShots() ? failed : "") : "";
+    shotsSay.hidden = !shotsSay.textContent;
+  }
+  const shotsRow = el("gameShotsRow");
+  if (shotsRow) shotsRow.hidden = !s; // on a phone: the game is not there
   if (!s) {
     if (note) note.textContent = "Set from the EDEXO app on the PC the game runs on.";
     return;
@@ -141,7 +157,7 @@ function render(s, failed = "") {
   if (note) note.textContent = failed || notes(s).join(" ");
   renderCopies(s.copies);
   clearTimeout(again);
-  if ((s.draw === "waiting" || s.shots === "waiting") && s.running && el("gameModal")?.classList.contains("on")) again = window.setTimeout(() => void load(), 5_000);
+  if ((s.draw === "waiting" || s.shots === "waiting") && s.running && (el("gameModal")?.classList.contains("on") || inShots())) again = window.setTimeout(() => void load(), 5_000);
 }
 
 async function load() {
@@ -178,8 +194,11 @@ async function set(change) {
     const note = el("gameNote");
     if (note) note.textContent = s.message ?? "That could not be changed.";
   } catch (e) {
-    const note = el("gameNote");
-    if (note) note.textContent = "EDEXO's server did not answer; nothing was changed.";
+    for (const note of [el("gameNote"), el("gameShotsNote")]) {
+      if (!note) continue;
+      note.textContent = "EDEXO's server did not answer; nothing was changed.";
+      note.hidden = false;
+    }
   }
 }
 
@@ -197,6 +216,8 @@ export function start() {
     void loadCockpit();
   };
   button.addEventListener("click", () => show(true));
+  // The size of a high-resolution shot is in the Screenshots dialog.
+  el("btnScreenshots")?.addEventListener("click", () => void load());
   el("gameClose")?.addEventListener("click", () => show(false));
   dialog.addEventListener("click", (e) => {
     if (e.target === dialog) show(false);

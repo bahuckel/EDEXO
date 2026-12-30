@@ -495,13 +495,12 @@ their own, and there the guess stays. Nothing in the game is changed.
     EDHM's colour (**Colour scheme**, below).
   - **More than the graphics menu offers**: a farther **draw distance** for rocks and plants (2 to 12 times; needs the
     Custom preset), a **sky** with more stars and nebulas, planets that are **sharp sooner**, or finer too, **less
-    glare** around stars and lights, **no lens flares** and **no star streaks** each on its own, and the size of the
-    game's **high-resolution screenshots** (2 or 3 times the screen in place of 4). They show from the game's next start. Values you put into `GraphicsConfigurationOverride.xml` yourself are left alone.
+    glare** around stars and lights, **no lens flares** and **no star streaks** each on its own. They show from the game's next start. Values you put into `GraphicsConfigurationOverride.xml` yourself are left alone.
   - **Antialiasing**, the **system map fix** and the **gas giant scanner**, all through the DLL.
   - **Safe copies** of the game's key binds, graphics, gameplay options and audio, made by themselves when they have
     changed (the first and the newest 14 are kept); each part can be put back on its own while the game is closed.
 - **Screenshots**: a key of your own takes the game's screenshot (EDEXO presses the game's F10, or Alt+F10 for high
-  resolution, so it is the game's own picture) and saves it as JPG, PNG, WebP (lossless or at a quality you set) or
+  resolution at 4, 3 or 2 times the screen, so it is the game's own picture) and saves it as JPG, PNG, WebP (lossless or at a quality you set) or
   BMP, named by system, body, date and time (a JPG also holds the date as "Date taken"); **Convert** does the same for shots you already have, one or a whole
   folder, with a before / after preview. The original BMP is kept or goes to the Recycle Bin, as you choose. If you
   like, a **second picture** is saved in the folder `Marked`, or in one folder for each sector there, with the details:

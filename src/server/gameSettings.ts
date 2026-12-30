@@ -191,6 +191,12 @@ export function createGameSettings(o: {
     writeState(then);
   };
 
+  /** Values an earlier EDEXO put in that this one has others for: changed at the start. */
+  const renewOverride = (): void => {
+    const { tweaks, written } = readState();
+    if ([...overrideValues(tweaks)].some(([p, v]) => written[p] !== undefined && written[p] !== v)) applyOverride();
+  };
+
   /** Where each is, how it is read and written, what the choices ask for, and the game's own when nothing else is known. */
   const PLACES: Record<Closed, { what: string; name: () => string | null; read: (text: string) => string | null; put: (text: string, v: string) => string; want: (t: GameTweaks) => string | null; own: string }> = {
     lod: {
@@ -371,6 +377,11 @@ export function createGameSettings(o: {
     copiesDir,
     start(onGameRunning) {
       offGame = onGameRunning((running) => (running ? clear() : void look(GONE_TRIES)));
+      try {
+        renewOverride();
+      } catch {
+        /* the values of before stay in; at the next start */
+      }
       void look(3);
     },
     stop() {
