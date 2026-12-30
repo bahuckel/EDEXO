@@ -86,6 +86,26 @@ describe("the nearest stations", () => {
     expect(found.rows.map((r) => [r.name, r.type])).toEqual([["Both", "Outpost"], ["Filed", "Outpost"]]);
   });
 
+  it("goes by the latest of a station's dates: its market's, a docking's, Spansh's", async () => {
+    const [market, docking, spansh] = ["2026-10-01T00:00:00.000Z", "2026-10-11T00:00:00.000Z", "2026-10-20T00:00:00.000Z"];
+    const dates: [Partial<ApiStation>, string | null][] = [
+      [{ updated: market, dockedAt: docking, seenAt: spansh }, spansh],
+      [{ updated: market, dockedAt: docking, seenAt: null }, docking],
+      [{ updated: docking, dockedAt: null, seenAt: market }, docking],
+      [{ updated: null, dockedAt: null, seenAt: spansh }, spansh],
+      [{ updated: null, dockedAt: null }, null],
+    ];
+    for (const [over, want] of dates) {
+      clearLiveStations();
+      const { c } = client(() => ok([station("Live", 3, over)]));
+      expect((await nearestStations(null, { from }, c))!.rows[0]!.updated).toBe(want);
+    }
+    // A station known from Spansh alone, seen after the file was made: EDEXO-API's row, not the file's.
+    clearLiveStations();
+    const { c } = client(() => ok([station("Both", 8, { updated: null, dockedAt: null, seenAt: spansh })]));
+    expect((await nearestStations(filed, { from, services: ["Material Trader"] }, c))!.rows[0]).toMatchObject({ name: "Both", type: "Coriolis Starport" });
+  });
+
   it("is EDEXO-API's word alone once its markets are whole, or with the backup switched off", async () => {
     const { c } = client(() => ok([station("Live", 3)]));
     front("whole");

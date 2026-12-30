@@ -80,14 +80,15 @@ export interface ApiStation {
   economies: { name: string; proportion: number }[] | null;
   services: string[] | null;
   distanceLy: number;
-  /** Its market's time, and the last docking heard of. */
+  /** Its market's time, the last docking heard of, and when Spansh last saw it (from EDEXO-API 0.1.34 on). */
   updated: string | null;
   dockedAt: string | null;
+  seenAt?: string | null;
 }
 
 /** When the station was last heard of. */
-export const lastSeen = (s: Pick<ApiStation, "updated" | "dockedAt">): string | null =>
-  (s.dockedAt ?? "") > (s.updated ?? "") ? s.dockedAt : s.updated;
+export const lastSeen = (s: Pick<ApiStation, "updated" | "dockedAt" | "seenAt">): string | null =>
+  [s.updated, s.dockedAt, s.seenAt].reduce<string | null>((last, t) => (t && t > (last ?? "") ? t : last), null);
 
 /** Longer than the service takes (well under a second), short enough to fall back on the file. */
 const ANSWER_MS = 5_000;
