@@ -21,10 +21,11 @@ import type { SavedSpanshRouteDTO, SpanshPlanAsk, SpanshRouteAnswer, SpanshRoute
 import type { RouteSystemValuesDTO } from "@shared/dto/routeSystem";
 import { fmtCrShort } from "@shared/format";
 import { rangeText } from "@shared/jumpRange";
-import { CopySystemButton } from "../CopySystemButton";
+import { spanshWays } from "@shared/spanshWays";
 import { useRouteValues } from "../routeValues";
 import { G3D_HELP, MenuHead, MenuRow } from "./G3dMenu";
 import { SpanshPlanForm } from "./SpanshPlanForm";
+import { SpanshStopTable } from "./SpanshStopTable";
 import { keepNeutronMarks, type NeutronMark } from "./neutronMarks";
 import { handToNeutron } from "../NeutronDrawer";
 import { LiveRouteBanner, useLiveRoute } from "./LiveRouteBanner";
@@ -67,18 +68,6 @@ const LOOK_EVERY_MS = 3_000;
 const LOOK_AGAIN_MS = 10_000;
 const LOOK_FOR_MS = 5 * 60_000;
 
-/** A stop's bodies and their species, two lines at most; the whole list on hover. */
-function SpeciesLine({ stop }: { stop: SpanshRouteStopDTO }) {
-  const text = stop.bodies
-    .map((b) => `${b.name.startsWith(stop.name) ? b.name.slice(stop.name.length).trim() : b.name}${b.species.length ? `: ${b.species.map((x) => x.name).join(", ")}` : ""}`)
-    .join(" · ");
-  return (
-    <small className="g3d-neutron-worth g3d-spansh-species" title={text}>
-      {text}
-    </small>
-  );
-}
-
 /** EDEXO's value of a stop for this kind of route: the biology for exobiology, the scan and map for riches. */
 function edexoValue(kind: SpanshRouteDTO["kind"], v: RouteSystemValuesDTO | undefined): number | null {
   if (!v) return null;
@@ -87,17 +76,15 @@ function edexoValue(kind: SpanshRouteDTO["kind"], v: RouteSystemValuesDTO | unde
   return kind === "exobiology" ? v.bioCr : v.totalCr;
 }
 
-const marksOf = (stops: SpanshRouteStopDTO[]): NeutronMark[] =>
-  stops.map((s, i) => ({
-    name: s.name,
-    x: s.x,
-    y: s.y,
-    z: s.z,
-    kind: i === 0 ? "start" : s.neutron ? "neutron" : "waypoint",
-    jumps: s.jumps,
-    boosted: i > 0 && stops[i - 1]!.neutron ? 1 : 0,
-    refuel: s.refuel,
-  }));
+/** The route on the map, without the stops left out. */
+function marksOf(route: SpanshRouteDTO, dropped?: ReadonlySet<number>): NeutronMark[] {
+  const ways = spanshWays(route, (i) => !dropped?.has(i));
+  return route.stops.flatMap((s, i) => {
+    const way = ways[i];
+    if (i > 0 && !way) return [];
+    return { name: s.name, x: s.x, y: s.y, z: s.z, kind: i === 0 ? "start" : s.neutron ? "neutron" : "waypoint", jumps: way?.jumps ?? 0, boosted: way?.boosted ? 1 : 0, refuel: s.refuel };
+  });
+}
 
 interface Compare {
   jumps: number;
@@ -150,7 +137,7 @@ export function SpanshRouteDrawer({
   const [fromCopy, setFromCopy] = useState(false);
   const [asked, setAsked] = useState<Asked | null>(kept.asked);
   // The route being flown, this one or the Neutron tab's: its banner and the one Stop (review P10).
-  const { view: live, refresh: refreshLive } = useLiveRoute();
+  const { view: live, hops: liveHops, plotted, refresh: refreshLive } = useLiveRoute();
 
   const loadSaved = () =>
     void fetch("/api/spansh-route/saved")
@@ -197,7 +184,7 @@ export function SpanshRouteDrawer({
     setFromCopy(a.saved === true);
     loadSaved();
     setDropped(new Set());
-    if (await drawUnlessFlying(marksOf(a.route.stops))) onFocus(a.route.stops[0]!);
+    if (await drawUnlessFlying(marksOf(a.route))) onFocus(a.route.stops[0]!);
     else if (a.note) setNote(`${a.note} ${NOT_DRAWN}`);
   };
 
@@ -293,19 +280,20 @@ export function SpanshRouteDrawer({
   const { values, read: valuesRead } = useRouteValues(systems, valued);
   const edexoOf = (s: SpanshRouteStopDTO) => (route && s.id64 ? edexoValue(route.kind, values.get(Number(s.id64))) : null);
 
-  const keptStops = route ? route.stops.filter((_, i) => i === 0 || !dropped.has(i)) : [];
+  /** The stops to fly, by their index in the route; the one flown to next, while these are the ones flown. */
+  const flownStops = route ? route.stops.flatMap((_, i) => (i === 0 || !dropped.has(i) ? [i] : [])) : [];
+  const flown = !!route && !!live && liveHops?.length === flownStops.length && flownStops.every((i, k) => route.stops[i]!.name === liveHops[k]!.name);
+  const next = flown && live.at + 1 < flownStops.length ? { stop: flownStops[live.at + 1]!, stars: plotted?.hop === live.at + 1 ? plotted.stops : null } : null;
   const totals = useMemo(() => {
     let spansh = 0;
     let edexo = 0;
-    let jumps = 0;
-    if (!route) return { spansh, edexo, jumps };
+    if (!route) return { spansh, edexo };
     route.stops.forEach((s, i) => {
-      jumps += s.jumps;
       if (i > 0 && dropped.has(i)) return;
       spansh += s.valueCr;
       edexo += edexoOf(s) ?? 0;
     });
-    return { spansh, edexo, jumps };
+    return { spansh, edexo };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, dropped, values]);
 
@@ -323,7 +311,7 @@ export function SpanshRouteDrawer({
   /** The map shows Spansh's route, or EDEXO's plan of the same ends. */
   const showOnMap = async (edexo: boolean, c: Compare | null = compare) => {
     if (!route) return;
-    const marks = edexo && c?.marks.length ? c.marks : marksOf(route.stops);
+    const marks = edexo && c?.marks.length ? c.marks : marksOf(route);
     if (await drawUnlessFlying(marks)) setEdexoOnMap(edexo && !!c?.marks.length);
   };
 
@@ -384,21 +372,22 @@ export function SpanshRouteDrawer({
     setBusy(true);
     setError(null);
     try {
-      const keep = route.stops.map((_, i) => i).filter((i) => i > 0 && !dropped.has(i));
       const r = await fetch("/api/spansh-route/fly", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // The stops too (review P13): a route forgotten from the kept list, or pushed out of it, still flies.
         body: JSON.stringify({
           job: route.job,
-          keep,
+          keep: flownStops.slice(1),
           kind: route.kind,
+          rangeLy: route.rangeLy,
+          boost: route.boost,
           stops: route.stops.map(({ name, x, y, z, jumps, neutron, refuel, inject }) => ({ name, x, y, z, jumps, neutron, refuel, inject })),
         }),
       });
       const j = (await r.json()) as { next?: string | null; stops?: number; error?: string };
       if (!r.ok) throw new Error(j.error ?? `Failed (${r.status})`);
-      const marks = marksOf(keptStops);
+      const marks = marksOf(route, dropped);
       keepNeutronMarks(marks);
       onRoute(marks);
       setEdexoOnMap(false);
@@ -420,8 +409,8 @@ export function SpanshRouteDrawer({
     refreshLive();
     // Nothing flown now: the route read here gets the map's line, else the line goes.
     if (route) {
-      keepNeutronMarks(marksOf(route.stops));
-      onRoute(marksOf(route.stops));
+      keepNeutronMarks(marksOf(route));
+      onRoute(marksOf(route));
     } else {
       keepNeutronMarks([]);
       onRoute([]);
@@ -671,64 +660,12 @@ export function SpanshRouteDrawer({
             </p>
           )}
 
-          <button type="button" className="btn-top-toggle" disabled={busy || keptStops.length < 2} onClick={() => void fly()}>
+          <button type="button" className="btn-top-toggle" disabled={busy || flownStops.length < 2} onClick={() => void fly()}>
             {route.kind === "carrier" ? "Follow with my carrier" : "Fly this route"}
-            {dropped.size ? ` (${keptStops.length - 1} stops)` : ""}
+            {dropped.size ? ` (${flownStops.length - 1} stops)` : ""}
           </button>
 
-          <table className="fdb-table g3d-neutron-table">
-            <thead>
-              <tr>
-                <th>Fly</th>
-                <th>System</th>
-                <th>Jumps</th>
-                {valued ? (
-                  <>
-                    <th title="Spansh's value of the stop">Spansh</th>
-                    <th title="EDEXO's value of the stop">EDEXO</th>
-                  </>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody>
-              {route.stops.map((s, i) => {
-                const ev = edexoOf(s);
-                const off = i > 0 && dropped.has(i);
-                const lower = valued && ev != null && s.valueCr > 0 && ev < s.valueCr * 0.5;
-                return (
-                  <tr key={`${s.name}-${i}`} className={off ? "is-dropped" : undefined}>
-                    <td>
-                      {i > 0 ? (
-                        <input type="checkbox" checked={!off} aria-label={`Fly to ${s.name}`} onChange={() => toggle(i)} />
-                      ) : (
-                        i
-                      )}
-                    </td>
-                    <td>
-                      <button type="button" className="g3d-linkbtn" onClick={() => onFocus(s)}>
-                        {s.name}
-                      </button>{" "}
-                      <CopySystemButton system={s.name} />
-                      {s.neutron ? <small className="g3d-neutron-worth"> neutron star</small> : null}
-                      {s.refuel ? <small className="g3d-neutron-worth"> {route.kind === "carrier" ? "restock tritium" : "refuel"}</small> : null}
-                      {valued && s.bodies.length ? (
-                        <SpeciesLine stop={s} />
-                      ) : null}
-                    </td>
-                    <td>{s.jumps || ""}</td>
-                    {valued ? (
-                      <>
-                        <td>{s.valueCr ? fmtCrShort(s.valueCr) : "—"}</td>
-                        <td title={lower ? "EDEXO expects under half of Spansh's value here" : undefined}>
-                          {ev == null ? "…" : `${fmtCrShort(ev)}${lower ? " ▼" : ""}`}
-                        </td>
-                      </>
-                    ) : null}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <SpanshStopTable route={route} dropped={dropped} valued={valued} valueOf={edexoOf} next={next} onToggle={toggle} onFocus={onFocus} />
         </div>
       ) : null}
     </aside>

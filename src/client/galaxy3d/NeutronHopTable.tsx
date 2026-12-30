@@ -4,15 +4,16 @@
  * once it is flown; a route started elsewhere (the Spansh drawer, a restart, a re-plot in flight) lists the stops ahead
  * (owner, 2026-11-05: a guild mate's route was on the map and the clipboard, and the drawer listed none of its jumps),
  * with the fuel and the FSD's health the plan expects where it has them (EDEXO's plans; Spansh's routes have neither).
- * Every jump is a row of its own: the stars between two stops too, by name where a known system fits (useBetween.ts).
+ * Every jump is a row of its own: the stars between two stops too, by name where a known system fits (useBetween.ts), or
+ * the ones Spansh planned.
  */
 import { Fragment, type ReactNode } from "react";
-import { Check, FlaskConical, Fuel, X, Zap } from "lucide-react";
+import { Check, Fuel, X, Zap } from "lucide-react";
 import type { BetweenAskDTO, BetweenStopDTO } from "@shared/dto/neutron";
-import { fmtLy } from "@shared/format";
 import { fsdPercent } from "@shared/fsdWear";
 import { CopySystemButton } from "../CopySystemButton";
 import { betweenKey, useBetween } from "../neutronDrawer/useBetween";
+import { BetweenRow, Boosted, Injected, Length } from "./JumpRows";
 import type { NeutronMark } from "./neutronMarks";
 
 /** A hop of a plan or of the live route (server/neutronLive.ts LiveHop). */
@@ -28,6 +29,8 @@ export type LiveStop = NeutronMark & {
   fsdHealth?: number | null;
   /** The unboosted range its jumps are planned with (ly). */
   rangeLy?: number;
+  /** The stars before it as Spansh planned them, one jump each. */
+  way?: BetweenStopDTO[];
   /** A plan's: the light years from the hop before (else worked out from the positions). */
   distanceLy?: number;
   address?: number;
@@ -37,7 +40,6 @@ export type LiveStop = NeutronMark & {
 
 type Pt = { x: number; y: number; z: number };
 
-const TIER: Record<string, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };
 const apart = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /** The game's own plot to the next stop (server/neutronBetween.ts betweenFromPlot): what is flown. */
@@ -46,9 +48,9 @@ export interface Plotted {
   stops: readonly BetweenStopDTO[];
 }
 
-/** The way from the stop before as jumps to work out; null for a single jump. */
+/** The way from the stop before as jumps to work out; null for a single jump, and where its stars are known. */
 function stretchOf(prev: LiveStop | undefined, h: LiveStop, boost: number, rangeLy: number | null): BetweenAskDTO | null {
-  if (!prev || h.jumps < 2 || apart(prev, h) <= 0) return null;
+  if (!prev || h.way || h.jumps < 2 || apart(prev, h) <= 0) return null;
   return {
     from: { x: prev.x, y: prev.y, z: prev.z },
     to: { name: h.name, x: h.x, y: h.y, z: h.z },
@@ -59,31 +61,6 @@ function stretchOf(prev: LiveStop | undefined, h: LiveStop, boost: number, range
     scoop: h.scoopOnWay === true,
     inject: h.inject ? { tier: h.inject.tier, count: h.inject.count } : null,
   };
-}
-
-function Boosted({ title }: { title: string }) {
-  return (
-    <span title={title}>
-      <Zap className="g3d-neutron-ico" aria-label="Supercharged" />{" "}
-    </span>
-  );
-}
-function Injected({ tier }: { tier: string }) {
-  return (
-    <span className="g3d-neutron-inject" title={`With a ${TIER[tier]} FSD injection: the stretch takes one jump fewer with them`}>
-      <FlaskConical className="g3d-neutron-ico" aria-hidden="true" /> {TIER[tier]}{" "}
-    </span>
-  );
-}
-
-/** How far a jump goes; by what range it was planned: with a part tank the ship reaches past its full tank's. */
-function Length({ ly, h }: { ly: number | null; h: LiveStop }) {
-  const planned = h.rangeLy ? `Planned with ${h.rangeLy.toFixed(1)} ly for a normal jump, the range with the fuel aboard at the stop before` : undefined;
-  return (
-    <span className="dim" title={planned}>
-      {ly ? fmtLy(ly) : ""}
-    </span>
-  );
 }
 
 /** `most`: a normal jump, counted at the most one takes (the game picks its star). */
@@ -111,38 +88,6 @@ function FuelCell({ f }: { f: JumpFuel | null }) {
     <td className="g3d-neutron-tonnes">
       {f.left.toFixed(1)} t{f.used >= 0.05 ? <small className="dim">{f.most ? "max " : "−"}{f.used.toFixed(1)} t</small> : null}
     </td>
-  );
-}
-
-/** One star between two stops: a jump to somewhere on the way, by name where a known system fits. */
-function BetweenRow({ s, k, h, plotted, more, fuel, fsd, onFocus }: { s: BetweenStopDTO | null; k: number; h: LiveStop; plotted: boolean; more: string; /** Undefined: no such column. */ fuel: JumpFuel | null | undefined; fsd: boolean; onFocus: (p: Pt) => void }) {
-  const normal = k - (h.boosted > 0 ? 1 : 0);
-  return (
-    <tr className="is-between">
-      <td title={`Jump ${k + 1} on the way to ${h.name}`}>·</td>
-      <td>
-        {s?.name ? (
-          <>
-            <button type="button" className="g3d-linkbtn" onClick={() => onFocus(s)}>
-              {s.name}
-            </button>{" "}
-            <CopySystemButton system={s.name} />
-            {s.star ? <small className="dim"> {s.star}{s.scoop ? " · scoopable" : ""}</small> : null}
-          </>
-        ) : (
-          <span className="dim" title="EDEXO-API knows no system here that fits the jump, or could not be asked: the game's plot picks a star">
-            {s ? "the game picks the star" : "…"}
-          </span>
-        )}
-      </td>
-      <td>
-        {k === 0 && h.boosted > 0 ? <Boosted title={`One supercharged jump.${more}`} /> : null}
-        {!plotted && h.inject && normal >= 0 && normal < h.inject.count ? <Injected tier={h.inject.tier} /> : null}
-        <Length ly={s?.ly ?? null} h={h} />
-      </td>
-      {fuel !== undefined ? <FuelCell f={fuel} /> : null}
-      {fsd ? <td /> : null}
-    </tr>
   );
 }
 
@@ -205,7 +150,7 @@ export function NeutronHopTable<H extends LiveStop>({
           const prev = hops[i - 1];
           const own = plotted?.hop === i;
           const ask = stretches[k];
-          const known = own ? plotted.stops : ask ? between(betweenKey(ask)) : [];
+          const known = own ? plotted.stops : (h.way ?? (ask ? between(betweenKey(ask)) : []));
           // Every jump before the one to the stop itself; not worked out yet: a row without a star.
           const stars = Array.from({ length: own ? known.length : Math.max(0, h.jumps - 1) }, (_, n) => known[n] ?? null);
           const before = stars.length ? stars[stars.length - 1] : prev;
@@ -225,7 +170,10 @@ export function NeutronHopTable<H extends LiveStop>({
           return (
             <Fragment key={`${h.name}-${i}`}>
             {stars.map((s, n) => (
-              <BetweenRow key={n} s={s} k={n} h={h} plotted={own} more={more} fuel={fuel ? (burnt?.[n] ?? null) : undefined} fsd={fsd} onFocus={onFocus} />
+              <BetweenRow key={n} s={s} k={n} h={h} plotted={own} more={more} onFocus={onFocus}>
+                {fuel ? <FuelCell f={burnt?.[n] ?? null} /> : null}
+                {fsd ? <td /> : null}
+              </BetweenRow>
             ))}
             <tr className={cls || undefined}>
               <td>{i}</td>

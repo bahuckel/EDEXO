@@ -147,6 +147,31 @@ export function jumpsForLy(ly: number, rangeLy: number): number {
   return 1 + Math.max(0, Math.ceil((ly / rangeLy - 1) / NEXT_JUMP_SHARE - 1e-9));
 }
 
+/**
+ * The share of a supercharge's reach a plan leaves unused: a way within this of the reach is a supercharge and a normal
+ * jump. The drive's law is exact (68 of a tester's supercharges to 0.000 %), but the ship flown is not always the ship
+ * planned: cargo taken on, a fuel level misread, a module swapped.
+ */
+export const SUPERCHARGE_MARGIN = 0.02;
+
+/** How far one supercharge is planned to go: its reach, less the margin. */
+export function superchargeReach(rangeLy: number, boost: number): number {
+  return boost * rangeLy * (1 - SUPERCHARGE_MARGIN);
+}
+
+/**
+ * The jumps a way of `ly` takes, the first one supercharged from a neutron star. Normal jumps as the game plots them,
+ * star to star ({@link jumpsForLy}); the one after a supercharge may be a full one: the supercharge's margin already
+ * leaves room for the star between.
+ */
+export function jumpsFrom(fromNeutron: boolean, ly: number, rangeLy: number, boost: number): { jumps: number; boosted: number } {
+  if (ly <= 0) return { jumps: 0, boosted: 0 };
+  if (!fromNeutron) return { jumps: jumpsForLy(ly, rangeLy), boosted: 0 };
+  const reach = superchargeReach(rangeLy, boost);
+  if (ly <= reach) return { jumps: 1, boosted: 1 };
+  return { jumps: 1 + jumpsForLy(ly - reach, rangeLy), boosted: 1 };
+}
+
 /** The jumps to a place that is flown to: one at least, however near. The one count behind every "per jump". */
 export const jumpsToReach = (ly: number, rangeLy: number): number => Math.max(1, jumpsForLy(ly, Math.max(1, rangeLy)));
 

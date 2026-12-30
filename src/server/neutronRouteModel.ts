@@ -4,7 +4,9 @@
  */
 import type { NeutronStar } from "./neutronIndex.js";
 import { INJECTIONS, type InjectionSave } from "../shared/jumponium.js";
-import { jumpsForLy } from "../shared/jumpRange.js";
+import { jumpsFrom, superchargeReach } from "../shared/jumpRange.js";
+
+export { jumpsFrom, superchargeReach };
 
 export type Pt = { x: number; y: number; z: number };
 
@@ -215,37 +217,6 @@ export function rangeAt(ship: Pick<NeutronShip, "rangeLy" | "rangeByFuel">, fuel
   const i = Math.min(t.length - 2, Math.floor(x));
   const m = t[i]! + (t[i + 1]! - t[i]!) * (x - i);
   return Number.isFinite(m) && m > 0 ? r * m : r;
-}
-
-/**
- * The share of a supercharge's reach a plan leaves unused (owner, 2026-10-30: "make our math a bit on the safe side …
- * better a Neutron > Normal > Neutron than Neutron > Neutron, even if it's within range, but only if the jump range is
- * close to the maximum"). A hop within this of the reach is a supercharge and a normal jump: the law matched the
- * tester's 68 supercharges to 0.000 % (docs/perf/_tester-caspian.mts), but the ship flown is not always the ship
- * planned (cargo taken on, a fuel level misread, a module swapped).
- */
-export const SUPERCHARGE_MARGIN = 0.02;
-
-/** How far one supercharge is planned to go: its reach, less the margin. */
-export function superchargeReach(r: number, boost: number): number {
-  return boost * r * (1 - SUPERCHARGE_MARGIN);
-}
-
-/**
- * The jumps a hop of `d` ly takes at range `r`. Normal jumps as the game plots them, star to star (`jumpsForLy`); the
- * one after a supercharge may be a full one: the supercharge's margin already leaves room for the star between.
- */
-export function jumpsFrom(
-  fromNeutron: boolean,
-  d: number,
-  r: number,
-  boost: number,
-): { jumps: number; boosted: number } {
-  if (d <= 0) return { jumps: 0, boosted: 0 };
-  if (!fromNeutron) return { jumps: jumpsForLy(d, r), boosted: 0 };
-  const reach = superchargeReach(r, boost);
-  if (d <= reach) return { jumps: 1, boosted: 1 };
-  return { jumps: 1 + jumpsForLy(d - reach, r), boosted: 1 };
 }
 
 /** A hop the game cannot fly in the jumps the plan gives it ({@link hopJumpProblems}). */

@@ -7,8 +7,8 @@
  *   results within hours);
  * - `POST /import { name, text }` reads one from a file saved from Spansh (server/spanshRouteImport.ts), kept the same way;
  * - `GET /saved` lists the kept ones, `DELETE /saved?job=` forgets one;
- * - `POST /fly { job, keep, kind, stops }` flies it as the live route, the stops in `keep` (indexes; all when absent);
- *   `kind` and `stops` stand in for a route no longer kept on disk.
+ * - `POST /fly { job, keep, kind, stops, rangeLy, boost }` flies it as the live route, the stops in `keep` (indexes; all
+ *   when absent); the rest stands in for a route no longer kept on disk.
  */
 import type express from "express";
 import { localOnly } from "../lanAuth.js";
@@ -29,7 +29,7 @@ const MAX_STOPS = 5000;
  * The route the drawer shows, sent with Fly (review P13, 2026-11-05): a route forgotten from the kept list, or pushed
  * out of it by newer ones, still flies. Only what flying reads is taken; null when it is not a route.
  */
-function routeFromStops(kind: unknown, stops: unknown): SpanshRouteDTO | undefined {
+function routeFromStops({ kind, stops, rangeLy, boost }: Partial<Record<"kind" | "stops" | "rangeLy" | "boost", unknown>>): SpanshRouteDTO | undefined {
   if (!KINDS.includes(kind as SpanshRouteKind) || !Array.isArray(stops) || stops.length < 2 || stops.length > MAX_STOPS) return undefined;
   const out: SpanshRouteStopDTO[] = [];
   for (const raw of stops) {
@@ -51,7 +51,18 @@ function routeFromStops(kind: unknown, stops: unknown): SpanshRouteDTO | undefin
       bodies: [],
     });
   }
-  return { job: "", kind: kind as SpanshRouteKind, from: null, to: null, rangeLy: null, stops: out, totalJumps: 0, totalValueCr: 0, url: "" };
+  return {
+    job: "",
+    kind: kind as SpanshRouteKind,
+    from: null,
+    to: null,
+    rangeLy: typeof rangeLy === "number" && rangeLy >= 1 && rangeLy <= 1000 ? rangeLy : null,
+    ...(boost === 4 || boost === 6 ? { boost } : {}),
+    stops: out,
+    totalJumps: 0,
+    totalValueCr: 0,
+    url: "",
+  };
 }
 
 export function registerSpanshRouteRoutes(app: express.Express, opts: HttpServerOptions, file?: SpanshRouteFile): void {
@@ -104,8 +115,8 @@ export function registerSpanshRouteRoutes(app: express.Express, opts: HttpServer
   app.post("/api/spansh-route/fly", (req, res) => {
     const live = opts.neutronLive;
     if (!live) return void res.status(501).json({ error: "Not available in this build." });
-    const body = (req.body ?? {}) as { job?: unknown; keep?: unknown; kind?: unknown; stops?: unknown };
-    const route = (typeof body.job === "string" ? routes().get(body.job.toUpperCase()) : undefined) ?? routeFromStops(body.kind, body.stops);
+    const body = (req.body ?? {}) as Partial<Record<"job" | "keep" | "kind" | "stops" | "rangeLy" | "boost", unknown>>;
+    const route = (typeof body.job === "string" ? routes().get(body.job.toUpperCase()) : undefined) ?? routeFromStops(body);
     if (!route) return void res.status(400).json({ error: "Read the route from Spansh first." });
     const keep = Array.isArray(body.keep)
       ? new Set(body.keep.filter((i): i is number => Number.isInteger(i) && i > 0 && i < route.stops.length))

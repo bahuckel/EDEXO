@@ -4,7 +4,7 @@
  * a Neutron route without saying which.
  */
 import { useCallback, useEffect, useState } from "react";
-import type { RouteProgressDTO } from "@shared/dto/neutron";
+import type { BetweenStopDTO, RouteProgressDTO } from "@shared/dto/neutron";
 import { liveProgressText } from "@shared/routeProgress";
 import { onServerChange } from "../serverChanges";
 import { jsonOrNull } from "../http";
@@ -96,16 +96,24 @@ export function LiveRouteBanner({ view, onStop }: { view: LiveRouteView; onStop:
   );
 }
 
+/** What of `/api/neutron/live` the drawers read: the route, its stops, and the game's own plot to the next one. */
+interface LiveRoute {
+  view: LiveRouteView | null;
+  hops: readonly { name: string }[] | null;
+  plotted: { hop: number; stops: readonly BetweenStopDTO[] } | null;
+}
+const NOT_FLYING: LiveRoute = { view: null, hops: null, plotted: null };
+
 /** The route being flown, read on open and whenever the server says it changed; `refresh` after flying or stopping. */
-export function useLiveRoute(): { view: LiveRouteView | null; refresh: () => void } {
-  const [view, setView] = useState<LiveRouteView | null>(null);
+export function useLiveRoute(): LiveRoute & { refresh: () => void } {
+  const [live, setLive] = useState<LiveRoute>(NOT_FLYING);
   const refresh = useCallback(() => {
     void fetch("/api/neutron/live")
-      .then(jsonOrNull<{ active?: boolean; view?: LiveRouteView | null }>)
-      .then((j) => j && setView(j.active && j.view ? j.view : null))
+      .then(jsonOrNull<Partial<LiveRoute> & { active?: boolean }>)
+      .then((j) => j && setLive(j.active && j.view ? { view: j.view, hops: j.hops ?? null, plotted: j.plotted ?? null } : NOT_FLYING))
       .catch(() => undefined);
   }, []);
   useEffect(refresh, [refresh]);
   useEffect(() => onServerChange("neutron-live", refresh), [refresh]);
-  return { view, refresh };
+  return { ...live, refresh };
 }

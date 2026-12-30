@@ -1,0 +1,228 @@
+{
+ "job": "7059FBA8-044E-11F2-AB18-D32515FD6ABF",
+ "parameters": {
+  "from": {
+   "id64": 10477373803,
+   "name": "Sol",
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "range": "70",
+  "supercharge_multiplier": "6",
+  "to": {
+   "id64": 3238296097059,
+   "name": "Colonia",
+   "x": -9530.5,
+   "y": -910.28125,
+   "z": 19808.125
+  },
+  "via": []
+ },
+ "result": {
+  "destination_system": {
+   "id64": 3238296097059,
+   "name": "Colonia",
+   "x": -9530.5,
+   "y": -910.28125,
+   "z": 19808.125
+  },
+  "distance": 22000.4740453411,
+  "every_jump": [
+   {
+    "distance_jumped": 0,
+    "id64": 10477373803,
+    "neutron_star": false,
+    "system": "Sol",
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   {
+    "distance_jumped": 64.1067581176758,
+    "id64": 2832564523738,
+    "neutron_star": false,
+    "system": "LFT 1277",
+    "x": -28.75,
+    "y": 40.3125,
+    "z": 40.71875
+   },
+   {
+    "distance_jumped": 65.2562637329102,
+    "id64": 2282808742626,
+    "neutron_star": false,
+    "system": "Alrai Sector EB-X c1-8",
+    "x": -38.96875,
+    "y": 90.75,
+    "z": 80.84375
+   },
+   {
+    "distance_jumped": 67.0082397460938,
+    "id64": 9465974105561,
+    "neutron_star": false,
+    "system": "Col 285 Sector VH-N b22-4",
+    "x": -77.6875,
+    "y": 107.59375,
+    "z": 132.875
+   },
+   {
+    "distance_jumped": 69.4459762573242,
+    "id64": 5581209441018,
+    "neutron_star": false,
+    "system": "Col 285 Sector QF-D c13-20",
+    "x": -109.6875,
+    "y": 125,
+    "z": 192
+   },
+   {
+    "distance_jumped": 68.3932952880859,
+    "id64": 5066853918217,
+    "neutron_star": false,
+    "system": "Col 285 Sector NX-C b28-2",
+    "x": -153.9375,
+    "y": 132.15625,
+    "z": 243.65625
+   },
+   {
+    "distance_jumped": 67.9400405883789,
+    "id64": 5066317112865,
+    "neutron_star": false,
+    "system": "Col 359 Sector UH-P b8-2",
+    "x": -196.46875,
+    "y": 137.09375,
+    "z": 296.40625
+   },
+   {
+    "distance_jumped": 68.5822219848633,
+    "id64": 1487895824779,
+    "neutron_star": false,
+    "system": "Col 359 Sector HB-W d2-43",
+    "x": -230.375,
+    "y": 145.1875,
+    "z": 355.46875
+   },
+   {
+    "distance_jumped": 69.4571151733398,
+    "id64": 7264266626633,
+    "neutron_star": false,
+    "system": "Col 359 Sector KM-G b13-3",
+    "x": -279.40625,
+    "y": 139.3125,
+    "z": 404.3125
+   },
+   {
+    "distance_jumped": 69.3684234619141,
+    "id64": 7263461320281,
+    "neutron_star": false,
+    "system": "Col 359 Sector PY-C b15-3",
+    "x": -336.65625,
+    "y": 141.78125,
+    "z": 443.40625
+   },
+   {
+    "distance_jumped": 69.4982070922852,
+    "id64": 9461679269473,
+    "neutron_star": false,
+    "system": "Col 359 Sector QE-B b16-4",
+    "x": -400.96875,
+    "y": 148.625,
+    "z": 468.84375
+   },
+   {
+    "distance_jumped": 65.9300689697266,
+    "id64": 560149334427,
+    "neutron_star": true,
+    "system": "Joseph's Lighthouse",
+    "x": -457.15625,
+    "y": 152.4375,
+    "z": 503.125
+   },
+   {
+    "distance_jumped": 406.970336914062,
+    "id64": 560082225595,
+    "neutron_star": true,
+    "system": "Col 359 Sector ZL-L d8-16",
+    "x": -726.28125,
+    "y": 167.5625,
+    "z": 808.03125
+   },
+   {
+    "distance_jumped": 419.779052734375,
+    "id64": 7259166025609,
+    "neutron_star": false,
+    "system": "Pru Euq QF-S b45-3",
+    "x": -651.96875,
+    "y": 39.25,
+    "z": 1200.75
+   },
+   {
+    "distance_jumped": 61.7757186889648,
+    "id64": 2106287196643,
+    "neutron_star": true,
+    "system": "Pru Euq EW-E d11-61",
+    "x": -658.15625,
+    "y": -18.25,
+    "z": 1222.46875
+   }
+  ],
+  "job": "7059FBA8-044E-11F2-AB18-D32515FD6ABF",
+  "range": "70",
+  "source_system": {
+   "id64": 10477373803,
+   "name": "Sol",
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "supercharge_multiplier": "6",
+  "system_jumps": [
+   {
+    "distance_jumped": 0,
+    "distance_left": 22000.4740453411,
+    "id64": 10477373803,
+    "jumps": 0,
+    "neutron_star": false,
+    "system": "Sol",
+    "x": 0,
+    "y": 0,
+    "z": 0
+   },
+   {
+    "distance_jumped": 696.680553729837,
+    "distance_left": 21357.3866132368,
+    "id64": 560149334427,
+    "jumps": 11,
+    "neutron_star": true,
+    "system": "Joseph's Lighthouse",
+    "x": -457.15625,
+    "y": 152.4375,
+    "z": 503.125
+   },
+   {
+    "distance_jumped": 406.970333733385,
+    "distance_left": 20968.5377996668,
+    "id64": 560082225595,
+    "jumps": 1,
+    "neutron_star": true,
+    "system": "Col 359 Sector ZL-L d8-16",
+    "x": -726.28125,
+    "y": 167.5625,
+    "z": 808.03125
+   },
+   {
+    "distance_jumped": 459.266526308526,
+    "distance_left": 20614.0927913965,
+    "id64": 2106287196643,
+    "jumps": 2,
+    "neutron_star": true,
+    "system": "Pru Euq EW-E d11-61",
+    "x": -658.15625,
+    "y": -18.25,
+    "z": 1222.46875
+   }
+  ],
+  "total_jumps": 97,
+  "via": []
+ },
+ "status": "ok"
+}

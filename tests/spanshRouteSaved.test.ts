@@ -131,6 +131,12 @@ describe("Spansh routes kept on disk", () => {
       expect(ok.status).toBe(200);
       expect(await ok.json()).toMatchObject({ ok: true, next: "Stein 2051", stops: 1 });
       expect(start.mock.calls[0]![0].map((h: { name: string }) => h.name)).toEqual(["Sol", "Stein 2051"]);
+      // The range and the supercharge go along too: past a stop left out the jumps are counted with them.
+      const three = [{ ...r.stops[0], neutron: true }, { ...r.stops[1], neutron: true }, { ...r.stops[1], name: "Far", x: 700 }];
+      for (const [more, jumps] of [[{ rangeLy: 100, boost: 6 }, 3], [{ rangeLy: 50 }, 12], [{ rangeLy: -4, boost: 5 }, 4]] as const) {
+        await fly({ job: r.job, kind: r.kind, stops: three, keep: [2], ...more });
+        expect(start.mock.calls.at(-1)![0]).toMatchObject([{ name: "Sol", jumps: 0 }, { name: "Far", jumps }]);
+      }
       // Not a route: the old answer.
       const bad = await fly({ job: r.job, kind: "teleport", stops: r.stops });
       expect(bad.status).toBe(400);

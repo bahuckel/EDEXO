@@ -68,12 +68,13 @@ describe("a Spansh route", () => {
     expect(c.url).toContain("/fleet-carrier/results/");
   });
 
-  it("flies only the stops kept, the jumps of the dropped ones added to the next", () => {
+  it("flies only the stops kept, the jumps past a dropped one counted anew", () => {
     const r = parse("neutron");
     const hops = spanshRouteHops(r, new Set([2, 3]))!;
     expect(hops.map((h) => [h.name, h.jumps])).toEqual([
       ["Sol", 0],
-      ["Nova Aquila No 3", 13],
+      // 658 ly at 60 ly, no supercharge on the way; by the neutron star dropped it was 8 + 5.
+      ["Nova Aquila No 3", 12],
       [r.stops[3]!.name, r.stops[3]!.jumps],
     ]);
     // The neutron star before it was dropped: no supercharge planned out of it.

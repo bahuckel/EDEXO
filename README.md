@@ -358,7 +358,8 @@ there named it (✓).
   in and sent only when you press the button; or paste a Spansh results link (exobiology, road to riches and its variants, neutron, galaxy
   plotter, fleet carrier) or import its result JSON or CSV file, and the route is drawn on the map and kept; exobiology and riches stops show Spansh's value beside
   EDEXO's (drop the ones EDEXO values under a floor), neutron and plotter routes are compared with EDEXO's
-  own plan (jumps, supercharges, refuel stops). **Fly this route** works as in the Neutron tab; a fleet carrier route can follow
+  own plan (jumps, supercharges, refuel stops). Every jump has its row here too: the systems Spansh planned where it
+  names them, else ones EDEXO-API knows within the route's range. **Fly this route** works as in the Neutron tab; a fleet carrier route can follow
   **your carrier**, the next stop copied when it arrives at one, aboard or not. **Open in Neutron tab** hands
   a route's ends to EDEXO's planner; a kept route still flies after Spansh deleted its result.
 - **Next target** and **Plan**: the nearest system above a value you set, and up to 20 more in the

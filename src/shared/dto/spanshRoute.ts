@@ -1,8 +1,9 @@
 /**
- * A route planned on Spansh and brought into EDEXO (plan 1.3.6 S-1, owner 2026-11-02: "Import spansh routes - yes, we
- * can also compare EDEXO to Spansh with this to optimize route"). server/spanshRoute.ts reads Spansh's result once and
- * turns it into this; the galaxy map's Spansh drawer shows it, compares it with EDEXO's own values and flies it.
+ * A route planned on Spansh and brought into EDEXO. server/spanshRoute.ts reads Spansh's result once and turns it into
+ * this; the galaxy map's Spansh drawer shows it, compares it with EDEXO's own values and flies it.
  */
+
+import type { BetweenStopDTO } from "./neutron.js";
 
 /** Which of Spansh's planners made it: the result's shape says. */
 export type SpanshRouteKind = "exobiology" | "riches" | "neutron" | "plotter" | "carrier";
@@ -27,6 +28,8 @@ export interface SpanshRouteStopDTO {
   z: number;
   /** Jumps from the stop before (0 for the first). */
   jumps: number;
+  /** The stars on the way from it, `jumps` - 1 of them; absent where Spansh names only the stops. */
+  way?: BetweenStopDTO[];
   /** Neutron / plotter routes: a neutron star here (supercharge before the next jump). */
   neutron: boolean;
   /** Plotter routes: refuel here; FSD injection needed for the next jump. */
@@ -45,6 +48,8 @@ export interface SpanshRouteDTO {
   to: string | null;
   /** The jump range Spansh planned with, when it says. */
   rangeLy: number | null;
+  /** What a supercharge multiplies it by, when it says. */
+  boost?: 4 | 6;
   stops: SpanshRouteStopDTO[];
   totalJumps: number;
   totalValueCr: number;

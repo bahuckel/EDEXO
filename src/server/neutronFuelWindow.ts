@@ -84,7 +84,7 @@ export function refuelWindow(
   /*
     The tanks that work are one stretch: enough for every hop's need from below, and from above light enough for each
     supercharge to reach (on less than a jump's fuel the reach shrinks too, which the margin of the plan,
-    neutronRouteModel.ts SUPERCHARGE_MARGIN, can make the limit at the bottom as well). The heaviest that works first, down
+    shared/jumpRange.ts SUPERCHARGE_MARGIN, can make the limit at the bottom as well). The heaviest that works first, down
     from a full tank; then the least, between nothing and that.
   */
   let maxT = -1;

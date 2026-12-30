@@ -6,7 +6,7 @@
  * - exobiology: `result[]` systems with bodies and their `landmarks` (species, value)
  * - riches (road to riches and its ammonia / earth-like / rocky and metal-rich variants): the same, bodies valued by
  *   `estimated_mapping_value` + `estimated_scan_value`
- * - neutron: `result.system_jumps[]`, `neutron_star` per stop
+ * - neutron: `result.system_jumps[]`, `neutron_star` per stop; `result.every_jump[]`, the stars between them too
  * - galaxy plotter: `result.jumps[]`, one per jump, `has_neutron` / `must_refuel` / `must_inject`
  * - fleet carrier: `result.jumps[]` with `tritium_stored` on the result
  *
@@ -16,6 +16,7 @@
  */
 import type { LiveHop } from "./neutronLive.js";
 import type { SpanshRouteAnswer, SpanshRouteBodyDTO, SpanshRouteDTO, SpanshRouteKind, SpanshRouteStopDTO } from "../shared/dto/spanshRoute.js";
+import { spanshWays } from "../shared/spanshWays.js";
 import { APP_USER_AGENT } from "./appVersion.js";
 import { errorText } from "./errorText.js";
 
@@ -25,6 +26,9 @@ const RESULTS_URL = "https://spansh.co.uk/api/results/";
 const JOB_RE = /[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}/i;
 /** A route this long is not a Spansh route (its plotters stop far below). */
 const MAX_STOPS = 5000;
+/** Jumps between two stops, and in all: past these a file is no route either. */
+const MAX_JUMPS_BETWEEN = 10_000;
+const MAX_JUMPS = 50_000;
 
 /** The job id in a pasted link or the id itself; null when there is none. */
 export function spanshJobFromText(text: string): string | null {
@@ -96,6 +100,33 @@ function stop(r: Record<string, unknown>, name: unknown, extra: Partial<SpanshRo
   return { name: n, id64: id64(r.id64), x, y, z, jumps: 0, neutron: false, refuel: false, inject: false, valueCr: 0, bodies: [], ...extra };
 }
 
+const jumpsOf = (v: unknown): number => Math.min(MAX_JUMPS_BETWEEN, Math.max(0, Math.round(num(v) ?? 0)));
+
+/**
+ * The stars between the stops, from the neutron plotter's list of every jump (`every_jump`: all systems in order, the
+ * stops among them). A stretch whose number of jumps does not agree keeps none, nor does any after a stop not in it.
+ */
+function starsBetween(raw: unknown, stops: SpanshRouteStopDTO[]): void {
+  if (!Array.isArray(raw)) return;
+  const all = (raw as Record<string, unknown>[]).slice(0, MAX_JUMPS).map((r) => (r && typeof r === "object" ? stop(r, r.system, {}) : null));
+  const isAt = (k: number, s: SpanshRouteStopDTO) => all[k]?.name === s.name;
+  if (!isAt(0, stops[0]!)) return;
+  let at = 0;
+  for (const s of stops.slice(1)) {
+    let end = at + 1;
+    while (end < all.length && !isAt(end, s)) end++;
+    if (end >= all.length) return;
+    const stars = all.slice(at + 1, end);
+    if (stars.length && stars.length === s.jumps - 1 && stars.every((p) => p != null)) {
+      s.way = stars.map((p, k) => {
+        const before = all[at + k]!;
+        return { name: p.name, x: p.x, y: p.y, z: p.z, ly: Math.round(Math.hypot(p.x - before.x, p.y - before.y, p.z - before.z) * 100) / 100 };
+      });
+    }
+    at = end;
+  }
+}
+
 /** Spansh's result JSON as one route; null when it is none of the shapes above. */
 export function parseSpanshResult(job: string, data: unknown): SpanshRouteDTO | null {
   const d = data as { result?: unknown; parameters?: Record<string, unknown> } | null;
@@ -114,7 +145,7 @@ export function parseSpanshResult(job: string, data: unknown): SpanshRouteDTO | 
     for (const r of rows.slice(0, MAX_STOPS)) {
       if (!r || typeof r !== "object") continue;
       const bodies = bodiesOf(r.bodies, kind);
-      const s = stop(r, r.name, { jumps: Math.max(0, Math.round(num(r.jumps) ?? 0)), bodies, valueCr: bodies.reduce((a, b) => a + b.valueCr, 0) });
+      const s = stop(r, r.name, { jumps: jumpsOf(r.jumps), bodies, valueCr: bodies.reduce((a, b) => a + b.valueCr, 0) });
       if (s) stops.push(s);
     }
   } else if (res && typeof res === "object") {
@@ -122,9 +153,10 @@ export function parseSpanshResult(job: string, data: unknown): SpanshRouteDTO | 
     if (Array.isArray(o.system_jumps)) {
       kind = "neutron";
       for (const r of (o.system_jumps as Record<string, unknown>[]).slice(0, MAX_STOPS)) {
-        const s = r && stop(r, r.system, { jumps: Math.max(0, Math.round(num(r.jumps) ?? 0)), neutron: truthy(r.neutron_star) });
+        const s = r && stop(r, r.system, { jumps: jumpsOf(r.jumps), neutron: truthy(r.neutron_star) });
         if (s) stops.push(s);
       }
+      if (stops.length) starsBetween(o.every_jump, stops);
     } else if (Array.isArray(o.jumps)) {
       kind = "tritium_stored" in o || "capacity_used" in o ? "carrier" : "plotter";
       for (const r of (o.jumps as Record<string, unknown>[]).slice(0, MAX_STOPS)) {
@@ -152,6 +184,7 @@ export function parseSpanshResult(job: string, data: unknown): SpanshRouteDTO | 
   };
   const from = named(p.from) ?? named(p.source) ?? named(p.source_system) ?? stops[0]!.name;
   const last = (v: unknown) => (Array.isArray(v) ? v[v.length - 1] : v);
+  const boost = num(p.supercharge_multiplier);
   const toRaw = p.to ?? p.destination ?? p.destination_system ?? last(p.destinations) ?? last(p.destination_systems);
   return {
     job,
@@ -159,6 +192,7 @@ export function parseSpanshResult(job: string, data: unknown): SpanshRouteDTO | 
     from,
     to: named(toRaw),
     rangeLy: num(p.range),
+    ...(boost === 4 || boost === 6 ? { boost } : {}),
     stops,
     totalJumps: stops.reduce((a, s) => a + s.jumps, 0),
     totalValueCr: stops.reduce((a, s) => a + s.valueCr, 0),
@@ -173,28 +207,27 @@ export function parseSpanshResult(job: string, data: unknown): SpanshRouteDTO | 
  */
 export function spanshRouteHops(route: SpanshRouteDTO, keep?: ReadonlySet<number> | null): LiveHop[] | null {
   const carrier = route.kind === "carrier";
+  const ways = spanshWays(route, (i) => !keep || keep.has(i));
+  const { rangeLy } = route;
   const hops: LiveHop[] = [];
-  let jumps = 0;
   route.stops.forEach((s, i) => {
-    jumps += s.jumps;
-    if (i > 0 && keep && !keep.has(i)) return;
-    const prev = hops[hops.length - 1];
-    const prevStop = i > 0 ? route.stops[i - 1]! : null;
+    const way = ways[i];
+    if (i > 0 && !way) return;
     hops.push({
       name: s.name,
       x: s.x,
       y: s.y,
       z: s.z,
       kind: i === 0 ? "start" : s.neutron ? "neutron" : "waypoint",
-      jumps: i === 0 ? 0 : Math.max(1, jumps),
-      // The jump out of a neutron star is supercharged: only when that star is the stop just before.
-      boosted: prev && prevStop?.neutron && prev.name === prevStop.name ? 1 : 0,
+      jumps: way?.jumps ?? 0,
+      boosted: way?.boosted ? 1 : 0,
       refuel: !carrier && s.refuel,
       scoopLs: null,
       scoopOnWay: false,
       inject: null,
+      ...(way?.stars ? { way: [...way.stars] } : {}),
+      ...(rangeLy != null && rangeLy >= 1 && rangeLy <= 500 ? { rangeLy } : {}),
     });
-    jumps = 0;
   });
   return hops.length >= 2 ? hops : null;
 }

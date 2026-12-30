@@ -29,6 +29,7 @@ const ROUTE = {
   from: "Sol",
   to: "Colonia",
   rangeLy: 60,
+  boost: 6,
   stops: [stop("Sol", 0, 0), stop("PSR A", 400, 1), stop("Colonia", 900, 2)],
   totalJumps: 3,
   totalValueCr: 0,
@@ -127,6 +128,46 @@ describe("the Spansh drawer while a route is flown", () => {
     act(() => button("■ Stop flying this route")!.click());
     await settle();
     expect(onRoute).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ name: "Colonia" })]));
+  });
+
+  it("while its route is the one flown, marks the next stop and lists the game's own plot to it", async () => {
+    const own = (names: string[], plotted: unknown = null) => ({
+      active: true,
+      view: { ...flying.view, at: 1, total: 2, next: "Colonia", destination: "Colonia" },
+      hops: names.map((name) => ({ name })),
+      plotted,
+      version: 5,
+    });
+    const table = () => [...host.querySelectorAll('[data-testid="spansh-stops"] tbody tr')].map((tr) => `${tr.className}: ${tr.children[1]!.textContent!.replace(/\s+/g, " ").trim()}`);
+    live = own(["Sol", "PSR A", "Colonia"], { hop: 2, stops: [{ name: "Plotted star", x: 640, y: 0, z: 0, ly: 240 }] });
+    await mount();
+    await read();
+    expect(table()).toEqual([": Sol", ": PSR A", "is-between: Plotted star", "is-next: Colonia · next"]);
+    // A stop left out: another route than the one flown.
+    act(() => host.querySelector<HTMLInputElement>('input[aria-label="Fly to PSR A"]')!.click());
+    await settle();
+    expect(table().some((r) => r.startsWith("is-next") || r.includes("Plotted star"))).toBe(false);
+    act(() => root!.unmount());
+    // Another route of as many stops is not this one.
+    live = own(["Sol", "PSR B", "Colonia"]);
+    await mount();
+    await read();
+    expect(table().some((r) => r.startsWith("is-next"))).toBe(false);
+  });
+
+  it("flies the stops ticked, and draws the jumps of those", async () => {
+    live = { active: false, view: null, hops: null, version: 0 };
+    await mount();
+    await read();
+    act(() => host.querySelector<HTMLInputElement>('input[aria-label="Fly to PSR A"]')!.click());
+    await settle();
+    onRoute.mockClear();
+    act(() => button("Fly this route (1 stops)")!.click());
+    await settle();
+    const sent = vi.mocked(fetch).mock.calls.find(([url]) => url === "/api/spansh-route/fly")!;
+    expect(JSON.parse(String(sent[1]!.body))).toMatchObject({ job: ROUTE.job, keep: [2], kind: "neutron", rangeLy: 60, boost: 6, stops: [{ name: "Sol" }, { name: "PSR A" }, { name: "Colonia" }] });
+    // 900 ly at 60 ly: by the stop left out it was one jump and two.
+    expect(onRoute).toHaveBeenLastCalledWith([expect.objectContaining({ name: "Sol", jumps: 0 }), expect.objectContaining({ name: "Colonia", jumps: 3, boosted: 0 })]);
   });
 
   it("draws a route read with nothing flown", async () => {

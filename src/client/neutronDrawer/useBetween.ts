@@ -1,14 +1,16 @@
 /**
- * The jumps between a route's stops, for its table (galaxy3d/NeutronHopTable.tsx): each stretch of more than one jump
- * asked for once (`POST /api/neutron/between`), in the route's order, a long one part by part. Kept for as long as the
- * window: the drawer opened again, or the same route flown, asks nothing.
+ * The jumps between a route's stops, for its table (galaxy3d/NeutronHopTable.tsx, SpanshStopTable.tsx): each stretch of
+ * more than one jump asked for once (`POST /api/neutron/between`), in the route's order, a long one part by part. Kept
+ * for as long as the window: the drawer opened again, or the same route flown, asks nothing.
  */
 import { useEffect, useState } from "react";
 import type { BetweenAnswerDTO, BetweenAskDTO, BetweenStopDTO } from "@shared/dto/neutron";
 
 /** What is known of each stretch, by its key; `more`: the part still to ask for. */
 const kept = new Map<string, { stops: BetweenStopDTO[]; more: BetweenAskDTO | null }>();
-const KEPT_MAX = 400;
+/** More than a route has stops: the first stretches of a long one stay while its last ones come in. */
+const KEPT_MAX = 6_000;
+const NONE: readonly BetweenStopDTO[] = [];
 
 export const betweenKey = (a: BetweenAskDTO): string =>
   [a.from.x, a.from.y, a.from.z, a.to.name, a.to.x, a.to.y, a.to.z, a.jumps, a.boosted, a.rangeLy, a.boost, a.scoop, a.inject?.tier, a.inject?.count].join("|");
@@ -35,16 +37,15 @@ export function useBetween(stretches: readonly BetweenAskDTO[]): (key: string) =
         let ask = kept.has(key) ? kept.get(key)!.more : first;
         while (ask && !gone.signal.aborted) {
           const a = await askPart(ask, gone.signal);
-          // Not reached, or not all of it: what came is shown, and asked for again when the list opens next.
+          // EDEXO's server not reached: what came is shown, and the rest asked for when the list opens next.
           if (!a || gone.signal.aborted) return;
           const stops = [...(kept.get(key)?.stops ?? []), ...a.stops];
           if (kept.size >= KEPT_MAX && !kept.has(key)) kept.delete(kept.keys().next().value!);
           kept.set(key, { stops, more: a.more });
           tick((n) => n + 1);
-          if (!a.asked) {
-            unfinished.add(key);
-            return;
-          }
+          // EDEXO-API switched off or not answering: the other stretches still get their rows, without names, and all
+          // of them are asked for again the next time. The server asks nothing while it knows that.
+          if (!a.asked) unfinished.add(key);
           ask = a.more;
         }
       }
@@ -56,7 +57,7 @@ export function useBetween(stretches: readonly BetweenAskDTO[]): (key: string) =
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the stretches by what is in them, not by their array
   }, [wanted]);
-  return (key) => kept.get(key)?.stops ?? [];
+  return (key) => kept.get(key)?.stops ?? NONE;
 }
 
 /** Stretches EDEXO-API did not answer in full: asked for again the next time. */
