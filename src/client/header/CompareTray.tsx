@@ -156,7 +156,9 @@ export function CompareTray({
                     ? "Scoop to half"
                     : "Scoop here"
                   : snap.neutronLive.superchargeHere
-                    ? "Supercharge here"
+                    ? snap.neutronLive.superchargeAt
+                      ? `Supercharge at star ${snap.neutronLive.superchargeAt.body}`
+                      : "Supercharge here"
                     : liveProgressShort(snap.neutronLive)}
             </span>
             <span className="tray-tile__value">{snap.neutronLive.next ?? snap.neutronLive.destination}</span>

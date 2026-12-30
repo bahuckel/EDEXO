@@ -1690,8 +1690,13 @@
   padding-block: 1px;
   opacity: 0.8;
 }
-.g3d-neutron-table td:nth-child(3) {
+.g3d-neutron-table td:nth-child(3),
+.g3d-neutron-tonnes {
   white-space: nowrap;
+}
+/* What the jump takes, under what is left. */
+.g3d-neutron-tonnes small {
+  display: block;
 }
 /* The Spansh route drawer (SpanshRouteDrawer.tsx): wide enough for both value columns; each stop's species two lines. */
 .g3d-plan.g3d-spansh-drawer {
@@ -1784,6 +1789,12 @@
 }
 .g3d-neutron-fuel {
   color: #ffd35a;
+}
+/* The neutron star is not where the ship arrives: which one, and how far on. */
+.g3d-neutron-second {
+  display: block;
+  color: #8fd8ff;
+  cursor: help;
 }
 /* An FSD injection would take a jump off this hop (1.2.16). */
 .g3d-neutron-inject {

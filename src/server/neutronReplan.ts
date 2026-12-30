@@ -13,9 +13,9 @@ import { touchGalaxyMemory } from "./galaxyMemory.js";
 import type { NeutronIndex } from "./neutronIndex.js";
 import { loadNeutronIndex } from "./neutronIndex.js";
 import { parseLiveHops, type Here, type LiveHop, type NeutronLive } from "./neutronLive.js";
-import { applyJumponium, planNeutronRoute } from "./neutronRoute.js";
+import { applyJumponium, inTonnes, planNeutronRoute } from "./neutronRoute.js";
 import { plannerIndex } from "./predictedNeutrons.js";
-import { lawFor, neutronShip } from "./neutronShip.js";
+import { jumpTonnes, lawFor, neutronShip } from "./neutronShip.js";
 import { recipeFor } from "../shared/jumponium.js";
 
 type ReplanOpts = { why?: string; fuelT?: number; again?: boolean };
@@ -124,7 +124,7 @@ export function createNeutronReplanner(deps: {
             store.jumponium?.raw ?? null,
           ).route
         : route;
-      const hops = parseLiveHops(planned.hops);
+      const hops = parseLiveHops(inTonnes(planned.hops, jumpTonnes(store, left.rangeLy ?? s.rangeLy)));
       /*
         No fuel-safe neutron way from here (a refuel missed, a guild mate 2026-11-08): the planner's answer is the
         game's plot to the destination, which replaced the stops ahead, put the destination on the clipboard and never

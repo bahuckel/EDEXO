@@ -81,6 +81,10 @@ export interface NeutronHopDTO {
   address?: number;
   /** A predicted neutron star nobody has logged: how likely it is one, 0-1 (server/predictedNeutrons.ts). */
   chance?: number;
+  /** The neutron star is not where the ship arrives: star `body`, this far on (server/secondNeutrons.ts). */
+  second?: { ls: number; body: string };
+  /** Fuel in tonnes: left on arrival, spent since the hop before, and the most a normal jump spends. */
+  fuelT?: { left: number; used: number; jump: number };
 }
 export interface RouteDTO {
   hops: NeutronHopDTO[];

@@ -4,7 +4,8 @@
  * reaches.
  */
 import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
-import { FUEL_SLOTS, NEIGHBOURS, dist, refuels, unique } from "./neutronRouteModel.js";
+import { jumpsForLy } from "../shared/jumpRange.js";
+import { FUEL_SLOTS, NEIGHBOURS, dist, refuels, unique, type Pt } from "./neutronRouteModel.js";
 import { TopByGain, type Cand, type Kept, type LegEnd, type Node } from "./neutronSearchParts.js";
 
 /** What the candidate picks read from the leg's search. */
@@ -41,6 +42,35 @@ const picked = (p: { cands: Cand[]; anyNear: boolean }): Picked => ({ stars: p.c
  * gives a range per jump of fuel at most; the drive's law one per fuel level reached, still one per state.
  */
 export const firstPickKey = (key: string, r: number): string => `${key}|${r}`;
+
+/**
+ * From a place without a supercharge, the neutron stars that make the way to the end shortest: the normal jumps to each
+ * and the supercharges from there on. By the distance gained alone a star two jumps to the side was passed over for one
+ * seven jumps ahead (GitHub issue 5: 19 jumps where 16 do). Looked for in widening rings, as far as a star further out
+ * could still beat the ones found.
+ */
+export function cheapestStarts(index: CandidateEnv["index"], at: Pt, to: Pt, r: number, boost: number, own?: number): Cand[] {
+  const left = dist(at, to);
+  const onward = (ly: number) => ly / (boost * r);
+  let found: { c: Cand; jumps: number }[] = [];
+  const most = Math.min(left, boost * r * 2);
+  for (let radius = r; ; radius = Math.min(most, radius * 1.6)) {
+    found = [];
+    for (const n of index.within(at, radius)) {
+      if (n.i === own) continue;
+      const d = dist(at, n);
+      const goes = dist(n, to);
+      found.push({ c: { n, gain: left - goes, d }, jumps: jumpsForLy(d, r) + onward(goes) });
+    }
+    if (radius >= most) break;
+    found.sort((a, b) => a.jumps - b.jumps);
+    // Straight ahead at the ring's edge is the best any star outside it can do.
+    const enough = found[NEIGHBOURS / 2 - 1];
+    if (enough && enough.jumps <= radius / r + onward(left - radius)) break;
+  }
+  found.sort((a, b) => a.jumps - b.jumps || a.c.d - b.c.d);
+  return found.slice(0, NEIGHBOURS / 2).map((f) => f.c);
+}
 
 /** The candidate picker of one leg's search: from a state, the neutron stars to try next. */
 export function legCandidates(env: CandidateEnv) {
@@ -88,6 +118,8 @@ export function legCandidates(env: CandidateEnv) {
     close.sort((a, b) => a.d - b.d);
     scoop.sort((a, b) => a.d - b.d);
     const extra = close.slice(0, NEIGHBOURS / 4);
+    if (!isNeutron)
+      for (const c of cheapestStarts(index, u.pos, to, r, boost, u.star?.i)) if (!have.has(c.n.i) && !extra.some((e) => e.n.i === c.n.i)) extra.push(c);
     for (const c of scoop.slice(0, NEIGHBOURS / 4)) if (!extra.includes(c)) extra.push(c);
     return picked(extra.length ? { ...got, cands: [...got.cands, ...extra] } : got);
   };

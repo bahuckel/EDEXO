@@ -75,6 +75,31 @@ describe("re-plotting a neutron route", () => {
     expect(t.copied.at(-1)).toBe("PSR B");
   });
 
+  it("keeps the fuel in tonnes for the ship flown, and has none for another ship's range", async () => {
+    const t = setup(() => INDEX);
+    const plan = planned("Somewhere", 300);
+    plan.hops.forEach((h, i) => Object.assign(h, { fuelArrive: 5 - i, fuelLeave: 5 - i }));
+    t.planRoute.mockResolvedValue(plan);
+    await t.replanner.replan();
+    expect(t.live.hops()!.some((h) => h.fuelT)).toBe(false);
+    t.store.apply({
+      timestamp: "2026-10-28T03:00:00Z",
+      event: "Loadout",
+      Ship: "mandalay",
+      ShipID: 12,
+      UnladenMass: 369.3,
+      MaxJumpRange: (50 * 401.3) / 375.02,
+      FuelCapacity: { Main: 32, Reserve: 0.5 },
+      Modules: [{ Slot: "FrameShiftDrive", Item: "int_hyperdrive_overcharge_size5_class5", Engineering: { Modifiers: [{ Label: "MaxFuelPerJump", Value: 5.72 }] } }],
+    } as never);
+    await t.replanner.replan();
+    expect(t.live.hops()!.map((h) => h.fuelT)).toEqual([
+      { left: 28.6, used: 0, jump: 5.7 },
+      { left: 22.9, used: 5.7, jump: 5.7 },
+      { left: 17.2, used: 5.7, jump: 5.7 },
+    ]);
+  });
+
   it("re-plots in flight with a short search: the next stop within a second, not the drawer's three", async () => {
     const t = setup(() => INDEX);
     await t.replanner.replan();

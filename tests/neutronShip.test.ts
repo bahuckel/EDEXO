@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
-import { neutronShip } from "../src/server/neutronShip.js";
+import { jumpTonnes, neutronShip } from "../src/server/neutronShip.js";
 
 const ts = "2026-10-28T03:00:00Z";
 const loadout = (extra: Record<string, unknown> = {}) => ({
@@ -56,6 +56,9 @@ describe("the neutron planner's ship before a jump is flown", () => {
     const s = new GameStateStore();
     s.apply(loadout() as never);
     expect(neutronShip(s).jumpsPerTank).toBe(Math.floor(32 / 5.72));
+    // And the plan's tonnes, at this ship's range only.
+    const own = neutronShip(s).rangeLy!;
+    expect([jumpTonnes(s, own), jumpTonnes(s, own + 0.05), jumpTonnes(s, own + 5)]).toEqual([5.72, 5.72, null]);
   });
 
   it("keeps jumps a tank through a refit that keeps the drive", () => {

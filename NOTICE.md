@@ -35,7 +35,9 @@ index from the `galaxy-index` release). Since 1.2.16 the galaxy map's stations (
 elements, from the materials in Spansh's galaxy dump) are built from Spansh's dumps too and downloaded from the
 same release. Since 1.4.5 `data/boxel/main-giants.bin` lists the systems whose main star is a giant or supergiant
 (262,943, from Spansh's galaxy dump), so the galaxy cards can name the giant the star-class index files under its
-letter. Since 1.4.7 `data/engineering/stations.json` lists the stations with a material trader or a technology
+letter. Since 1.4.12 `data/boxel/second-neutrons.json.gz` lists the systems with a neutron star as a second star
+within 500 ls of arrival (23,608, from Spansh's galaxy dump), for the neutron route planner.
+Since 1.4.7 `data/engineering/stations.json` lists the stations with a material trader or a technology
 broker (stations still being built left out) and the engineers' systems, from Spansh's `galaxy_stations.json.gz`;
 which kind each trader and broker is comes from the station's economies, checked against the owner's own trades.
 

@@ -245,6 +245,11 @@ export async function planNeutronRoute(
     fuel = leg.fuel;
     from = { pos: to, star: neutronAt(to) };
   }
+  // A supercharge at a star the ship does not arrive at: the stop says which one.
+  for (const [i, h] of hops.entries()) {
+    const second = hops[i + 1]?.boosted ? neutronAt(h)?.second : null;
+    if (second) h.second = second;
+  }
   const repairBefore = hops.findIndex((h) => h.fsdHealth != null && h.fsdHealth < FSD_WARN);
   // A hop the game cannot fly in its jumps is a planner fault: refused here, not shown (owner, 2026-11-30).
   assertHopsFit(hops, r, ship.boost ?? 4);

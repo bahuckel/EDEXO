@@ -354,6 +354,8 @@ function NeutronLive({ d }: { d: HudSnapshot }) {
         {n.scoopLs != null ? " (" + Math.round(n.scoopLs).toLocaleString("en-US") + " ls)" : ""}
       </span>,
     );
+  // Not where the ship arrives: which star, and how far.
+  const boostAt = n.superchargeAt ? "at star " + n.superchargeAt.body + " (" + Math.round(n.superchargeAt.ls) + " ls)" : "here";
   if (n.superchargeHere)
     todo.push(
       /*
@@ -367,7 +369,7 @@ function NeutronLive({ d }: { d: HudSnapshot }) {
           title={"The next stop is past one supercharged jump: supercharge, then plot to it in the galaxy map; the game plans the " + (n.nextJumps - 1) + " normal jump" + (n.nextJumps === 2 ? "" : "s") + " after"}
         >
           <Zap className="jump__ico" aria-hidden="true" />
-          {"Supercharge here, then plot (" + n.nextJumps + " jumps)"}
+          {"Supercharge " + boostAt + ", then plot (" + n.nextJumps + " jumps)"}
         </span>
       ) : (
         <span
@@ -376,7 +378,7 @@ function NeutronLive({ d }: { d: HudSnapshot }) {
           title="Then target the next stop in the galaxy map, don't plot to it: the game can refuse to plot a full-range jump on a part tank (Spansh's advice, 2026-10-28)"
         >
           <Zap className="jump__ico" aria-hidden="true" />
-          Supercharge here, then target (don't plot)
+          {"Supercharge " + boostAt + ", then target (don't plot)"}
         </span>
       ),
     );

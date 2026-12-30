@@ -6,9 +6,9 @@ import type express from "express";
 import { DEFAULT_STAR_PREDICTIONS } from "../../shared/starPredictions.js";
 import { localOnly } from "../lanAuth.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
-import { lawFor, neutronShip } from "../neutronShip.js";
+import { jumpTonnes, lawFor, neutronShip } from "../neutronShip.js";
 import { downloadNeutrons, loadNeutronIndex, neutronsStatus, probeNeutronsRelease } from "../neutronIndex.js";
-import { applyJumponium, optimiseOrder, planNeutronRoute } from "../neutronRoute.js";
+import { applyJumponium, inTonnes, optimiseOrder, planNeutronRoute } from "../neutronRoute.js";
 import { jumponiumView, recipeFor } from "../../shared/jumponium.js";
 import { hopsWithFsdHealth, parseLiveHops, parseLivePlan } from "../neutronLive.js";
 import { localStopLookup, remoteStopLookup, withStopAddresses } from "../neutronStops.js";
@@ -239,8 +239,10 @@ export function registerNeutronRoutes(
       const would = applyJumponium(route, rangeLy, boost, (t) => recipeFor(jp, t), stock);
       const applied = use ? would : null;
       const view = jp?.raw ? jumponiumView(jp) : null;
+      const flown = applied ? applied.route : route;
       res.json({
-        ...(applied ? applied.route : route),
+        ...flown,
+        hops: inTonnes<(typeof flown.hops)[number]>(flown.hops, jumpTonnes(opts.getJournalStore?.() ?? null, rangeLy)),
         jumponium: {
           on: use,
           // Off: how many jumps it would take off, for the toggle's label.

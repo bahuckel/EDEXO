@@ -64,6 +64,26 @@ describe("every jump has its row", () => {
     expect(asks).toEqual([{ from: { x: 0, y: 0, z: 0 }, to: { name: "E1", x: 782, y: 0, z: 0 }, jumps: 10, boosted: false, rangeLy: 78.8, boost: 6, scoop: false, inject: null }]);
   });
 
+  it("says the fuel each jump leaves and takes, in tonnes, on every row", async () => {
+    const fuel = (left: number, used: number) => ({ fuelT: { left, used, jump: 6.8 } });
+    await show(
+      <NeutronHopTable
+        hops={[
+          stop("S3", 0, { jumps: 0, boosted: 0, ...fuel(128, 0) }),
+          stop("E3", 140, { jumps: 2, boosted: 0, ...fuel(114.4, 13.6) }),
+          stop("F3", 700, { jumps: 3, boosted: 1, ...fuel(95.8, 18.6), second: { ls: 6.2, body: "B" } }),
+          stop("G3", 900, { jumps: 9, boosted: 0, scoopOnWay: true, ...fuel(121.2, 0) }),
+          stop("H3", 950, { jumpsLeft: 1 }),
+          stop("I3", 960),
+        ]}
+        onFocus={onFocus}
+      />,
+    );
+    const r = rows();
+    expect(r.map((x) => x[3])).toEqual(["128.0 t", "121.2 tmax 6.8 t", "114.4 tmax 6.8 t", "109.4 t−5.0 t", "102.6 tmax 6.8 t", "95.8 tmax 6.8 t", ...Array.from({ length: 8 }, () => ""), "121.2 t", "1 jump", "9 jumps"]);
+    expect(r[5]![1]).toContain("neutron star B, 6 ls from arrival");
+  });
+
   it("has the rows before their stars are known, and never the whole way as one jump", async () => {
     answer = () => null;
     await show(<NeutronHopTable hops={[stop("S2", 0, { jumps: 0, boosted: 0 }), stop("E2", 300, { jumps: 4, boosted: 0 })]} onFocus={onFocus} />);

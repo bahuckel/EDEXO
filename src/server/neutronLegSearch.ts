@@ -8,6 +8,7 @@ import {
   PAST_REACH_COST,
   REFUEL_COST,
   refuels,
+  secondStarCost,
   superchargeReach,
   type NeutronShip,
   type Pt,
@@ -160,7 +161,7 @@ export async function searchLeg(
       const key = `n${n.i}`;
       // Arrive as is (with fuel for at least one more jump), or scoop the system's own star and leave full.
       const base =
-        u.g + cost(j, d) + (arrive.onWay ? ON_WAY_COST : 0) + (j.boosted && j.jumps > 1 ? pastReach : 0);
+        u.g + cost(j, d) + (arrive.onWay ? ON_WAY_COST : 0) + (j.boosted && j.jumps > 1 ? pastReach : 0) + secondStarCost(n);
       const options: { fuel: number; g: number; refuel: boolean; half?: boolean }[] = [];
       if (arrive.fuel >= perU - 1e-9) options.push({ fuel: arrive.fuel, g: base, refuel: false });
       if (refuels(n) && arrive.fuel < tank) {

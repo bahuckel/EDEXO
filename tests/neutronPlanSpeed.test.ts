@@ -10,10 +10,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   clearPredictedCache,
   heightOnlyMost,
-  predictedGrid,
   predictNeutronsAlong,
   type BoxelFact,
 } from "../src/server/predictedNeutrons.js";
+import { predictedGrid } from "../src/server/starGrid.js";
 import { firstPickKey, legCandidates, type Picked } from "../src/server/neutronLegCandidates.js";
 import { TopByGain, type Kept, type Node } from "../src/server/neutronSearchParts.js";
 import type { NeutronStar } from "../src/server/neutronIndex.js";

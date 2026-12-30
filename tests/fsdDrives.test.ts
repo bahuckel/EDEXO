@@ -14,7 +14,7 @@ import {
   maxJumpLy,
 } from "../src/shared/fsdFuel.js";
 import { GameStateStore } from "../src/server/gameState.js";
-import { lawFor, neutronShip } from "../src/server/neutronShip.js";
+import { jumpTonnes, lawFor, neutronShip } from "../src/server/neutronShip.js";
 import { refuelWindow } from "../src/server/neutronFuelWindow.js";
 import { planNeutronRoute, superchargeReach } from "../src/server/neutronRoute.js";
 import type { NeutronStar } from "../src/server/neutronIndex.js";
@@ -131,6 +131,9 @@ describe("the fuel model with a known drive", () => {
     expect(under.rangeLy(64) / law.rangeLy(64)).toBeCloseTo((own - 0.09) / own, 9);
     expect(under.fuelT(under.rangeLy(128), 128)).toBeCloseTo(law.fuelT(own, 128), 6);
     expect(lawFor(s, own + 0.09)!.rangeLy(128)).toBeCloseTo(own, 9);
+    // The plan's fuel in tonnes: this ship's most a jump, none for a range typed for another ship.
+    expect(jumpTonnes(s, 85.5)).toBe(6.8);
+    expect([jumpTonnes(s, 60), jumpTonnes(s, null), jumpTonnes(null, 85.5)]).toEqual([null, null, null]);
   });
 });
 

@@ -145,6 +145,10 @@ describe("a stop past one supercharged jump (owner, 2026-11-30: a 484 ly hop on 
   it("says to plot it after supercharging, not to target it", () => {
     expect(show(jump.render({ neutronLive: live({ nextJumps: 4 }) } as unknown as HudSnapshot))).toContain("Supercharge here, then plot (4 jumps)");
     expect(host.querySelector(".jump__neutron-do--boost")!.getAttribute("title")).toContain("the game plans the 3 normal jumps after");
+    // Not where the ship arrives: which star, and how far on.
+    const at = { superchargeAt: { ls: 6.2, body: "B" } };
+    expect(show(jump.render({ neutronLive: live({ nextJumps: 4, ...at }) } as unknown as HudSnapshot))).toContain("Supercharge at star B (6 ls), then plot (4 jumps)");
+    expect(show(jump.render({ neutronLive: live(at) } as unknown as HudSnapshot))).toContain("Supercharge at star B (6 ls), then target (don't plot)");
     // Within one supercharged jump: targeted, as before.
     expect(show(jump.render({ neutronLive: live({}) } as unknown as HudSnapshot))).toContain("Supercharge here, then target (don't plot)");
   });

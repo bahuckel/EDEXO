@@ -345,8 +345,10 @@ there named it (✓).
   SCO drive (the Caspian Explorer's, which other ships with a size 8 slot can fit), ×4 with any other. **Predicted
   neutron stars** (a switch): neutron stars nobody has logged, from the systems' addresses, each marked with how
   sure ("≈ neutron 72 %"), checked when you target one and dropped from the route when the game shows otherwise
-  (or when you mark it ✗). No route asks for a jump out of reach: checked before it is shown, and planned again
-  when the ship's range falls under the plan's. **Every jump is listed**: between two stops with a system EDEXO-API
+  (or when you mark it ✗). A neutron star that is a **second star** near where you arrive (up to 500 ls) counts too
+  where it saves jumps, and the stop and the HUD say which star to fly to. No route asks for a jump out of reach:
+  checked before it is shown, and planned again when the ship's range falls under the plan's. **Every jump is
+  listed**, with the fuel it takes and leaves in tonnes: between two stops with a system EDEXO-API
   knows within your range, and where it knows none the game picks the star; once you plot the next stop in the game,
   the list shows the game's own way there. **Fly this route** puts the next stop on the clipboard after
   each jump and plots again from your ship if you leave the route; **Stop** clears it everywhere. The route

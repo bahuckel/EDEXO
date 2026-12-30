@@ -92,6 +92,17 @@ export interface NeutronHop {
    * route checks it against the game's star class when he targets it, and plans again without it when it is not.
    */
   chance?: number;
+  /** The neutron star here is not where the ship arrives: star `body`, this far on (secondNeutrons.ts). */
+  second?: { ls: number; body: string };
+  /** The plan's fuel in tonnes ({@link inTonnes}). */
+  fuelT?: HopFuelT;
+}
+
+/** Fuel at a hop (t): left on arrival, spent since the hop before, and the most one normal jump spends. */
+export interface HopFuelT {
+  left: number;
+  used: number;
+  jump: number;
 }
 
 export interface NeutronRoute {
@@ -175,6 +186,11 @@ export const PAST_REACH_COST = 0.5;
  * at 47,050 ls, a long supercruise for a tank of fuel (2026-10-13).
  */
 export const MAX_SCOOP_LS = 5000;
+/**
+ * What a neutron star away from arrival costs in the comparison (jumps): half a jump to turn to it, and one more for
+ * every 500 ls to fly. So one is taken where it saves a jump and more, and one at arrival wins at the same count.
+ */
+export const secondStarCost = (n: NeutronStar): number => (n.second ? 0.5 + n.second.ls / 500 : 0);
 /**
  * How much shorter a state's range may be and still beat one with less fuel, the same jumps or fewer (0.5 %: under a
  * light year on a ×6 supercharge; the 2 % supercharge margin is four times it).

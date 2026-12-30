@@ -41,6 +41,8 @@ export interface NeutronStar {
    * logged.
    */
   chance?: number;
+  /** Not where the ship arrives: the system's star `body` ("B"), this far from it (server/secondNeutrons.ts). */
+  second?: { ls: number; body: string };
 }
 
 /** Sub-cubes a side in a loaded sector cell (80 ly each). */

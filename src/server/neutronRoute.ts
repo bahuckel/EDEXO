@@ -20,6 +20,8 @@
  *   lighter ship's range put 7 to 10 hops a route up to 3.7 ly past the true reach (a Caspian, x6, Sol to Colonia,
  *   Sagittarius A* and Beagle Point, 2026-10-30). Normal jumps still count at the most (the game picks their stars).
  *
+ * - A neutron star that is a second star near arrival counts too (secondNeutrons.ts), at the cost of the flight to it.
+ *
  * Search: weighted A* over (neutron star, jumps of fuel left), with neighbours cut to the ones that make progress
  * towards the leg's end (the best 32 by distance gained). A leg is planned in parts, then made shorter stretch by
  * stretch in the time left (neutronLegParts.ts); it hands the event loop back as it goes, so a plan across sparse space
@@ -33,7 +35,7 @@ export {
   rangeAt,
   superchargeReach,
 } from "./neutronRouteModel.js";
-export type { DriveLaw, HopJumpProblem, NeutronHop, NeutronRoute, NeutronShip } from "./neutronRouteModel.js";
+export type { DriveLaw, HopFuelT, HopJumpProblem, NeutronHop, NeutronRoute, NeutronShip } from "./neutronRouteModel.js";
 export { planLeg, planNeutronRoute, replayOnLaw } from "./neutronRouteSearch.js";
-export { applyJumponium, optimiseOrder, routeInjections } from "./neutronRouteExtras.js";
+export { applyJumponium, inTonnes, optimiseOrder, routeInjections } from "./neutronRouteExtras.js";
 export type { JumpHop, JumponiumPlan } from "./neutronRouteExtras.js";

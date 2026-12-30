@@ -31,6 +31,8 @@ export interface NeutronLiveDTO {
   /** At a refuel stop: how much to scoop (server/neutronFuelWindow.ts); null elsewhere or when unknown. */
   refuelWindow?: RefuelWindowDTO | null;
   superchargeHere: boolean;
+  /** The neutron star there is not where the ship arrives: star `body` ("B"), this far on (server/secondNeutrons.ts). */
+  superchargeAt?: { ls: number; body: string };
   /** The normal jumps to the next stop need a scoopable star on the way. */
   scoopOnWay: boolean;
   /** "Use Jumponium": FSD injections planned for the normal jumps to the next stop, one per jump. */

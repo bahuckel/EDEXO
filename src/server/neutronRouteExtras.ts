@@ -11,6 +11,7 @@ import {
   type JumpElement,
 } from "../shared/jumponium.js";
 import {
+  type HopFuelT,
   type NeutronHop,
   type NeutronRoute,
   type Pt,
@@ -18,6 +19,19 @@ import {
   dist,
   superchargeReach,
 } from "./neutronRouteModel.js";
+
+/** The hops with their fuel in tonnes, from the most a jump spends (t); as they are where that is unknown. */
+export function inTonnes<T extends Pick<NeutronHop, "fuelArrive" | "fuelLeave" | "scoopOnWay">>(hops: T[], perJumpT: number | null | undefined): (T & { fuelT?: HopFuelT })[] {
+  if (!perJumpT || !(perJumpT > 0)) return hops;
+  const t = (jumps: number) => Math.round(jumps * perJumpT * 10) / 10;
+  return hops.map((h, i) => {
+    if (h.fuelArrive == null) return h;
+    const before = hops[i - 1]?.fuelLeave;
+    // Scooped on the way: what was spent since the hop before is not the difference.
+    const used = before == null || h.scoopOnWay ? 0 : Math.max(0, before - h.fuelArrive);
+    return { ...h, fuelT: { left: t(h.fuelArrive), used: t(used), jump: t(1) } };
+  });
+}
 
 /** Waypoints in the shortest straight-line order, the first and the last kept (up to 8 in between: every order). */
 export function optimiseOrder<T extends Pt>(points: T[]): T[] {

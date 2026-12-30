@@ -65,6 +65,14 @@ export function lawFor(store: GameStateStore | null, rangeLy: number | null | un
   return { ...law, fuelT: (ly, t) => law.fuelT(ly / share, t), rangeLy: (t) => law.rangeLy(t) * share };
 }
 
+/** The most fuel a jump spends (t) on a plan with `rangeLy`: this ship's, else null (a range typed for another ship). */
+export function jumpTonnes(store: GameStateStore | null, rangeLy: number | null | undefined): number | null {
+  const law = lawFor(store, rangeLy);
+  if (law || !store || rangeLy == null) return law?.perJumpT ?? null;
+  const own = neutronShip(store);
+  return own.rangeLy != null && Math.abs(own.rangeLy - rangeLy) <= 0.1 ? own.fuelPerJumpT : null;
+}
+
 /** Entries in `rangeByFuel`: the tank in twentieths. */
 const FUEL_STEPS = 20;
 

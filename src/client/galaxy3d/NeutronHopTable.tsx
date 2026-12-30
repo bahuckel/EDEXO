@@ -21,6 +21,10 @@ export type LiveStop = NeutronMark & {
   scoopOnWay?: boolean;
   inject?: { tier: "basic" | "standard" | "premium"; count: number } | null;
   jumpsLeft?: number;
+  /** The plan's fuel in tonnes: left on arrival, spent since the stop before, and the most a normal jump spends. */
+  fuelT?: { left: number; used: number; jump: number };
+  /** The neutron star is not where the ship arrives: star `body`, this far on. */
+  second?: { ls: number; body: string };
   fsdHealth?: number | null;
   /** The unboosted range its jumps are planned with (ly). */
   rangeLy?: number;
@@ -82,8 +86,36 @@ function Length({ ly, h }: { ly: number | null; h: LiveStop }) {
   );
 }
 
+/** `most`: a normal jump, counted at the most one takes (the game picks its star). */
+type JumpFuel = { left: number; used: number; most: boolean };
+
+/** A stretch's fuel, jump by jump as the plan counts it: every normal jump the most one spends, the supercharged one the rest. */
+function jumpFuel(h: LiveStop, rows: number): JumpFuel[] | null {
+  const t = h.fuelT;
+  // Scooped somewhere on the way, or the game plots another number of jumps: only what is left at the stop is known.
+  if (!t || h.scoopOnWay || (rows > 1 && rows !== h.jumps)) return null;
+  const normal = rows - (h.boosted > 0 ? 1 : 0);
+  const each = normal > 0 ? Math.min(t.jump, t.used / normal) : 0;
+  let left = t.left + t.used;
+  return Array.from({ length: rows }, (_, k) => {
+    const most = !(h.boosted > 0 && k === 0);
+    const used = most ? each : t.used - normal * each;
+    left -= used;
+    return { left: Math.max(0, left), used, most };
+  });
+}
+
+function FuelCell({ f }: { f: JumpFuel | null }) {
+  if (!f) return <td />;
+  return (
+    <td className="g3d-neutron-tonnes">
+      {f.left.toFixed(1)} t{f.used >= 0.05 ? <small className="dim">{f.most ? "max " : "−"}{f.used.toFixed(1)} t</small> : null}
+    </td>
+  );
+}
+
 /** One star between two stops: a jump to somewhere on the way, by name where a known system fits. */
-function BetweenRow({ s, k, h, plotted, more, columns, onFocus }: { s: BetweenStopDTO | null; k: number; h: LiveStop; plotted: boolean; more: string; columns: number; onFocus: (p: Pt) => void }) {
+function BetweenRow({ s, k, h, plotted, more, fuel, fsd, onFocus }: { s: BetweenStopDTO | null; k: number; h: LiveStop; plotted: boolean; more: string; /** Undefined: no such column. */ fuel: JumpFuel | null | undefined; fsd: boolean; onFocus: (p: Pt) => void }) {
   const normal = k - (h.boosted > 0 ? 1 : 0);
   return (
     <tr className="is-between">
@@ -108,9 +140,8 @@ function BetweenRow({ s, k, h, plotted, more, columns, onFocus }: { s: BetweenSt
         {!plotted && h.inject && normal >= 0 && normal < h.inject.count ? <Injected tier={h.inject.tier} /> : null}
         <Length ly={s?.ly ?? null} h={h} />
       </td>
-      {Array.from({ length: columns }, (_, i) => (
-        <td key={i} />
-      ))}
+      {fuel !== undefined ? <FuelCell f={fuel} /> : null}
+      {fsd ? <td /> : null}
     </tr>
   );
 }
@@ -155,9 +186,8 @@ export function NeutronHopTable<H extends LiveStop>({
   const rows = hops.slice(from);
   const stretches = rows.map((h, k) => stretchOf(hops[from + k - 1], h, boost, rangeLy));
   const between = useBetween(stretches.filter((s, k): s is BetweenAskDTO => s != null && plotted?.hop !== from + k));
-  const fuel = rows.some((h) => h.jumpsLeft != null);
+  const fuel = rows.some((h) => h.fuelT != null || h.jumpsLeft != null);
   const fsd = rows.some((h) => h.fsdHealth != null);
-  const columns = (fuel ? 1 : 0) + (fsd ? 1 : 0);
   return (
     <table className="fdb-table g3d-neutron-table">
       <thead>
@@ -165,7 +195,7 @@ export function NeutronHopTable<H extends LiveStop>({
           <th>#</th>
           <th>System</th>
           <th title="How far each jump goes">Jump</th>
-          {fuel ? <th title="Jumps of fuel the plan expects on arrival">Fuel</th> : null}
+          {fuel ? <th title="Tonnes left in the tank after the jump, and what the jump takes. A normal jump is counted at the most one can take; a shorter one takes less">Fuel</th> : null}
           {fsd ? <th>FSD</th> : null}
         </tr>
       </thead>
@@ -183,6 +213,7 @@ export function NeutronHopTable<H extends LiveStop>({
           // The last of the stretch is supercharged or injected when the ones before it do not take that.
           const boosted = h.boosted > 0 && !stars.length;
           const injected = !own && h.inject && h.inject.count >= h.jumps - (h.boosted > 0 ? 1 : 0) ? h.inject.tier : null;
+          const burnt = jumpFuel(h, stars.length + 1);
           const isNext = i === next;
           const cls = [h.kind === "waypoint" ? "is-waypoint" : "", isNext ? "is-next" : ""].filter(Boolean).join(" ");
           const more = reach ? ` ${reach(h)}` : "";
@@ -194,7 +225,7 @@ export function NeutronHopTable<H extends LiveStop>({
           return (
             <Fragment key={`${h.name}-${i}`}>
             {stars.map((s, n) => (
-              <BetweenRow key={n} s={s} k={n} h={h} plotted={own} more={more} columns={columns} onFocus={onFocus} />
+              <BetweenRow key={n} s={s} k={n} h={h} plotted={own} more={more} fuel={fuel ? (burnt?.[n] ?? null) : undefined} fsd={fsd} onFocus={onFocus} />
             ))}
             <tr className={cls || undefined}>
               <td>{i}</td>
@@ -204,6 +235,12 @@ export function NeutronHopTable<H extends LiveStop>({
                 </button>{" "}
                 <CopySystemButton system={h.name} />
                 {isNext ? <span className="dim"> · next</span> : null}
+                {h.second ? (
+                  <small className="g3d-neutron-second" title="The ship arrives at another star of the system: fly on to this one to supercharge">
+                    {" "}
+                    <Zap className="g3d-neutron-ico" aria-hidden="true" /> neutron star {h.second.body}, {Math.round(h.second.ls)} ls from arrival
+                  </small>
+                ) : null}
                 {h.chance != null ? (
                   <span
                     className="g3d-neutron-predicted"
@@ -264,7 +301,11 @@ export function NeutronHopTable<H extends LiveStop>({
                 {injected ? <Injected tier={injected} /> : null}
                 <Length ly={ly} h={h} />
               </td>
-              {fuel ? <td>{h.jumpsLeft ?? ""}</td> : null}
+              {!fuel ? null : h.fuelT ? (
+                <FuelCell f={burnt?.[stars.length] ?? { left: h.fuelT.left, used: 0, most: false }} />
+              ) : (
+                <td className="g3d-neutron-tonnes">{h.jumpsLeft != null ? `${h.jumpsLeft} ${h.jumpsLeft === 1 ? "jump" : "jumps"}` : ""}</td>
+              )}
               {fsd ? (
                 <td className={h.fsdHealth != null && h.fsdHealth < fsdWarn ? "is-warn" : undefined}>
                   {h.fsdHealth != null ? `${fsdPercent(h.fsdHealth)} %` : ""}
