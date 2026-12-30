@@ -34,7 +34,7 @@ Both are the same version and the same code — [all releases](https://github.co
 
 The galaxy map's data is a separate download, offered by the map the first time you open it and left
 in place by updates: the index (every system with recorded biology, from EDAstro's codex data, about
-260 MB), the stations (15.6 MB), the neutron stars for the route planner (40 MB) and the galaxy's
+260 MB), the stations (15.6 MB), the neutron stars for the route planner (43 MB) and the galaxy's
 richest Laboratory bodies (jumponium and AFM refill materials, 55 MB), with one button that fetches whatever is
 missing or newer. The colonisation candidate search has its own (150 MB), fetched from inside its tab.
 
