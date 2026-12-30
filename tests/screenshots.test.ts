@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bmpBytes, cleanFormat, outputName, sizeText } from "../src/client/screenshotEncode.js";
+import { bmpBytes, cleanFormat, encodePicture, outputName, shotLines, sizeText } from "../src/client/screenshotEncode.js";
 import { createShotIndex, freeName, journalStartFromName, listImages, pictureFile, saveImage, shotEventsIn } from "../src/server/screenshotFiles.js";
 
 const require = createRequire(import.meta.url);
@@ -65,6 +65,39 @@ describe("file names", () => {
     expect(outputName("{system}", { orig: "Screenshot_0001.bmp", mtimeMs: at }, "png")).toBe("Screenshot_0001.png");
     expect(outputName("{system}", { orig: "x.bmp", mtimeMs: at, system: 'A:B/C*?"<>|' }, "bmp")).toBe("A_B_C.bmp");
   });
+  it("says who, when and where under a shot, and only what is wanted and known", () => {
+    const all = { commander: true, place: true, time: true, coords: true };
+    const shot = { commander: "Jameson", system: "Leamuae BA-A f389", body: "Leamuae BA-A f389 A 1", lat: 12.5, lon: -45.67891, atMs: Date.UTC(2026, 11, 17, 0, 52, 7) };
+    expect(shotLines(shot, all)).toEqual(["CMDR Jameson · 2026-12-17 00:52 UTC", "Leamuae BA-A f389 A 1 · 12.5000 / -45.6789"]);
+    expect(shotLines({ ...shot, system: "Sol", body: "Earth", lat: null, lon: null }, all)[1]).toBe("Sol · Earth");
+    expect(shotLines({ ...shot, body: null, lat: null, lon: null, commander: null }, all)).toEqual(["2026-12-17 00:52 UTC", "Leamuae BA-A f389"]);
+    expect(shotLines(shot, { ...all, commander: false, time: false, place: false })).toEqual(["12.5000 / -45.6789"]);
+    expect(shotLines(shot, { ...all, coords: false, commander: false })).toEqual(["2026-12-17 00:52 UTC", "Leamuae BA-A f389 A 1"]);
+  });
+  it("draws the details under the picture, and says so when that is more than a WebP can hold", async () => {
+    const drawn: unknown[] = [];
+    const g = { drawImage: (_: unknown, x: number, y: number) => drawn.push(["picture", x, y]) };
+    vi.stubGlobal(
+      "OffscreenCanvas",
+      class {
+        constructor(...size: number[]) {
+          drawn.push(size);
+        }
+        getContext = () => g;
+        convertToBlob = async ({ type }: { type: string }) => new Blob(["x"], { type });
+      },
+    );
+    try {
+      const picture = { width: 13_760, height: 16_300 } as ImageBitmap;
+      const strip = { height: 200, draw: (on: unknown, y0: number) => drawn.push([on === g, y0]) };
+      await encodePicture(picture, "jpg", 0.9, strip);
+      expect(drawn).toEqual([[13_760, 16_500], ["picture", 0, 0], [true, 16_300]]);
+      expect((await encodePicture(picture, "webp", 0.9)).type).toBe("image/webp");
+      await expect(encodePicture(picture, "webp", 0.9, strip)).rejects.toThrow("more than a WebP can hold (16,383 a side)");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("knows its formats and sizes", () => {
     expect(cleanFormat("webp")).toBe("webp");
     expect(cleanFormat("gif")).toBe("jpg");
@@ -114,6 +147,19 @@ describe("the server's files", () => {
     expect(idx.find(dir, "Screenshot_0001.bmp", Date.parse("2026-12-10T10:00:00Z"))).toBeNull();
   });
 
+  it("finds the line of a shot taken seconds after another, and whose it is and where", () => {
+    const file = path.join(dir, "Journal.2026-12-17T000000.01.log");
+    const line = (f: string, at: number, more = {}) =>
+      JSON.stringify({ timestamp: new Date(at).toISOString(), event: "Screenshot", Filename: `\\ED_Pictures\\${f}`, System: "S", Body: "S 1", ...more }) + "\n";
+    const now = Date.now();
+    writeFileSync(file, '{"timestamp":"2026-12-17T00:00:00Z","event":"LoadGame","Commander":"Jameson"}\n' + line("Screenshot_0001.bmp", now));
+    const idx = createShotIndex();
+    expect(idx.find(dir, "Screenshot_0001.bmp", now)).toMatchObject({ commander: "Jameson", lat: null, lon: null });
+    const second = "HighResScreenShot_2022-11-03_21-37-54.bmp";
+    writeFileSync(file, readFileSync(file, "utf8") + line(second, now + 1000, { Latitude: 1.5, Longitude: -2.5 }));
+    expect(idx.find(dir, second, now + 1000)).toMatchObject({ commander: "Jameson", lat: 1.5, lon: -2.5 });
+  });
+
   it("reads only the journals that can hold a shot of that time (review 2026-12-18)", () => {
     expect(journalStartFromName("Journal.2026-12-17T005207.01.log")).toBe(Date.parse("2026-12-17T00:52:07Z"));
     expect(journalStartFromName("Journal.190101120000.01.log")).toBe(Date.parse("2019-01-01T12:00:00Z"));
@@ -130,7 +176,8 @@ describe("the server's files", () => {
 });
 
 describe("the key's shot (electron/screenshots.cjs)", () => {
-  function fakeFs(files: Map<string, { size: number; mtimeMs: number }>) {
+  /** `whole`: the length its header gives, when it is not the size; `held`: the game still has it open. */
+  function fakeFs(files: Map<string, { size: number; mtimeMs: number; whole?: number; held?: boolean }>) {
     const watchers: ((ev: string, name: string) => void)[] = [];
     return {
       watchers,
@@ -147,6 +194,17 @@ describe("the key's shot (electron/screenshots.cjs)", () => {
           return st;
         },
         existsSync: () => true,
+        openSync: (f: string) => {
+          if (files.get(path.basename(f))!.held) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+          return [...files.keys()].indexOf(path.basename(f));
+        },
+        readSync: (fd: number, b: Buffer) => {
+          const st = [...files.values()][fd]!;
+          b.write("BM", "latin1");
+          b.writeUInt32LE(st.whole ?? st.size, 2);
+          return 6;
+        },
+        closeSync: () => {},
       },
     };
   }
@@ -207,9 +265,39 @@ describe("the key's shot (electron/screenshots.cjs)", () => {
     sh.dispose();
   });
 
+  it("waits for the whole of a high-resolution shot, however long the game pauses while writing it", () => {
+    vi.useFakeTimers();
+    const name = "HighResScreenShot_2022-11-03_21-37-54.bmp";
+    const files = new Map<string, { size: number; mtimeMs: number; whole?: number; held?: boolean }>();
+    const f = fakeFs(files);
+    const sent: number[] = [];
+    let t = 1_000_000;
+    const sh = createScreenshots({ picturesDir: dir, send: (s: { bytes: number }) => sent.push(s.bytes), now: () => t, fs: f.fs as never });
+    sh.setPrefs({ convertF10: true });
+    t += 1000;
+    files.set(name, { size: 100, mtimeMs: t, whole: 900 });
+    f.watchers[0]!("rename", name);
+    vi.advanceTimersByTime(5000);
+    files.set(name, { size: 900, mtimeMs: t, held: true });
+    vi.advanceTimersByTime(5000);
+    expect(sent).toEqual([]);
+    files.set(name, { size: 900, mtimeMs: t });
+    vi.advanceTimersByTime(1000);
+    expect(sent).toEqual([900]);
+
+    // One that never gets whole is handed over all the same, and the launcher says what is wrong with it.
+    files.set("Screenshot_0009.bmp", { size: 100, mtimeMs: t, whole: 900 });
+    f.watchers[0]!("rename", "Screenshot_0009.bmp");
+    vi.advanceTimersByTime(29_000);
+    expect(sent).toEqual([900]);
+    vi.advanceTimersByTime(4000);
+    expect(sent).toEqual([900, 100]);
+    sh.dispose();
+  });
+
   it("knows the game's shot names", () => {
     expect(SHOT.test("Screenshot_0001.bmp")).toBe(true);
-    expect(SHOT.test("HighResScreenshot_0001.bmp")).toBe(true);
+    expect(SHOT.test("HighResScreenShot_2022-11-03_21-37-54.bmp")).toBe(true);
     expect(SHOT.test("Screenshot_0001.jpg")).toBe(false);
   });
 

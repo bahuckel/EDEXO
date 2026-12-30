@@ -2633,6 +2633,16 @@ input[type="checkbox"] {
   margin: 8px 0 0;
   font-size: 0.75rem;
 }
+.shots-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-left: 20px;
+}
+.shots-field[hidden],
+.shots-details[hidden] {
+  display: none;
+}
 .shots-list-head {
   display: flex;
   justify-content: space-between;

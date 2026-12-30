@@ -45,7 +45,7 @@ export interface ShipVehicle {
   hullAt: string | null;
   /** Who flies or drives it when it is out. */
   pilot: "you" | "crew" | null;
-  /** The game's id of the one launched last, which `Embark` names. */
+  /** The game's id of the one launched last, which `Embark`, `Disembark` and `DockSRV` name. */
   id?: number;
 }
 
@@ -307,6 +307,8 @@ export const inRhino = (s: ShipDamageState): boolean => s.inVehicle === "srv:mev
 const findOut = (s: ShipDamageState, kinds: VehicleKind[]) =>
   s.vehicles.find((v) => v.state === "out" && kinds.includes(v.kind)) ?? null;
 
+const byId = (vehicles: ShipVehicle[], id: number | null) => (id == null ? undefined : vehicles.find((v) => v.id === id));
+
 /** Puts a vehicle first, out, with who drives it; the commander in it when he does. */
 function launch(s: ShipDamageState, v: ShipVehicle, pilot: "you" | "crew", id: number | null = null): void {
   s.vehicles = [v, ...s.vehicles.filter((x) => x !== v)];
@@ -336,8 +338,9 @@ export function shipDamageVehicle(s: ShipDamageState, j: Record<string, unknown>
     launch(s, vehicleOf(s, "slv", type, str(j.VesselType_Localised)), j.PlayerControlled === false ? "crew" : "you", num(j.ID));
   } else if (ev === "DockSRV" || ev === "SRVDestroyed") {
     const type = str(j.SRVType)?.toLowerCase() ?? null;
-    const v = s.vehicles.find((x) => DRIVEN.includes(x.kind) && x.state === "out" && (type == null || x.type === type));
-    recover(s, v ?? findOut(s, DRIVEN), ev === "SRVDestroyed", at);
+    const out = s.vehicles.filter((x) => DRIVEN.includes(x.kind) && x.state === "out");
+    const v = byId(out, num(j.ID)) ?? out.find((x) => type == null || x.type === type) ?? out[0];
+    recover(s, v ?? null, ev === "SRVDestroyed", at);
   } else if (ev === "LaunchFighter") {
     const b = bayVessel(s, j);
     launch(s, vehicleOf(s, b.kind, b.type, b.localised), j.PlayerControlled === true ? "you" : "crew");
@@ -367,16 +370,18 @@ export function shipDamageVehicle(s: ShipDamageState, j: Record<string, unknown>
     s.inVehicle = null;
     // Logged in at an SRV's wheel: `Ship` names the SRV ("TestBuggy"), and no LaunchSRV follows.
     const wheel = str(j.Ship)?.toLowerCase() ?? "";
-    if (SRV_TYPE.test(wheel)) launch(s, vehicleOf(s, "srv", wheel, str(j.Ship_Localised)), "you");
-    else if (NOMAD_TYPE.test(wheel)) launch(s, vehicleOf(s, "slv", wheel, str(j.Ship_Localised)), "you");
+    // Its `ShipID` is then the vehicle's own id.
+    if (SRV_TYPE.test(wheel)) launch(s, vehicleOf(s, "srv", wheel, str(j.Ship_Localised)), "you", num(j.ShipID));
+    else if (NOMAD_TYPE.test(wheel)) launch(s, vehicleOf(s, "slv", wheel, str(j.Ship_Localised)), "you", num(j.ShipID));
   } else if (ev === "Embark" && j.SRV === true) {
-    // By its id (an SRV and a Nomad can both stand outside), else the one out; none known to be out (it stood there since
-    // before this login): the one driven last.
+    // By its id (an SRV and a Nomad can both stand outside). Else the one out, or (it stood there since before this
+    // login) the one driven last, but never one whose own id says it is another: then a vehicle of no known model.
+    const id = num(j.ID);
     const stood = s.vehicles.filter((x) => DRIVEN.includes(x.kind) && x.state !== "destroyed");
-    const v = stood.find((x) => x.id != null && x.id === j.ID) ?? findOut(s, DRIVEN) ?? stood[0];
-    if (v) v.state = "out";
+    const maybe = id == null ? stood : stood.filter((x) => x.id == null);
+    const v = byId(stood, id) ?? maybe.find((x) => x.state === "out") ?? maybe[0] ?? (id == null ? null : vehicleOf(s, "srv", null, null));
     if (v) {
-      v.pilot = "you";
+      Object.assign(v, { state: "out", pilot: "you" }, id == null ? {} : { id });
       s.inVehicle = v.key;
     }
   } else if ((ev === "Embark" || ev === "Disembark") && s.inVehicle) {

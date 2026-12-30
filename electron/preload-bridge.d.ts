@@ -126,7 +126,10 @@ interface EdexoBridge {
   onHudChainOffers: EdexoListen;
   /** Close to tray: `{ enabled, available, reason? }`. */
   getTrayPref(): Promise<BridgeAnswer>;
-  /** The cockpit HUD's settings (electron/hudCockpit.cjs; the launcher's Overlay > d3d11 tab). */
+  /**
+   * The cockpit HUD's settings (electron/hudCockpit.cjs; the launcher's Overlay > d3d11 tab). Not in the file: `look`,
+   * and `screen`, the scanner (its GuiFocus) whose own profile is in use, 0 none (hudProfiles.js).
+   */
   getCockpitHud?(): Promise<CockpitHudSettings & { unavailable?: boolean }>;
   setCockpitHud?(patch: Record<string, unknown>): Promise<{
     ok: boolean;

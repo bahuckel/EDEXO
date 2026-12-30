@@ -6,7 +6,11 @@
   are kept here as they were when they were last in use. A ship without a profile of its own takes Default, which is
   always there. What the HUDs hold is what a settings file holds (hudSettingsFile.js), without the saved colour schemes:
   those are for every profile, and so is whether the HUDs are hidden.
+
+  On foot and in the two scanners nothing changes unless a profile is picked for it. One that is comes and goes with it:
+  afterwards the HUDs are back at the profile from before, also one picked by hand.
 */
+import { ON_FOOT, SCREENS, SUITS } from "@shared/hudVessels";
 import { fileText, readFileText, settingsNow, useSettings } from "./hudSettingsFile.js";
 import { onStatus } from "./status.js";
 
@@ -20,10 +24,13 @@ const PARTS = ["electron", "d3d11"];
 
 /** @typedef {import("./hudSettingsFile.js").HudSettings} HudSettings */
 /** @typedef {import("../../shared/hudVessels").HudVesselsDTO} Vessels */
+/** @typedef {import("../../shared/hudVessels").HudVessel} Vessel */
 /** @typedef {{ id: string, name: string, settings: HudSettings | null }} Profile  settings: null until it was first left */
 /**
- * @typedef {{ active: string, profiles: Profile[], ships: Record<string, string>, last: string | null, half: typeof PARTS }} Store
- *   ships: a ship's or vehicle's key to its profile's id; last: the one they were in; half: the parts the change to
+ * @typedef {{ key: string | null, id: string }} Before
+ * @typedef {{ active: string, profiles: Profile[], ships: Record<string, string>, last: string | null, from: Before | null, half: typeof PARTS }} Store
+ *   ships: a ship's, vehicle's, suit's or scanner's key to its profile's id; last: the one they were in; from: while
+ *   that is a suit or a scanner, the ship they came from and the profile in use in it; half: the parts the change to
  *   `active` has not set yet (it failed, or the app was closed in it): what those HUDs show is not that profile's
  */
 
@@ -68,6 +75,7 @@ function read() {
     profiles,
     ships: Object.fromEntries(Object.entries(v?.ships ?? {}).filter(([, id]) => known(id))),
     last: typeof v?.last === "string" ? v.last : null,
+    from: known(v?.from?.id) ? { key: typeof v.from.key === "string" ? v.from.key : null, id: v.from.id } : null,
     half: PARTS.filter((part) => v?.half === true || (Array.isArray(v?.half) && v.half.includes(part))),
   };
 }
@@ -85,7 +93,13 @@ let tries = 0;
 const write = () => localStorage.setItem(LS_PROFILES, JSON.stringify(store));
 const byId = (/** @type {string} */ id) => /** @type {Profile} */ (store.profiles.find((p) => p.id === id) ?? store.profiles[0]);
 const active = () => byId(store.active);
+/** A suit or a scanner: nothing changes there without a profile of its own. */
+const isExtra = (/** @type {string | null} */ key) => /^(suit|screen)\b/.test(key ?? "");
 const ofShip = (/** @type {string} */ key) => store.ships[key] ?? DEFAULT;
+/** The most particular of what they are in: what "Always in the …" is about. */
+const here = () => vessels?.screen ?? vessels?.now ?? vessels?.suit ?? null;
+/** "in the Nomad", "on foot" @param {Vessel} v */
+const whereText = (v) => (v.key === ON_FOOT.key ? "on foot" : `in the ${v.name}`);
 
 function say(/** @type {string} */ text, bad = false) {
   const msg = el("hudProfMsg");
@@ -149,36 +163,68 @@ async function change(id) {
   await bringActive();
 }
 
+/** The scanner whose own profile is in use, told to the app: the cockpit HUD, hidden behind the game's other screens, shows there. */
+let toldScreen = 0;
+const screenNow = () => (store.half.length ? 0 : (SCREENS.find((s) => s.key === store.last)?.focus ?? 0));
+async function tellScreen() {
+  const now = screenNow();
+  if (now === toldScreen) return;
+  toldScreen = now;
+  await window.edexoElectron?.setCockpitHud?.({ screen: now });
+}
+
 /** One after the other: a change waits for the one before it. */
 let queue = Promise.resolve();
 /** @param {() => Promise<void>} task */
 function inTurn(task) {
   queue = queue
     .then(task)
+    .finally(tellScreen)
     .catch((e) => say(e instanceof Error ? e.message : String(e), true))
     .then(render);
   return queue;
 }
 
-/** A change of ship or vehicle since the last look. On foot there is none: the HUDs stay as they are. */
-const boarded = () => (vessels?.now && vessels.now.key !== store.last ? vessels.now : null);
+/** Where they are, and the profile that goes with it; null where the HUDs stay as they are. @returns {{ key: string, id: string } | null} */
+function wanted() {
+  const { screen, now, suit } = vessels ?? {};
+  if (screen && store.ships[screen.key]) return { key: screen.key, id: store.ships[screen.key] };
+  if (now) return { key: now.key, id: ofShip(now.key) };
+  const id = suit && (store.ships[suit.key] ?? store.ships[ON_FOOT.key]);
+  return suit && id ? { key: suit.key, id } : null;
+}
+
+/** What changed since the last look: the profile to take now, and what to remember; null: nothing did. */
+function moved() {
+  const to = wanted();
+  if (to && isExtra(to.key)) return to.key === store.last ? null : { last: to.key, id: to.id, from: store.from ?? { key: store.last, id: store.active } };
+  const from = store.from;
+  if (from && (!to || to.key === from.key)) return { last: from.key, id: from.id, from: null };
+  return to && to.key !== store.last ? { last: to.key, id: to.id, from: null } : null;
+}
+/** Remembers where they are now. @returns {string | null} the profile that goes with it, null when they were there already */
+function arrive() {
+  const m = moved();
+  if (!m) return null;
+  store.last = m.last;
+  store.from = m.from;
+  return m.id;
+}
 const tryAgain = () => store.half.length > 0 && tries < MOST_TRIES;
 let following = false;
-/** The profile of the ship or vehicle they got into, once per change: one picked by hand stays until the next. */
+/** The profile of what they got into, once per change: one picked by hand stays until the next. */
 function follow() {
-  if (following || (!tryAgain() && !boarded())) return;
+  if (following || (!tryAgain() && !moved())) return;
   following = true;
   void inTurn(async () => {
     try {
       if (await restoring()) return; // looked at again with the server's next word
-      if (tryAgain() && !boarded()) {
+      if (tryAgain() && !moved()) {
         tries++;
         await bringActive();
         say("");
       }
-      for (let v = boarded(); v; v = boarded()) {
-        store.last = v.key;
-        const id = ofShip(v.key);
+      for (let id = arrive(); id; id = arrive()) {
         say("");
         if (id === store.active && !store.half.length) write();
         else await change(id);
@@ -200,10 +246,38 @@ function nameFrom(raw, but) {
   return name;
 }
 
-/** @param {string} key @param {string} id */
+/** @param {string} key @param {string} id  "": none, for a suit or a scanner */
 function giveShip(key, id) {
-  if (id === DEFAULT) delete store.ships[key];
+  if (!id || (id === DEFAULT && !isExtra(key))) delete store.ships[key];
   else store.ships[key] = id;
+  if (store.from?.key === key) store.from.id = ofShip(key); // what they come back to is this from now on
+}
+
+/** The game's panels that are there in a scanner too, by their surface: Comms and Info. */
+const SCANNER_PANELS = ["1024x1534", "3072x660"];
+/** @param {Profile} p */
+const slotsOf = (p) => /** @type {Partial<CockpitHudSlot>[]} */ (p.settings?.d3d11?.hud.slots ?? []);
+/** The HUD in the cockpit is on, and none of its slots hangs on a panel that a scanner has. @param {Profile} p */
+const goneInScanner = (p) => p.settings?.d3d11?.hud.enabled === true && !slotsOf(p).some((s) => SCANNER_PANELS.includes(s.surface ?? ""));
+/** What to say of a profile given to a scanner in which its HUD in the cockpit has no place. @param {Vessel} v @param {string} id */
+async function scannerHint(v, id) {
+  if (!v.key.startsWith("screen:") || !id) return "";
+  if (id === store.active && !store.half.length) {
+    await windowsBack();
+    await keepActive(); // what is kept of the one in use may be older than it is
+  }
+  const p = byId(id);
+  return goneInScanner(p)
+    ? `The ${v.name} has only the game's Comms and Info panels. To see ${p.name} in the cockpit there, put one of its slots on one of them: In the cockpit, Position, Placed on.`
+    : "";
+}
+/** A copy that shows in a scanner: one slot under the Comms panel's title, with the plants. @param {HudSettings} s @returns {HudSettings} */
+function forScanner(s) {
+  const d = s.d3d11;
+  if (!d) return s;
+  const spot = { surface: SCANNER_PANELS[0], x: 0.09, y: 0.08, width: 0.91, height: 0.84, depth: 0, turn: 0, tiltMode: "turn", tilt: 0, slant: 0, pitch: 0, yaw: 0, roll: 0, behind: false };
+  const [first] = /** @type {Record<string, unknown>[]} */ (d.hud.slots ?? []);
+  return { ...s, d3d11: { ...d, hud: { ...d.hud, place: "panel", slotMode: true, ownOrder: true, slots: [{ ...first, ...spot, sections: ["candidates"] }] } } };
 }
 
 /** A copy of the one in use, and in use from now on. @param {string} raw @param {boolean} forShip */
@@ -216,26 +290,40 @@ async function create(raw, forShip) {
   while (store.profiles.some((p) => p.id === "p" + n)) n++;
   const id = "p" + n;
   store.profiles.push({ id, name, settings: active().settings });
+  const at = here();
+  if (at && forShip) giveShip(at.key, id);
+  arrive(); // before the new one is in use: what was is what they come back to
   store.active = id;
-  const here = vessels?.now;
-  if (here && forShip) giveShip(here.key, id);
+  const p = active();
+  const scanner = at?.key.startsWith("screen:") && forShip && goneInScanner(p);
+  if (scanner && p.settings) {
+    p.settings = forScanner(p.settings);
+    store.half = ["d3d11"];
+    tries = 0;
+  }
   write();
-  window.dispatchEvent(new Event("edexo:hud-profile"));
-  say(`From now on your changes go into ${name} alone.`);
+  if (scanner) await bringActive();
+  else window.dispatchEvent(new Event("edexo:hud-profile"));
+  say(
+    `From now on your changes go into ${name} alone.` +
+      (scanner ? " A scanner has only the game's Comms and Info panels: the cockpit HUD starts with one slot under Comms, with your Exo candidates." : ""),
+  );
 }
 
-/** This one goes; its ships take Default. @param {string} id */
+/** This one goes; its ships take Default, its suits and scanners none. @param {string} id */
 async function remove(id) {
   const gone = store.profiles.find((p) => p.id === id);
   if (!gone || id === DEFAULT) return;
   await windowsBack();
   for (const [key, its] of Object.entries(store.ships)) if (its === id) delete store.ships[key];
   store.profiles = store.profiles.filter((p) => p !== gone);
+  if (store.from?.id === id) store.from.id = ofShip(store.from.key ?? "");
+  const back = arrive();
   if (store.active === id) {
-    store.active = vessels?.now ? ofShip(vessels.now.key) : DEFAULT;
+    store.active = back ?? wanted()?.id ?? DEFAULT;
     store.half = [...PARTS];
     tries = 0;
-  }
+  } else if (back) await change(back);
   write();
   if (store.half.length) await bringActive();
   say(`${gone.name} is deleted. ${active().name} is in use.`);
@@ -243,12 +331,13 @@ async function remove(id) {
 
 /* ---- in the Overlay dialog ------------------------------------------------------------------------------------------- */
 
-/** @param {HTMLSelectElement} box @param {string} picked */
-function fill(box, picked) {
-  box.replaceChildren(...store.profiles.map((p) => new Option(p.name, p.id, false, p.id === picked)));
+/** @param {HTMLSelectElement} box @param {string} picked @param {string} [none] what having no profile is called, where that can be */
+function fill(box, picked, none) {
+  const options = store.profiles.map((p) => new Option(p.name, p.id, false, p.id === picked));
+  box.replaceChildren(...(none ? [new Option(none, "", false, !picked), ...options] : options));
 }
 
-/** A row for a ship or vehicle: its name, and which profile it takes. @param {{ key: string, name: string }} v */
+/** A row for a ship, vehicle, suit or scanner: its name, and which profile it takes. @param {Vessel} v */
 function shipRow(v) {
   const row = document.createElement("div");
   row.className = "hud-set-row";
@@ -257,21 +346,24 @@ function shipRow(v) {
   box.id = "hudProfShip-" + v.key;
   label.htmlFor = box.id;
   label.textContent = v.name;
-  const here = vessels?.now?.key === v.key;
-  if (here) {
+  if (here()?.key === v.key) {
     const mark = document.createElement("small");
-    mark.textContent = "you are in it";
+    mark.textContent = v.key === ON_FOOT.key ? "now" : "you are in it";
     label.append(" ", mark);
   }
-  fill(box, ofShip(v.key));
+  if (isExtra(v.key)) fill(box, store.ships[v.key] ?? "", v.key.startsWith("suit:") ? "Same as any suit" : "Off");
+  else fill(box, ofShip(v.key));
   box.addEventListener("change", () => {
     const id = box.value;
     void inTurn(async () => {
+      const before = inOrder(wanted());
       giveShip(v.key, id);
+      const to = inOrder(wanted()) === before ? null : (arrive() ?? wanted()?.id);
       write();
-      if (vessels?.now?.key !== v.key) return;
+      say(await scannerHint(v, id));
+      if (!to) return;
       await windowsBack();
-      await change(id);
+      await change(to);
     });
   });
   row.append(label, box);
@@ -287,8 +379,15 @@ function renderShips() {
   if (now === drawn) return;
   drawn = now;
   const title = (/** @type {string} */ text) => Object.assign(document.createElement("h4"), { textContent: text, className: "ck-sections-title" });
-  const part = (/** @type {string} */ text, /** @type {{ key: string, name: string }[]} */ all) => (all.length ? [title(text), ...all.map(shipRow)] : []);
-  list.replaceChildren(...part("Ships", vessels?.ships ?? []), ...part("Vehicles", vessels?.vehicles ?? []));
+  const hint = (/** @type {string} */ text) => Object.assign(document.createElement("p"), { textContent: text, className: "hud-hint" });
+  const part = (/** @type {string} */ text, /** @type {readonly Vessel[]} */ all, /** @type {string} */ about = "") =>
+    all.length ? [title(text), ...(about ? [hint(about)] : []), ...all.map(shipRow)] : [];
+  list.replaceChildren(
+    ...part("Ships", vessels?.ships ?? []),
+    ...part("Vehicles", vessels?.vehicles ?? []),
+    ...part("On foot", [{ ...ON_FOOT, name: "Any suit" }, ...SUITS], "Off: the HUDs stay as they were. On foot there is no cockpit, so only the HUD over the game shows."),
+    ...part("Scanners", SCREENS, "Off: the HUDs stay as they were."),
+  );
 }
 
 function render() {
@@ -296,21 +395,21 @@ function render() {
   const p = active();
   const own = p.id !== DEFAULT;
   const more = store.profiles.length > 1;
-  const here = vessels?.now ?? null;
+  const at = here();
   fill(select("hudProf"), p.id);
   show("hudProfOwn", own);
   show("hudProfHereRow", more && form !== "new");
-  show("hudProfAlways", !!here);
+  show("hudProfAlways", !!at);
   show("hudProfShipsFold", more && !!vessels);
-  if (here) {
+  if (at) {
     const always = input("hudProfHere");
-    always.checked = ofShip(here.key) === p.id;
-    always.disabled = always.checked && !own; // Default is what a ship without one takes: nothing to untick
-    /** @type {HTMLElement} */ (el("hudProfHereName")).textContent = here.name;
-    /** @type {HTMLElement} */ (el("hudProfUseName")).textContent = here.name;
+    always.checked = (isExtra(at.key) ? store.ships[at.key] : ofShip(at.key)) === p.id;
+    always.disabled = always.checked && !own && !isExtra(at.key); // Default is what a ship without one takes: nothing to untick
+    /** @type {HTMLElement} */ (el("hudProfHereName")).textContent = whereText(at);
+    /** @type {HTMLElement} */ (el("hudProfUseName")).textContent = whereText(at);
   }
   show("hudProfForm", form !== null);
-  show("hudProfUseRow", form === "new" && !!here);
+  show("hudProfUseRow", form === "new" && !!at);
   const n = Object.keys(store.ships).length;
   /** @type {HTMLElement} */ (el("hudProfShipsOut")).textContent = n ? `${n} with ${n === 1 ? "its" : "their"} own` : "";
   renderShips();
@@ -323,9 +422,9 @@ function openForm(what) {
   show("hudProfAsk", false);
   say("");
   if (what) {
-    const here = vessels?.now?.name ?? "";
-    const taken = store.profiles.some((p) => p.name.toLowerCase() === here.toLowerCase());
-    input("hudProfName").value = what === "rename" ? active().name : taken ? "" : here;
+    const its = here()?.name ?? "";
+    const taken = store.profiles.some((p) => p.name.toLowerCase() === its.toLowerCase());
+    input("hudProfName").value = what === "rename" ? active().name : taken ? "" : its;
     input("hudProfUse").checked = true;
     /** @type {HTMLElement} */ (el("hudProfOk")).textContent = what === "new" ? "Create" : "Rename";
   }
@@ -361,18 +460,21 @@ export function start() {
     say("");
     void inTurn(async () => {
       await windowsBack();
-      if (vessels?.now) store.last = vessels.now.key;
+      arrive();
       await change(id);
     });
   });
   input("hudProfHere").addEventListener("change", () => {
-    const here = vessels?.now;
+    const at = here();
     const on = input("hudProfHere").checked;
     void inTurn(async () => {
-      if (!here) return;
-      giveShip(here.key, on ? store.active : DEFAULT);
+      if (!at) return;
+      const extra = isExtra(at.key);
+      giveShip(at.key, on ? store.active : extra ? "" : DEFAULT);
+      const back = extra ? arrive() : null; // off: the HUDs go back to what they were before it
       write();
-      say(on ? "" : `From the next time you get in, the ${here.name} takes Default.`);
+      say(on ? await scannerHint(at, store.active) : extra ? "" : `From the next time you get in, the ${at.name} takes Default.`);
+      if (back) await change(back);
     });
   });
   el("hudProfNew")?.addEventListener("click", () => openForm("new"));
@@ -385,9 +487,12 @@ export function start() {
   });
   el("hudProfDelete")?.addEventListener("click", () => {
     openForm(null);
-    const n = Object.values(store.ships).filter((id) => id === store.active).length;
+    const its = Object.keys(store.ships).filter((key) => store.ships[key] === store.active);
+    const n = its.filter((key) => !isExtra(key)).length;
     /** @type {HTMLElement} */ (el("hudProfAskText")).textContent =
-      `Delete ${active().name}?` + (n ? ` ${n === 1 ? "The ship or vehicle that has it takes" : `The ${n} ships and vehicles that have it take`} Default.` : "");
+      `Delete ${active().name}?` +
+      (n ? ` ${n === 1 ? "The ship or vehicle that has it takes" : `The ${n} ships and vehicles that have it take`} Default.` : "") +
+      (its.length > n ? " For the suits and scanners that have it, it is off." : "");
     show("hudProfAsk", true);
   });
   el("hudProfKeep")?.addEventListener("click", () => show("hudProfAsk", false));
@@ -404,5 +509,6 @@ export function start() {
     vessels = v;
     if (other) render();
     follow();
+    if (!following && screenNow() !== toldScreen) void inTurn(async () => {}); // started in the middle of a scanner
   });
 }

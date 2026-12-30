@@ -34,6 +34,8 @@ const FRAME_VERSION_SIZE = 4;
 const RHINO_SIZE = 1.33;
 /** How long the HUD takes to fade out and in (owner, 2026-12-23: "hidden with a short animation (200ms)"). */
 const AWAY_FADE_MS = 200;
+/** Out of a scanner, its profile is changed back well within this; after it the HUD comes back as it is. */
+const SCREEN_LEFT_MS = 3000;
 const FLAG_PREMULTIPLIED = 1;
 const FLAG_BGRA = 2;
 const HEADER_BYTES = 24;
@@ -731,6 +733,9 @@ function createHudCockpit(deps) {
 
   /** What the game has in front (Status.json `GuiFocus`): 0 the view ahead, else a panel, a map or a menu. */
   let guiFocus = 0;
+  let guiFocusAt = 0;
+  /** The scanner (its `GuiFocus`) whose own HUD profile is in use, as the launcher says; 0: none (hudProfiles.js). */
+  let screen = 0;
   let away = false;
   let awaySince = 0;
   /** How long the HUD was hidden, over the whole run. */
@@ -738,10 +743,12 @@ function createHudCockpit(deps) {
   /**
    * The HUD out of the way while the game shows something else (owner, 2026-12-23: "if GuiFocus is something else that
    * isnt a 0, the EDEXO GUI gets hidden"): nothing doubled, nothing over or behind other text. Not while a slot is being
-   * placed: it has to be seen then.
+   * placed: it has to be seen then. A scanner's own profile shows in that scanner and nowhere else: on the way in and
+   * out the HUD stays away until the launcher has changed the profile, or for SCREEN_LEFT_MS if it never does.
    */
   function lookAway() {
-    const want = settings.hideFocus && guiFocus > 0 && !settings.edit;
+    if (screen && guiFocus !== screen && now() - guiFocusAt >= SCREEN_LEFT_MS) screen = 0;
+    const want = settings.hideFocus && !settings.edit && (screen ? guiFocus !== screen : guiFocus > 0);
     if (want === away) return;
     if (away) hiddenMs += now() - awaySince;
     else awaySince = now();
@@ -1083,8 +1090,8 @@ function createHudCockpit(deps) {
       for (const [slot, sp] of pages)
         if (JSON.stringify(next.slots[slot]) !== JSON.stringify(settings.slots[slot])) sp.tall.seen = [];
       settings = next;
-      lookAway();
     }
+    lookAway();
     if (settings.enabled && Date.now() < pipeBlockedUntil) {
       stopPages();
     } else if (settings.enabled) {
@@ -1128,6 +1135,13 @@ function createHudCockpit(deps) {
    * @param {Record<string, unknown>} patch
    */
   function setSettings(patch) {
+    if (patch && Object.prototype.hasOwnProperty.call(patch, "screen")) {
+      const { screen: to, ...rest } = patch;
+      screen = Number(to) || 0;
+      lookAway();
+      if (!Object.keys(rest).length) return { ok: true };
+      patch = rest;
+    }
     // The Look is not the DLL's: kept here, handed to the pages (cleanCockpitLook).
     if (patch && Object.prototype.hasOwnProperty.call(patch, "look")) {
       const next = cleanCockpitLook(patch.look);
@@ -1181,6 +1195,7 @@ function createHudCockpit(deps) {
     /** Status.json's `GuiFocus` changed. @param {number} focus */
     setGuiFocus(focus) {
       guiFocus = focus;
+      guiFocusAt = now();
       lookAway();
     },
     /** The commander got into a Rhino, or out of it. @param {boolean} inside */

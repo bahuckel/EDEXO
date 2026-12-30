@@ -4,6 +4,8 @@
   1.0 is not, png is; createImageBitmap reads the game's BMP. Only BMP is written here (24-bit, bottom-up).
 */
 
+import { stampTime, type Strip } from "./pictureStamp";
+
 export type ShotFormat = "jpg" | "png" | "webp" | "webp-lossless" | "bmp";
 
 export const FORMATS: Record<ShotFormat, { label: string; ext: string; mime: string; quality: boolean }> = {
@@ -51,16 +53,24 @@ export function bmpBytes(img: { width: number; height: number; data: Uint8Clampe
   return out;
 }
 
+/** The most pixels a side a WebP file can hold. */
+const WEBP_MAX = 16_383;
+
 /**
- * Encodes a decoded picture. `quality` 0-1 for jpg and webp.
+ * Encodes a decoded picture, with a strip under it when there is one. `quality` 0-1 for jpg and webp.
  */
-export async function encodePicture(bitmap: ImageBitmap, format: ShotFormat, quality: number): Promise<Blob> {
-  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+export async function encodePicture(bitmap: ImageBitmap, format: ShotFormat, quality: number, strip?: Strip): Promise<Blob> {
+  const { width } = bitmap;
+  const height = bitmap.height + (strip?.height ?? 0);
+  if (format.startsWith("webp") && Math.max(width, height) > WEBP_MAX)
+    throw new Error(`${width} × ${height} is more than a WebP can hold (${WEBP_MAX.toLocaleString("en-US")} a side): choose JPEG or PNG`);
+  const canvas = new OffscreenCanvas(width, height);
   const g = canvas.getContext("2d", { alpha: false });
   if (!g) throw new Error("No canvas to draw on");
   g.drawImage(bitmap, 0, 0);
+  strip?.draw(g, bitmap.height);
   if (format === "bmp") {
-    const id = g.getImageData(0, 0, bitmap.width, bitmap.height);
+    const id = g.getImageData(0, 0, width, height);
     return new Blob([bmpBytes(id) as BlobPart], { type: "image/bmp" });
   }
   const f = FORMATS[format];
@@ -69,6 +79,36 @@ export async function encodePicture(bitmap: ImageBitmap, format: ShotFormat, qua
   // Chromium falls back to PNG for a type it cannot write: never save PNG bytes under another name.
   if (blob.type !== f.mime) throw new Error(`This app cannot write ${f.label}`);
   return blob;
+}
+
+/** What the journal says of a shot (`Screenshot`, and whose journal it is). */
+export interface ShotDetails {
+  commander: string | null;
+  system: string | null;
+  body: string | null;
+  lat: number | null;
+  lon: number | null;
+  /** When it was taken. */
+  atMs: number;
+}
+
+/** Which of them go under the picture. */
+export interface ShotDetailPrefs {
+  commander: boolean;
+  place: boolean;
+  time: boolean;
+  coords: boolean;
+}
+
+/** The lines under a shot: who and when, then where. */
+export function shotLines(d: ShotDetails, want: ShotDetailPrefs): string[] {
+  // A body's name has its system's in front; a station's, or Earth's, has not.
+  const place = d.system && d.body && !d.body.startsWith(d.system) ? `${d.system} · ${d.body}` : d.body || d.system;
+  const line = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(" · ");
+  return [
+    line(want.commander && d.commander && `CMDR ${d.commander}`, want.time && stampTime(new Date(d.atMs))),
+    line(want.place && place, want.coords && d.lat != null && d.lon != null && `${d.lat.toFixed(4)} / ${d.lon.toFixed(4)}`),
+  ].filter(Boolean);
 }
 
 // What Windows refuses in a file name; control characters are taken out first (CONTROL).

@@ -47,6 +47,57 @@ describe("the ship or vehicle the commander is in", () => {
     expect(play(into(41))).toBe("mev_rhino");
   });
 
+  it("never takes the Nomad for the Rhino driven before, whatever it knows of the Nomad", () => {
+    const rhino = { event: "LaunchSRV", SRVType: "mev_rhino", ID: 41, PlayerControlled: true };
+    const home = { event: "DockSRV", SRVType: "mev_rhino", ID: 41 };
+    const login = (Ship: string, ShipID: number) => ({ event: "LoadGame", Ship, ShipID });
+    // Out of the Nomad and back in, the Rhino in the hangar.
+    expect(playing(rhino, home, launchNomad, out(18)).play(into(18))).toBe("lander01");
+    // Logged in at the Nomad's wheel, which gives its id; the Rhino out as well by then.
+    expect(playing(login("Lander01", 18), out(18), rhino, out(41)).play(into(18))).toBe("lander01");
+    // Logged in beside a Nomad whose launch EDEXO never saw: not the Rhino, and back aboard it is the ship again.
+    const { s, play } = playing(rhino, out(41), login("ExplorationSuit_Class2", 7));
+    expect(play(into(18))).toBeNull();
+    expect(s.shipDamage.vehicles.find((v) => v.key === s.shipDamage.inVehicle)).toMatchObject({ name: "SRV", id: 18, state: "out" });
+    expect(play({ event: "DockSRV", SRVType: "lander01", ID: 18 })).toBe("explorer_nx");
+    expect(s.shipDamage.vehicles.find((v) => v.type === "mev_rhino")!.state).toBe("docked");
+    // The same with the Rhino outside too: the one that comes home is the one the game names.
+    const both = playing(into(18), out(18), into(7, false), rhino, out(41));
+    both.play(into(18), { event: "DockSRV", SRVType: "lander01", ID: 18 });
+    expect(both.s.shipDamage.vehicles.find((v) => v.type === "mev_rhino")!.state).toBe("out");
+    // Logged in at a Scarab's wheel, and then into something else.
+    expect(playing(login("TestBuggy", 5), out(5)).play(into(18))).toBeNull();
+  });
+
+  it("knows the suit worn on foot, whatever its grade, and that they are on foot without one", () => {
+    const { s, play } = playing();
+    const suit = () => hudVessels(s).suit;
+    const wears = (SuitName: string, LoadoutID: number) => ({ event: "SuitLoadout", SuitID: 100 + LoadoutID, SuitName, SuitName_Localised: "$ExplorationSuit_Class1_Name;", LoadoutID, LoadoutName: "x", Modules: [] });
+    expect(suit()).toBeNull(); // in the ship
+    play(out(7, false));
+    expect(suit()).toEqual({ key: "suit", name: "On foot" });
+    play(wears("explorationsuit_class3", 1));
+    expect(suit()).toEqual({ key: "suit:explorationsuit", name: "Artemis suit" });
+    play(into(7, false), out(7, false), wears("flightsuit", 2));
+    expect(suit()).toEqual({ key: "suit:flightsuit", name: "Flight suit" });
+    expect(play()).toBeNull(); // still in no ship or vehicle
+    play(into(7, false));
+    expect(suit()).toBeNull();
+    // A login on foot: the game names the suit after the place.
+    play({ event: "LoadGame", Ship: "UtilitySuit_Class2", ShipID: 7 }, { event: "Location", StarSystem: "Test", SystemAddress: 1, StarPos: [0, 0, 0], OnFoot: true }, wears("utilitysuit_class2", 3));
+    expect(suit()!.name).toBe("Maverick suit");
+  });
+
+  it("knows the two scanners by what the game has in front", () => {
+    const { s } = playing();
+    const screen = (focus: number) => {
+      s.guiFocus = focus;
+      return hudVessels(s).screen?.key ?? null;
+    };
+    expect([0, 6, 9, 10, 11].map(screen)).toEqual([null, null, "screen:fss", "screen:dss", null]);
+    expect(hudVessels(s).now!.key).toBe("explorer_nx"); // the ship stays theirs meanwhile
+  });
+
   it("knows another ship, an SRV and a fighter, and leaves a taxi and a crewmate's launch alone", () => {
     const { s, play } = playing();
     expect(play({ event: "LaunchVessel", VesselType: "lander01", ID: 18, PlayerControlled: false })).toBe("explorer_nx");

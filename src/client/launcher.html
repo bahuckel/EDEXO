@@ -492,6 +492,13 @@
                   <span>Save to</span>
                   <span class="shots-path"><input type="text" id="shotsOutDir" spellcheck="false" /><button type="button" class="btn-mini" id="shotsOutDirPick">Choose</button></span>
                 </label>
+                <label class="shots-check" title="Two pictures of every shot: one as you saw it, and one with a strip under it that says what the journal knows of it. The strip covers nothing of the picture."><input type="checkbox" id="shotsDetails" /> Save a second picture with the details under it</label>
+                <div class="shots-details" id="shotsDetailRow" hidden>
+                  <label class="shots-check"><input type="checkbox" id="shotsDetailCommander" /> Commander</label>
+                  <label class="shots-check"><input type="checkbox" id="shotsDetailPlace" /> System and body</label>
+                  <label class="shots-check"><input type="checkbox" id="shotsDetailTime" /> Date and time (UTC)</label>
+                  <label class="shots-check" title="Over or on a planet"><input type="checkbox" id="shotsDetailCoords" /> Coordinates</label>
+                </div>
                 <label class="shots-check"><input type="checkbox" id="shotsRecycle" /> Send the original to the Recycle Bin once it is saved</label>
                 <details class="hud-group hud-more" data-group="shots-more">
                   <summary title="The file name, and the folder the game writes to">More</summary>
@@ -665,7 +672,7 @@
       <div class="modal modal--compact">
         <div class="modal-in">
           <h3>Overlay</h3>
-          <!-- The HUDs' settings under a name, and which ship or vehicle takes which by itself (hudProfiles.js). In the app only. -->
+          <!-- The HUDs' settings under a name, and which ship, vehicle, suit or scanner takes which by itself (hudProfiles.js). In the app only. -->
           <div class="hud-prof" id="hudProfiles" hidden>
             <div class="hud-set-row">
               <label for="hudProf" title="Everything in this window belongs to the profile in use: look, sizes, positions, slots and what each HUD shows. Your saved colours and Show / Hide are the same in all.">Profile</label>
@@ -675,7 +682,7 @@
               </span>
             </div>
             <div class="hud-set-row" id="hudProfHereRow" hidden>
-              <label id="hudProfAlways" title="Getting into it brings this profile, every time. A ship or vehicle without its own takes Default."><input type="checkbox" id="hudProfHere" /> <span>Always in the <span id="hudProfHereName"></span></span></label>
+              <label id="hudProfAlways" title="Getting into it brings this profile, every time. A ship or vehicle without its own takes Default; for a suit or a scanner it goes again with it."><input type="checkbox" id="hudProfHere" /> <span>Always <span id="hudProfHereName"></span></span></label>
               <span class="hud-file__buttons" id="hudProfOwn">
                 <button type="button" class="btn-mini" id="hudProfRename" title="Another name for the profile in use.">Rename</button>
                 <button type="button" class="btn-mini" id="hudProfDelete" title="Deletes the profile in use.">Delete</button>
@@ -690,7 +697,7 @@
                 </span>
               </div>
               <div class="hud-set-row" id="hudProfUseRow">
-                <label><input type="checkbox" id="hudProfUse" checked /> <span>Always in the <span id="hudProfUseName"></span></span></label>
+                <label><input type="checkbox" id="hudProfUse" checked /> <span>Always <span id="hudProfUseName"></span></span></label>
               </div>
             </div>
             <div class="hud-set-row hud-prof__ask" id="hudProfAsk" hidden>
@@ -702,7 +709,7 @@
             </div>
             <p class="hud-hint" id="hudProfMsg" role="status" aria-live="polite" hidden></p>
             <details class="hud-group" data-group="profile-ships" id="hudProfShipsFold" hidden>
-              <summary title="Which profile comes with which ship or vehicle">Ships and vehicles <span id="hudProfShipsOut"></span></summary>
+              <summary title="Which profile comes with which ship, vehicle, suit or scanner">Ships, vehicles, on foot, scanners <span id="hudProfShipsOut"></span></summary>
               <div id="hudProfShips"></div>
             </details>
           </div>

@@ -103,6 +103,8 @@ export class GameStateSessionFields extends GameStateJournalFields {
   exoOrganicLastFix: FootTravelFix | null = null;
   /** Latest `Status.json` `Destination` (targeted body), for the HUD; null when none is set. */
   statusDestination: StatusDestination | null = null;
+  /** What the game has in front (Status.json `GuiFocus`): 0 the view ahead, else a panel, a map or a scanner. */
+  guiFocus = 0;
   /**
    * The system locked in the nav panel (`FSDTarget`), which fires well before the countdown. Cleared
    * on arriving there. Second rung of the next-jump ladder, see {@link nextJumpTarget}.

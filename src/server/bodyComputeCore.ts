@@ -22,6 +22,7 @@ import type {
   BodyExoState,
   ExplorationScanRecord,
   SpeciesDatabase,
+  SpeciesEntry,
   SpeciesMatch,
 } from "../shared/types.js";
 import { getProjectRoot } from "./paths.js";
@@ -56,7 +57,7 @@ import {
   hasExomasteryProfileFile,
   resolveExomasteryExportBasename,
 } from "./exomasteryProfile.js";
-import { collectResolvedOrganicLockSpeciesIds } from "./organicLocks.js";
+import { collectOwnOrganicLockSpeciesIds, collectResolvedOrganicLockSpeciesIds } from "./organicLocks.js";
 import { predictedColourFor, profileForBody } from "./colourProfiles.js";
 import { computeExoDataAlertsForBody } from "./exoDataConsistencyAlerts.js";
 import { recordExoOutliersForBody } from "./exoOutlierLog.js";
@@ -142,6 +143,15 @@ onSpeciesReload(() => computeBodyCache.clear());
 
 /** Bounded so bodies from systems left behind cannot accumulate for a whole session. */
 const COMPUTE_BODY_CACHE_MAX = 256;
+
+/**
+ * Which species he has finished on this body: "unsold" while its samples wait for a sale, "sold" after it. The ledger of
+ * unsold ones forgets a plant at its sale; the body's own mark (`analysed`) stays.
+ */
+function finishedOn(b: BodyExoState, store: GameStateStore, db: SpeciesDatabase): (entry: SpeciesEntry) => "unsold" | "sold" | null {
+  const analysed = new Set(collectOwnOrganicLockSpeciesIds((b.organicGenusLocks ?? []).filter((l) => l.analysed), db));
+  return (entry) => (store.isOrganicAnalysisCompleteForEntry(b.key, entry) ? "unsold" : analysed.has(entry.id) ? "sold" : null);
+}
 
 /** Organic sample/analyse progress for this body only — feeds `isOrganicAnalysisCompleteForEntry`. */
 export function organicProgressSignature(store: GameStateStore, bodyKey: string): string {
@@ -385,7 +395,9 @@ export function computeBodyUncached(
   );
   /** Candidates whose habitat detail is attached last, built when read: species id → its profile. */
   const lazyDetails = new Map<string, ExomasteryProfileV1>();
+  const finished = finishedOn(b, store, db);
   let matches: SpeciesMatch[] = raw.map((m) => {
+    const done = finished(m.entry);
     const { photoUrl, photoNote, photoUrls, photoVariants, photoCreditByUrl } = resolveSpeciesPhoto(
       m.entry,
       root,
@@ -406,7 +418,8 @@ export function computeBodyUncached(
       ...(photoVariants.length ? { photoVariants } : {}),
       ...(photoCreditByUrl ? { photoCreditByUrl } : {}),
       priceCredits,
-      organicAnalysisComplete: store.isOrganicAnalysisCompleteForEntry(b.key, m.entry),
+      organicAnalysisComplete: done !== null,
+      ...(done === "sold" ? { organicSold: true } : {}),
       ...(compScanOnly.has(m.entry.id) ? { confirmedByCompositionScan: true } : {}),
       ...(loggedByYou.has(m.entry.id)
         ? { loggedBy: "you" as const }
@@ -443,7 +456,7 @@ export function computeBodyUncached(
       db,
       prices,
       root,
-      (entry) => store.isOrganicAnalysisCompleteForEntry(b.key, entry),
+      (entry) => finished(entry) !== null,
       explorationRec,
       journalHost,
       speciesMatchCtx,

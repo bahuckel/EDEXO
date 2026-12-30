@@ -182,7 +182,8 @@ off until you turn it on.
   species' chance x its price, one species per genus; what a further kind of Anemone or Brain Tree would add stands below
   it, not counted in), with a _DSS first_ tag when most of it rests on one
   unlikely species a DSS would settle; the body tabs can be ordered by it.
-- **Candidates**: each species with its chance, payout, rarity and codex marks; _Why this chance_
+- **Candidates**: each species with its chance, payout, rarity and codex marks, and on a body you come back to which
+  plants you finished and sold there; _Why this chance_
   says what the percentage is made of and how often rows at that chance came true on a year of EDDN
   finds; an _Unknown plant_ row when a signal is left unfilled; Thargoid sites with their Vista prices;
   `[CODEX FIRST]` for a colour nobody has logged in the region; `[RARE]` (and a notice) for a colour
@@ -430,7 +431,15 @@ Stacked, merged into
 one panel, or combined into panels of your choosing (two that touch get a Combine button), and placed
 anywhere, one by one, on any screen; in the original look, a title bar or an Elite-style frame angled
 toward the middle of the screen; any colour, 50–200 % scale, 0–100 % background, hidden when the game
-is not in front. Experimental, off by default: a **screen marker** over the game for each scanned plant, with
+is not in front.
+
+**HUD profiles**: a set of HUDs under a name (look, size, cards, places, cockpit panels) for each ship, the Nomad, the
+SRVs and fighters; EDEXO changes to it when you get in. Also, each off until you pick a profile for it: **on foot**, for
+any suit or one suit alone, and the two **scanners** (FSS and DSS), after which your HUDs are back as they were. On foot
+the game has no cockpit, so there it is the panels over the game; in a scanner the panels in the cockpit need a place
+on the game's Comms or Info panel, and a profile you make while in a scanner starts with one there.
+
+Experimental, off by default: a **screen marker** over the game for each scanned plant, with
 an optional reader of the game's own HUD pitch and heading, and a reader of the target's distance for the Scan
 route (on your PC only, nothing kept or sent).
 
@@ -440,7 +449,7 @@ turned in 3D, closer or further, with a see-through shadow behind each (as the g
 a slider per panel), over the game's HUD or behind it (a box per panel). Two joysticks side by side place a panel: one
 moves it, one turns it. Their arrows go by 0.01 (an angle by a degree); drag the middle and it moves for as long as
 you hold it, faster the nearer to the edge. The panels fade out while one of the game's own panels, a map, the station
-menu or a scanner is open, and back in when you look ahead again (a box, on by default); a long list stops above the
+menu or a scanner without a profile of its own is open, and back in when you look ahead again (a box, on by default); a long list stops above the
 edge of the screen and says how many rows are left. In a Rhino, whose cockpit shows them smaller, the panels are drawn a
 third larger by themselves. At the end of both tabs, **Save or load these settings** keeps the
 settings of the HUD windows and the cockpit HUD in one file. The tab finds the game folders and installs the DLL with
@@ -486,7 +495,9 @@ their own, and there the guess stays. Nothing in the game is changed.
 - **Screenshots**: a key of your own takes the game's screenshot (EDEXO presses the game's F10, or Alt+F10 for high
   resolution, so it is the game's own picture) and saves it as JPG, PNG, WebP (lossless or at a quality you set) or
   BMP, named by system, body, date and time; **Convert** does the same for shots you already have, one or a whole
-  folder, with a before / after preview. The original BMP is kept or goes to the Recycle Bin, as you choose.
+  folder, with a before / after preview. The original BMP is kept or goes to the Recycle Bin, as you choose. If you
+  like, a **second picture** is saved beside the plain one with a strip of details under it: commander, system and
+  body, date and time, coordinates on a planet, each with a tick.
 - **Download / update data**: every downloadable file (galaxy index, stations, neutron stars, jumponium, the
   Finder index, boxel facts and metallicity, species tables, EDAstro's fleet carriers, points of interest, stellar
   phenomena and galactic records) with its date here and at the source and an Update button; checked once at every start, nothing downloaded until you press it. The

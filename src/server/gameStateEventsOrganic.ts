@@ -244,6 +244,17 @@ export function onDied(store: GameStateStore): void {
   if (shipLost)
     explorationSales.clearExplorationDataForSystems(store, new Set([...store.explorationScans.values()].map((r) => r.systemAddress)), false);
   store.organicAnalyseByKey.clear();
+  // The finished plants nobody was paid for are to be sampled again: seen on their bodies, no longer analysed.
+  for (const p of store.pendingOrganicSales) {
+    const label = p.label.toLowerCase();
+    for (const lock of store.bodies.edit(p.bodyKey)?.organicGenusLocks ?? []) {
+      const species = lock.speciesLocalised.trim().toLowerCase();
+      if (!lock.analysed || !species || !label.includes(species)) continue;
+      delete lock.analysed;
+      delete lock.samples;
+      store.organicLocksRevision += 1;
+    }
+  }
   // A run begun before the death is over: the next plant of that species there is a new one, timed from its own start.
   store.organicRunStartedAt.clear();
   store.pendingOrganicSales = [];

@@ -82,6 +82,20 @@ describe("createStatusTick", () => {
     expect(after(text)).toEqual([0]);
   });
 
+  it("pushes at once into a scanner and out of it, and for no other screen", () => {
+    let focus = 0;
+    const { store, tick, push } = setup(() => JSON.stringify({ event: "Status", Flags: 0, GuiFocus: focus }));
+    const pushes = (f: number) => {
+      push.mockClear();
+      focus = f;
+      tick();
+      tick();
+      return [store.guiFocus, push.mock.calls.length];
+    };
+    pushes(0);
+    expect([9, 0, 6, 10, 9, 2, 0].map(pushes)).toEqual([[9, 1], [0, 1], [6, 0], [10, 1], [9, 1], [2, 1], [0, 0]]);
+  });
+
   it("reads nothing while the game plays another commander", () => {
     const { tick, readStatus, push } = setup(enoent, { gameIsAnotherCommander: () => true });
     tick();

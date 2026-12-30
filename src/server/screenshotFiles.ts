@@ -107,25 +107,42 @@ export interface ShotEvent {
   body: string | null;
   width: number | null;
   height: number | null;
+  /** Where the commander was over or on a planet; null in space. */
+  lat: number | null;
+  lon: number | null;
+  /** Whose journal it is. */
+  commander: string | null;
 }
 
+const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
+const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+
 /** The `Screenshot` lines of one journal's text. */
-export function shotEventsIn(text: string): ShotEvent[] {
+export function shotEventsIn(journal: string): ShotEvent[] {
   const out: ShotEvent[] = [];
-  for (const line of text.split("\n")) {
-    if (!line.includes('"event":"Screenshot"')) continue;
+  let commander: string | null = null;
+  for (const line of journal.split("\n")) {
+    const shot = line.includes('"event":"Screenshot"');
+    if (!shot && !line.includes('"event":"LoadGame"')) continue;
     try {
       const j = JSON.parse(line) as Record<string, unknown>;
+      if (!shot) {
+        commander = text(j.Commander) ?? commander;
+        continue;
+      }
       const fn = typeof j.Filename === "string" ? j.Filename : "";
       const at = Date.parse(String(j.timestamp ?? ""));
       if (!fn || !Number.isFinite(at)) continue;
       out.push({
         name: fn.split(/[\\/]/).pop() ?? fn,
         atMs: at,
-        system: typeof j.System === "string" && j.System ? j.System : null,
-        body: typeof j.Body === "string" && j.Body ? j.Body : null,
-        width: typeof j.Width === "number" ? j.Width : null,
-        height: typeof j.Height === "number" ? j.Height : null,
+        system: text(j.System),
+        body: text(j.Body),
+        width: num(j.Width),
+        height: num(j.Height),
+        lat: num(j.Latitude),
+        lon: num(j.Longitude),
+        commander,
       });
     } catch {
       /* a torn line */
@@ -186,29 +203,36 @@ export function createShotIndex() {
       if (Number.isFinite(j.startMs) && j.startMs > mtimeMs + DAY_MS) continue;
       let hit = perFile.get(j.f);
       if (!hit || hit.size !== j.size) {
-        let text = "";
+        let journal = "";
         try {
-          text = readFileSync(j.f, "utf8");
+          journal = readFileSync(j.f, "utf8");
         } catch {
           continue;
         }
-        hit = { size: j.size, events: text.includes('"event":"Screenshot"') ? shotEventsIn(text) : [] };
+        hit = { size: j.size, events: journal.includes('"event":"Screenshot"') ? shotEventsIn(journal) : [] };
         perFile.set(j.f, hit);
       }
       all.push(...hit.events);
     }
     return all;
   }
+  function closest(journalDir: string, name: string, mtimeMs: number): ShotEvent | null {
+    let best: ShotEvent | null = null;
+    for (const e of eventsNear(journalDir, mtimeMs)) {
+      if (e.name.toLowerCase() !== name.toLowerCase()) continue;
+      const d = Math.abs(e.atMs - mtimeMs);
+      if (d <= MATCH_MS && (!best || d < Math.abs(best.atMs - mtimeMs))) best = e;
+    }
+    return best;
+  }
   return {
     /** The event for a file: same name, closest in time within two minutes of its write time; null when none. */
     find(journalDir: string, name: string, mtimeMs: number): ShotEvent | null {
-      let best: ShotEvent | null = null;
-      for (const e of eventsNear(journalDir, mtimeMs)) {
-        if (e.name.toLowerCase() !== name.toLowerCase()) continue;
-        const d = Math.abs(e.atMs - mtimeMs);
-        if (d <= MATCH_MS && (!best || d < Math.abs(best.atMs - mtimeMs))) best = e;
-      }
-      return best;
+      const hit = closest(journalDir, name, mtimeMs);
+      if (hit || Date.now() - mtimeMs > MATCH_MS) return hit;
+      // Just taken: its line is newer than the listing kept from the shot before it.
+      listing = null;
+      return closest(journalDir, name, mtimeMs);
     },
   };
 }

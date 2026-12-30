@@ -22,16 +22,19 @@ import { closingAttr, usePresence } from "./ui/usePresence";
 
 type Match = BodyComputed["matches"][number];
 
-export type RowProgress = { text: string; cls: "live" | "done" | "seen"; rank: number } | null;
+const ORGANIC_SOLD_TITLE = "You took all three samples here before, and sold them";
+
+export type RowProgress = { text: string; cls: "live" | "done" | "seen"; rank: number; title?: string } | null;
 
 /**
- * Scan progress for a row, the HUD's rule (3/3 analysed, n/3 for the run in progress, "seen" for a
- * species the commander logged on this body without finishing). Only the active genus can carry
+ * Scan progress for a row, the HUD's rule (3/3 analysed, "sold" once those samples are, n/3 for the run in progress,
+ * "seen" for a species the commander logged on this body without finishing). Only the active genus can carry
  * 1/3 or 2/3, because the game's sampler holds one genus at a time.
  */
 export function rowProgress(m: Match, ctx: RowContextValue): RowProgress {
   const name = m.entry.displayName.trim().toLowerCase();
-  if (m.organicAnalysisComplete) return { text: "3/3", cls: "done", rank: 1 };
+  if (m.organicAnalysisComplete)
+    return m.organicSold ? { text: "sold", cls: "done", rank: 1, title: ORGANIC_SOLD_TITLE } : { text: "3/3", cls: "done", rank: 1 };
   const live: LiveRun | null = ctx.live;
   if (live && live.speciesDisplay.trim().toLowerCase() === name) {
     const n = Math.max(0, Math.min(3, live.sampleCount));
@@ -328,7 +331,7 @@ export function SpeciesRow({
           ) : null}
         </span>
         <span className="srow-prog-slot">
-          {prog ? <span className={`srow-prog srow-prog--${prog.cls}`}>{prog.text}</span> : null}
+          {prog ? <span className={`srow-prog srow-prog--${prog.cls}`} title={prog.title}>{prog.text}</span> : null}
         </span>
         <span
           className="srow-metric srow-fit"

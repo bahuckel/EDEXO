@@ -14,10 +14,14 @@ const { cleanCockpitSettings } = createRequire(import.meta.url)("../electron/hud
   cleanCockpitSettings: (patch: Record<string, unknown>, base?: unknown) => Cockpit;
 };
 const html = readFileSync(resolve("src/client/launcher.html"), "utf8");
+const ARTEMIS = { key: "suit:explorationsuit", name: "Artemis suit" };
+const MAVERICK = { key: "suit:utilitysuit", name: "Maverick suit" };
+const FSS = { key: "screen:fss", name: "System scanner (FSS)" };
+const DSS = { key: "screen:dss", name: "Surface scanner (DSS)" };
 const NAMES: Record<string, string> = { explorer_nx: "Caspian Explorer", smallcombat01_nx: "Kestrel Mk II", lander01: "Nomad", mev_rhino: "Rhino" };
 const some = (...keys: string[]) => keys.map((key) => ({ key, name: NAMES[key]! }));
 
-let app: { open: string[]; restoring: boolean; layout: Record<string, unknown>; cockpit: Cockpit; calls: { what: string; quiet?: boolean }[]; breakAt: string | null };
+let app: { open: string[]; restoring: boolean; layout: Record<string, unknown>; cockpit: Cockpit; screens: unknown[]; calls: { what: string; quiet?: boolean }[]; breakAt: string | null };
 let push: (part: Record<string, unknown>) => void;
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const shown = (id: string) => !el(id).closest("[hidden]");
@@ -33,9 +37,9 @@ const pick = async (id: string, name: string) => {
   box.dispatchEvent(new Event("change"));
   await settle();
 };
-/** The commander gets into this ship or vehicle, or out on foot (null). */
-const enter = async (key: string | null) => {
-  push({ hudVessels: { now: key ? some(key)[0] : null, ships: some("explorer_nx", "smallcombat01_nx"), vehicles: some("lander01", "mev_rhino") } });
+/** The commander gets into this ship or vehicle, or out on foot (null), in `suit`; `screen`: a scanner in front. */
+const enter = async (key: string | null, more: { suit?: typeof ARTEMIS; screen?: typeof FSS } = {}) => {
+  push({ hudVessels: { now: key ? some(key)[0] : null, suit: null, screen: null, ...more, ships: some("explorer_nx", "smallcombat01_nx"), vehicles: some("lander01", "mev_rhino") } });
   await settle();
 };
 const create = async (name?: string, forShip = true) => {
@@ -83,6 +87,7 @@ beforeEach(() => {
     restoring: false,
     layout: { corner: "tr", order: [], freeOn: false, free: null, freeEach: {}, hidden: true, count: 1, hideUnfocused: true },
     cockpit: cleanCockpitSettings({ enabled: true, slotMode: true, slots: [slot(["jump"], 0.4)] }),
+    screens: [],
     calls: [],
     breakAt: null,
   };
@@ -112,6 +117,7 @@ beforeEach(() => {
       getCockpitHud: async () => ({ ...app.cockpit }),
       setCockpitHud: async (patch: Record<string, unknown>) => {
         if (patch.slots) did("cockpit");
+        if ("screen" in patch) app.screens.push(patch.screen);
         app.cockpit = cleanCockpitSettings(patch, app.cockpit);
         return { ok: true, settings: app.cockpit };
       },
@@ -252,6 +258,179 @@ describe("a HUD profile for each ship and vehicle", () => {
     await enter("lander01");
     expect(app.calls.some((c) => c.what === "cockpit")).toBe(false); // only the HUD over the game differs
     expect(size()).toBe(100);
+  });
+});
+
+describe("a HUD profile on foot, for a suit and for a scanner", () => {
+  const box = (key: string) => el<HTMLSelectElement>("hudProfShip-" + key);
+  const chosen = (key: string) => box(key).selectedOptions[0]!.text;
+
+  it("changes nothing on foot or in a scanner until one is picked", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    app.calls = [];
+    for (const more of [{ screen: FSS }, { screen: DSS }, {}]) {
+      await enter("explorer_nx", more);
+      expect(profile()).toBe("Caspian Explorer");
+    }
+    await enter(null, { suit: ARTEMIS });
+    expect(profile()).toBe("Caspian Explorer");
+    expect([app.calls, app.screens]).toEqual([[], []]);
+    expect(["suit", "suit:explorationsuit", "suit:flightsuit", "screen:fss", "screen:dss"].map(chosen)).toEqual(["Off", "Same as any suit", "Same as any suit", "Off", "Off"]);
+  });
+
+  it("brings a suit its own, any other suit the one for on foot, and goes back to the one from before, picked by hand too", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Walk", false);
+    app.open = ["/hud-overlay.html?s=distance"];
+    await create("Artemis", false);
+    app.open = ["/hud-overlay.html?s=candidates"];
+    await pick("hudProf", "Default");
+    await pick("hudProfShip-suit", "Walk");
+    await pick("hudProfShip-suit:explorationsuit", "Artemis");
+    expect(profile()).toBe("Default"); // still in the ship
+
+    await enter(null, { suit: MAVERICK });
+    expect([profile(), app.open[0]]).toEqual(["Walk", "/hud-overlay.html?s=distance"]);
+    await enter(null, { suit: ARTEMIS });
+    expect([profile(), app.open[0]]).toEqual(["Artemis", "/hud-overlay.html?s=candidates"]);
+    await enter("explorer_nx");
+    expect([profile(), app.open[0]]).toEqual(["Default", "/hud-overlay.html?s=jump,fss"]);
+
+    await pick("hudProf", "Walk"); // by hand, in the ship that has Default
+    await enter(null, { suit: MAVERICK });
+    await enter(null, { suit: ARTEMIS }); // changed on foot: still the ship's to go back to
+    await enter("explorer_nx");
+    expect(profile()).toBe("Walk");
+    await enter(null, { suit: ARTEMIS });
+    await enter("smallcombat01_nx"); // another ship than the one they left: its own
+    expect(profile()).toBe("Default");
+
+    // Off again while on foot in it: the HUDs from before.
+    await enter(null, { suit: MAVERICK });
+    expect(profile()).toBe("Walk");
+    await pick("hudProfShip-suit", "Off");
+    expect(profile()).toBe("Default");
+  });
+
+  it("made in a scanner it goes with the scanner, with a slot where a scanner has a panel, and the app hears of it", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter("explorer_nx", { screen: DSS });
+    await click("hudProfNew");
+    expect([el<HTMLInputElement>("hudProfName").value, el("hudProfUseName").textContent]).toEqual(["Surface scanner (DSS)", "in the Surface scanner (DSS)"]);
+    await click("hudProfOk");
+    expect(profile()).toBe("Surface scanner (DSS)");
+    expect(el<HTMLInputElement>("hudProfHere").checked).toBe(true);
+    expect(app.cockpit.slots).toMatchObject([{ surface: "1024x1534", sections: ["candidates"], tiltMode: "turn" }]);
+    expect(app.cockpit.enabled).toBe(true);
+    expect(app.screens).toEqual([10]);
+
+    await enter("explorer_nx");
+    expect([profile(), app.cockpit.slots.map((s) => s.sections)]).toEqual(["Default", [["jump"]]]);
+    await enter("explorer_nx", { screen: FSS }); // the other scanner has none
+    expect(profile()).toBe("Default");
+    await enter("explorer_nx", { screen: DSS });
+    expect([profile(), app.cockpit.slots.map((s) => s.sections)]).toEqual(["Surface scanner (DSS)", [["candidates"]]]);
+    expect(app.screens).toEqual([10, 0, 10]);
+
+    // Started again in the middle of the scanner: the app has to be told again.
+    await openLauncher();
+    await enter("explorer_nx", { screen: DSS });
+    expect([profile(), app.screens.at(-1), app.screens.length]).toEqual(["Surface scanner (DSS)", 10, 4]);
+    // The tick off: at once back at what was before it, and the next time nothing.
+    await click("hudProfHere");
+    expect([profile(), app.screens.at(-1)]).toEqual(["Default", 0]);
+    await enter("explorer_nx");
+    await enter("explorer_nx", { screen: DSS });
+    expect(profile()).toBe("Default");
+  });
+
+  it("does not show the ship's HUD in a scanner whose own could not be set", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter("explorer_nx", { screen: DSS });
+    await create();
+    await enter("explorer_nx");
+    app.breakAt = "cockpit";
+    await enter("explorer_nx", { screen: DSS });
+    expect([el("hudProfMsg").textContent, app.screens.at(-1)]).toEqual(["closed", 0]);
+    app.breakAt = null;
+    await enter("explorer_nx", { screen: DSS }); // the next word from the server
+    expect([app.cockpit.slots[0]!.sections, app.screens.at(-1)]).toEqual([["candidates"], 10]);
+  });
+
+  it("keeps the slots that a scanner shows, and says so where a profile has none", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Big", false);
+    await pick("hudProfShip-screen:fss", "Big");
+    expect(el("hudProfMsg").textContent).toMatch(/^The System scanner \(FSS\) has only the game's Comms and Info panels\. To see Big in the cockpit there/);
+    expect(app.cockpit.slots[0]!.sections).toEqual(["jump"]); // nothing of theirs is moved
+    app.cockpit = cleanCockpitSettings({ slots: [{ ...slot(["jump"], 0.4), surface: "3072x660" } as never] }, app.cockpit);
+    await pick("hudProfShip-screen:dss", "Big");
+    expect(shown("hudProfMsg")).toBe(false);
+    await pick("hudProfShip-screen:dss", "Off");
+    await enter("explorer_nx", { screen: DSS });
+    await create();
+    expect(app.cockpit.slots.map((s) => s.sections)).toEqual([["jump"]]);
+  });
+
+  it("a ship given another profile meanwhile has that one afterwards; a deleted one is off and leaves the one before", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    await enter("explorer_nx", { screen: FSS });
+    await create();
+    expect(profile()).toBe("System scanner (FSS)");
+    await pick("hudProfShip-explorer_nx", "Default");
+    expect(profile()).toBe("System scanner (FSS)");
+    await enter("explorer_nx");
+    expect(profile()).toBe("Default");
+
+    await enter("explorer_nx", { screen: FSS });
+    await click("hudProfDelete");
+    expect(el("hudProfAskText").textContent).toBe("Delete System scanner (FSS)? For the suits and scanners that have it, it is off.");
+    await click("hudProfGone");
+    expect([profile(), chosen("screen:fss"), app.screens.at(-1)]).toEqual(["Default", "Off", 0]);
+
+    // The one to come back to is deleted while on foot.
+    await enter("explorer_nx");
+    await pick("hudProf", "Caspian Explorer");
+    await pick("hudProfShip-suit", "Default");
+    await enter(null, { suit: ARTEMIS });
+    expect(profile()).toBe("Default");
+    await pick("hudProf", "Caspian Explorer");
+    await click("hudProfDelete");
+    await click("hudProfGone");
+    await enter("explorer_nx");
+    expect(profile()).toBe("Default");
+  });
+
+  it("deleting one takes the ship back to its own, not to Default, and a suit's own with it", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    await create("Walk", false);
+    await pick("hudProfShip-suit", "Walk"); // and in use in the ship, by hand
+    await enter(null, { suit: ARTEMIS });
+    await click("hudProfDelete");
+    await click("hudProfGone");
+    expect([profile(), chosen("suit")]).toEqual(["Caspian Explorer", "Off"]);
+
+    // Another picked while the question stands: with the suit's own gone, the HUDs are the ship's again.
+    await enter("explorer_nx");
+    await create("Walk", false);
+    await pick("hudProf", "Caspian Explorer");
+    await pick("hudProfShip-suit", "Walk");
+    await enter(null, { suit: ARTEMIS });
+    expect(profile()).toBe("Walk");
+    await click("hudProfDelete");
+    await pick("hudProf", "Default");
+    await click("hudProfGone");
+    expect(profile()).toBe("Caspian Explorer");
   });
 });
 

@@ -218,6 +218,7 @@ export function slimBodyForHud(
       priceCredits: m.priceCredits,
       unlikely: m.unlikely,
       organicAnalysisComplete: m.organicAnalysisComplete,
+      ...(m.organicSold ? { organicSold: true } : {}),
       // A species he sampled here is a candidate, banner and all, as in the app (sampledDespiteUnlikely.test.ts).
       ...(m.sampledHere ? { sampledHere: true } : {}),
     })) as unknown as BodyComputed["matches"],

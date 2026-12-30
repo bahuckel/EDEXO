@@ -7,6 +7,7 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import type { ExoLiveDTO } from "../shared/types.js";
 import { inRhino } from "../shared/shipDamage.js";
+import { screenOf } from "../shared/hudVessels.js";
 import type { GameStateStore } from "./gameState.js";
 import type { createJournalSideFiles } from "./journalSideFiles.js";
 import { parseStatusJson, statusDestination, statusFootFix, statusFuel } from "./footTravelStatus.js";
@@ -82,12 +83,13 @@ export function createStatusTick(d: StatusTickDeps): () => void {
     return true;
   };
   // Not in the file (on foot, in the main menu) counts as the view ahead.
-  let guiFocus = 0;
   const guiFocusIs = (v: unknown): void => {
     const now = typeof v === "number" && Number.isFinite(v) ? v : 0;
-    if (now === guiFocus) return;
-    guiFocus = now;
+    if (now === store.guiFocus) return;
+    const screen = screenOf(store.guiFocus) ?? screenOf(now);
+    store.guiFocus = now;
     d.onGuiFocus?.(now);
+    if (screen) push(); // into a scanner or out of it: its HUD profile follows (hudVessels.ts)
   };
   let rhino = false;
   const rhinoIs = (now: boolean): void => {

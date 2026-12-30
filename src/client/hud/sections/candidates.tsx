@@ -72,7 +72,7 @@ export function speciesProgress(
   bodyKey: string,
 ): Progress | null {
   const name = norm(m.entry?.displayName);
-  if (m.organicAnalysisComplete) return { text: "3/3", cls: "done", confirmed: true };
+  if (m.organicAnalysisComplete) return { text: m.organicSold ? "sold" : "3/3", cls: "done", confirmed: true };
   if (eo && eo.visible === true && eo.trackingBodyKey === bodyKey && norm(eo.speciesDisplay) === name) {
     const n = Math.max(0, Math.min(3, eo.sampleCount || 0));
     return { text: n + "/3", cls: "live", confirmed: true };

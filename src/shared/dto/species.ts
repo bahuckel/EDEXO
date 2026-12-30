@@ -439,8 +439,10 @@ export interface SpeciesMatch {
    * every other member's figure wrong too.
    */
   spatialGateUnresolved?: boolean;
-  /** Exobiology line complete on this body (two Sample + one Analyse in journal, per codex key). */
+  /** Exobiology line complete on this body (two Sample + one Analyse in journal, per codex key), sold since or not. */
   organicAnalysisComplete?: boolean;
+  /** ... and those samples are sold: nothing left to collect here. */
+  organicSold?: boolean;
   /**
    * Multiplies "Chance here" — set when a spatial gate's soft band keeps the row listed at a lower
    * chance (Bark Mounds 150–300 ly from a nebula; `spatialGates.ts`).

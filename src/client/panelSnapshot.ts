@@ -12,6 +12,9 @@
  * which the local app and `127.0.0.1` are and a phone on the LAN is not — there it saves instead.
  */
 import type { PhotoStampPrefs } from "@shared/types";
+import { loadImage, pageColour, stampStrip, stampTime } from "./pictureStamp";
+
+export { stampTime };
 
 export interface SnapshotStamp {
   prefs: PhotoStampPrefs;
@@ -45,28 +48,6 @@ export const SNAPSHOT_SKIP_CLASS = "snapshot-skip";
  * stamp line, and the map's own title still said which system it was).
  */
 export const SNAPSHOT_SYSTEM_CLASS = "snapshot-system";
-
-const ICON_URL = "/edexo-icon-124.webp";
-
-function cssVar(name: string, fallback: string): string {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v || fallback;
-}
-
-function loadImage(url: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
-}
-
-/** `2026-09-26 21:58 UTC` — one clock for every commander who reads the picture. */
-export function stampTime(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())} UTC`;
-}
 
 /** The optional lines, in order, for what is switched on and known. */
 export function stampLines(s: SnapshotStamp, now: Date): string[] {
@@ -122,56 +103,17 @@ export async function renderBrandedSnapshot(el: HTMLElement, stamp: SnapshotStam
   return brandedPicture(panel, scale, stamp);
 }
 
-const pageColour = (): string => getComputedStyle(document.body).backgroundColor || cssVar("--ink", "#07060a");
-
 /** The stamp under a picture of `scale` pixels to one of the page. */
 export async function brandedPicture(panel: HTMLCanvasElement, scale: number, stamp: SnapshotStamp = current): Promise<Blob> {
-  const now = new Date();
-  const bg = pageColour();
-  const accent = cssVar("--hud", "#ff8a1f");
-  const text = cssVar("--hud-text", "#ffe6cf");
-  const dim = cssVar("--hud-dim", "rgba(255, 138, 31, 0.55)");
-  const font = cssVar("--hud-font", "Bahnschrift, 'Segoe UI', system-ui, sans-serif");
-  const lines = stampLines(stamp, now);
-
-  const pad = 14 * scale;
-  const iconSize = 36 * scale;
-  const footerH = Math.max(iconSize, lines.length * 17 * scale) + pad * 2;
+  const strip = await stampStrip(scale, "by CMDR FALrenica · bahuckel.com/projects/edexo-compare", stampLines(stamp, new Date()));
   const out = document.createElement("canvas");
   out.width = panel.width;
-  out.height = panel.height + footerH;
+  out.height = panel.height + strip.height;
   const g = out.getContext("2d")!;
-  g.fillStyle = bg;
+  g.fillStyle = pageColour();
   g.fillRect(0, 0, out.width, out.height);
   g.drawImage(panel, 0, 0);
-
-  // A thin rule in the HUD colour between the panel and the stamp.
-  const y0 = panel.height;
-  g.fillStyle = dim;
-  g.fillRect(0, y0, out.width, Math.max(1, scale));
-
-  const icon = await loadImage(ICON_URL);
-  let x = pad;
-  const midY = y0 + footerH / 2;
-  if (icon) {
-    g.drawImage(icon, x, midY - iconSize / 2, iconSize, iconSize);
-    x += iconSize + 10 * scale;
-  }
-  g.textBaseline = "middle";
-  g.fillStyle = accent;
-  g.font = `700 ${15 * scale}px ${font}`;
-  g.fillText("EDEXO", x, midY - 8 * scale);
-  g.fillStyle = dim;
-  g.font = `400 ${11 * scale}px ${font}`;
-  g.fillText("by CMDR FALrenica · bahuckel.com/projects/edexo-compare", x, midY + 9 * scale);
-
-  // The optional lines, right-aligned, one under the other.
-  g.textAlign = "right";
-  g.fillStyle = text;
-  g.font = `500 ${12.5 * scale}px ${font}`;
-  const lineH = 17 * scale;
-  const top = midY - ((lines.length - 1) * lineH) / 2;
-  lines.forEach((l, i) => g.fillText(l, out.width - pad, top + i * lineH));
+  strip.draw(g, panel.height);
 
   return await new Promise<Blob>((resolve, reject) =>
     out.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not encode the image."))), "image/png"),

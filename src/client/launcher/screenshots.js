@@ -9,14 +9,23 @@
   original sent to the Recycle Bin only if he ticked that. The same for every picture of a folder he picks: one, some
   or all, with progress and Stop, and a before/after wipe of the one he clicks.
 */
-import { FORMATS, cleanFormat, encodePicture, outputName, sizeText } from "../screenshotEncode";
+import { FORMATS, cleanFormat, encodePicture, outputName, shotLines, sizeText } from "../screenshotEncode";
+import { stampStrip } from "../pictureStamp";
 
 const STORE = "edexo.screenshots.v1";
+/** What the second picture can say, by its tick box. @type {readonly (readonly [string, keyof import("../screenshotEncode").ShotDetailPrefs])[]} */
+const DETAILS = [
+  ["shotsDetailCommander", "commander"],
+  ["shotsDetailPlace", "place"],
+  ["shotsDetailTime", "time"],
+  ["shotsDetailCoords", "coords"],
+];
 const DEFAULT_PATTERN = "{system} {body} {date} {time}";
 
 /**
  * @typedef {{ format: import("../screenshotEncode").ShotFormat, quality: number, pattern: string, outDir: string,
- *   recycle: boolean, highRes: boolean, convertF10: boolean, gameDir: string, srcDir: string }} ShotSettings
+ *   recycle: boolean, highRes: boolean, convertF10: boolean, gameDir: string, srcDir: string,
+ *   details: boolean, detail: import("../screenshotEncode").ShotDetailPrefs }} ShotSettings
  * @typedef {{ name: string, bytes: number, mtimeMs: number }} ImageFile
  */
 
@@ -45,6 +54,13 @@ function loadSettings() {
     convertF10: s.convertF10 === true,
     gameDir: typeof s.gameDir === "string" ? s.gameDir : "",
     srcDir: typeof s.srcDir === "string" ? s.srcDir : "",
+    details: s.details === true,
+    detail: {
+      commander: s.detail?.commander !== false,
+      place: s.detail?.place !== false,
+      time: s.detail?.time !== false,
+      coords: s.detail?.coords !== false,
+    },
   };
 }
 
@@ -75,50 +91,79 @@ async function readPicture(file) {
   return r.blob();
 }
 
-/** The journal's system and body for a game shot (name + write time), or nulls. @param {string} name @param {number} mtimeMs */
-async function shotInfo(name, mtimeMs) {
-  try {
-    const r = await fetch(`/api/screenshots/shot-info?name=${encodeURIComponent(name)}&mtime=${mtimeMs}`);
-    const j = r.ok ? await r.json() : null;
-    return j && j.shot ? { system: j.shot.system ?? null, body: j.shot.body ?? null } : { system: null, body: null };
-  } catch {
-    return { system: null, body: null };
+/**
+ * What the journal says of a game shot (name + write time), or null. `fresh`: just taken, so the game may still be about
+ * to write its line: asked for up to two seconds.
+ * @param {string} name @param {number} mtimeMs @param {boolean} fresh
+ * @returns {Promise<import("../screenshotEncode").ShotDetails | null>}
+ */
+async function shotInfo(name, mtimeMs, fresh) {
+  for (let left = fresh ? 5 : 1; left > 0; left--) {
+    try {
+      const r = await fetch(`/api/screenshots/shot-info?name=${encodeURIComponent(name)}&mtime=${mtimeMs}`);
+      const j = r.ok ? await r.json() : null;
+      if (j && j.shot) return j.shot;
+    } catch {
+      /* asked again, or none */
+    }
+    if (left > 1) await new Promise((done) => setTimeout(done, 500));
   }
+  return null;
 }
 
 /**
- * One picture converted and saved. Returns what was written.
- * @param {ShotSettings} s @param {string} file @param {number} mtimeMs @param {Blob} [have]
+ * Saves one converted picture and returns where it went.
+ * @param {string} target @param {Blob} blob @param {number} mtimeMs
+ * @returns {Promise<{ path: string, name: string }>}
  */
-async function convertOne(s, file, mtimeMs, have) {
-  const name = file.split(/[\\/]/).pop() || file;
-  const src = have ?? (await readPicture(file));
-  const bitmap = await createImageBitmap(src);
-  let blob;
-  try {
-    blob = await encodePicture(bitmap, s.format, s.quality / 100);
-  } finally {
-    bitmap.close();
-  }
-  const needsJournal = /\{(system|body)\}/.test(s.pattern);
-  const info = needsJournal ? await shotInfo(name, mtimeMs) : { system: null, body: null };
-  const outName = outputName(s.pattern, { orig: name, mtimeMs, ...info }, s.format);
-  const outDir = s.outDir || join(dirOf(file), "EDEXO");
-  const target = join(outDir, outName);
+async function savePicture(target, blob, mtimeMs) {
   const r = await fetch(`/api/screenshots/save?path=${encodeURIComponent(target)}&mtime=${Math.round(mtimeMs)}`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: blob,
   });
   const j = await r.json().catch(() => null);
-  if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || `Could not save ${outName}`);
+  if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || `Could not save ${target}`);
+  return { path: j.path, name: j.name };
+}
+
+/**
+ * One picture converted and saved, and with "a second picture" on, once more with its details under it. Returns what was
+ * written; `detailed` is null when the journal has nothing to say about it (or he did not ask).
+ * @param {ShotSettings} s @param {string} file @param {number} mtimeMs @param {boolean} [fresh] just taken
+ */
+async function convertOne(s, file, mtimeMs, fresh = false) {
+  const name = file.split(/[\\/]/).pop() || file;
+  const src = await readPicture(file);
+  const info = s.details || /\{(system|body)\}/.test(s.pattern) ? await shotInfo(name, mtimeMs, fresh) : null;
+  const outName = outputName(s.pattern, { orig: name, mtimeMs, system: info?.system, body: info?.body }, s.format);
+  const target = join(s.outDir || join(dirOf(file), "EDEXO"), outName);
+  const lines = s.details && info ? shotLines(info, s.detail) : [];
+  const bitmap = await createImageBitmap(src);
+  let after = 0;
+  let j;
+  let detailed = null;
+  try {
+    const blob = await encodePicture(bitmap, s.format, s.quality / 100);
+    j = await savePicture(target, blob, mtimeMs);
+    after = blob.size;
+    if (lines.length) {
+      // As large on a 1440 or 4K shot as on a small one.
+      const strip = await stampStrip(Math.max(0.75, bitmap.height / 900), "bahuckel.com/projects/edexo-compare", lines);
+      const second = await encodePicture(bitmap, s.format, s.quality / 100, strip);
+      detailed = (await savePicture(target.replace(/(\.[^.]+)$/, " with details$1"), second, mtimeMs)).name;
+      after += second.size;
+    }
+  } finally {
+    bitmap.close();
+  }
   let recycled = false;
   const bridge = window.edexoElectron;
   if (s.recycle && j.path !== file && bridge && typeof bridge.trashFile === "function") {
     const t = await bridge.trashFile(file);
     recycled = !!(t && t.ok);
   }
-  return { path: /** @type {string} */ (j.path), name: /** @type {string} */ (j.name), before: src.size, after: blob.size, recycled };
+  return { path: j.path, name: j.name, detailed, before: src.size, after, recycled };
 }
 
 export function start() {
@@ -186,6 +231,10 @@ export function start() {
     tick("shotsRecycle", s.recycle);
     tick("shotsHighRes", s.highRes);
     tick("shotsConvertF10", s.convertF10);
+    tick("shotsDetails", s.details);
+    const which = el("shotsDetailRow");
+    if (which) which.hidden = !s.details;
+    for (const [id, key] of DETAILS) tick(id, s.detail[key]);
     const take = el("shotsTake");
     if (take) take.hidden = !electron;
     const out = input("shotsOutDir");
@@ -216,6 +265,9 @@ export function start() {
   input("shotsRecycle")?.addEventListener("change", (e) => change({ recycle: /** @type {HTMLInputElement} */ (e.target).checked }));
   input("shotsHighRes")?.addEventListener("change", (e) => change({ highRes: /** @type {HTMLInputElement} */ (e.target).checked }));
   input("shotsConvertF10")?.addEventListener("change", (e) => change({ convertF10: /** @type {HTMLInputElement} */ (e.target).checked }));
+  input("shotsDetails")?.addEventListener("change", (e) => change({ details: /** @type {HTMLInputElement} */ (e.target).checked }));
+  for (const [id, key] of DETAILS)
+    input(id)?.addEventListener("change", (e) => change({ detail: { ...s.detail, [key]: /** @type {HTMLInputElement} */ (e.target).checked } }));
 
   /** @param {string} id @param {keyof ShotSettings} key */
   function picker(id, key) {
@@ -425,8 +477,9 @@ export function start() {
     pushToMain();
     bridge.onScreenshotReady(async (shot) => {
       try {
-        const r = await convertOne(s, shot.path, shot.mtimeMs);
-        const line = `Screenshot saved: ${r.name} (${sizeText(r.after)})${r.recycled ? ", the BMP is in the Recycle Bin" : ""}`;
+        const r = await convertOne(s, shot.path, shot.mtimeMs, true);
+        const second = !s.details ? "" : r.detailed ? ", twice: one with its details" : ", without a second one: the journal says nothing about this shot";
+        const line = `Screenshot saved: ${r.name} (${sizeText(r.after)})${second}${r.recycled ? ", the BMP is in the Recycle Bin" : ""}`;
         msg(line);
         const sub = el("shotsSub");
         if (sub) sub.textContent = line;

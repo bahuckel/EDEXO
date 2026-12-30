@@ -1,4 +1,6 @@
 /**
+ * @vitest-environment jsdom
+ *
  * Selling clears the value, never the biology.
  *
  * Two different sales reach the store and neither may take the plants with it:
@@ -18,6 +20,10 @@
  */
 import { describe, expect, it, beforeEach } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
+import { buildSnapshot, loadSpeciesDatabase } from "../src/server/snapshot.js";
+import { rowProgress } from "../src/client/SpeciesRows";
+import type { RowContextValue } from "../src/client/rowContext";
+import { speciesProgress } from "../src/client/hud/sections/candidates";
 import type { JournalLine } from "../src/shared/types.js";
 
 const SYS = 38697563000099;
@@ -175,5 +181,47 @@ describe("selling the organic samples", () => {
     // But the plant was still there, and the backlog must not offer this body again.
     expect(st.bodies.get(KEY)?.organicGenusLocks.length).toBe(locksBefore.length);
     expect(st.bodies.get(KEY)?.biologicalSignals).toBe(3);
+  });
+});
+
+describe("back on a body with a plant finished there before", () => {
+  const sellOrganic = j({
+    timestamp: TS,
+    event: "SellOrganicData",
+    BioData: [
+      { Genus: "$Codex_Ent_Stratum_Genus_Name;", Species: "$Codex_Ent_Stratum_04_Name;", Variant: "$Codex_Ent_Stratum_04_F_Name;", Value: 19_010_800, Bonus: 0 },
+    ],
+  });
+  /** What its row says in the app and on the HUD, after these lines. */
+  const says = (...lines: JournalLine[]) => {
+    let st = seeded();
+    for (const l of lines) st.apply(l);
+    // As after a restart.
+    const again = new GameStateStore();
+    again.hydrateJournalMergePayload(structuredClone(st.serializeJournalMergePayload()));
+    st = again;
+    st.apply(j({ timestamp: TS, event: "Location", StarSystem: SYSNAME, SystemAddress: SYS }));
+    const body = buildSnapshot(st, null, "", "127.0.0.1", 0, [], 1).bodies.find((b) => b.state.key === KEY)!;
+    const m = body.matches.find((x) => x.entry.displayName === "Stratum tectonicas")!;
+    const locks = body.state.organicGenusLocks;
+    const live = { speciesDisplay: "Stratum Tectonicas", sampleCount: 1 };
+    const app = rowProgress(m, { live: null, locks } as unknown as RowContextValue)?.text;
+    expect(speciesProgress(m, body.state, undefined, KEY)?.text).toBe(app);
+    return { app, complete: m.organicAnalysisComplete, live: rowProgress({ ...m, organicAnalysisComplete: false }, { live, locks } as unknown as RowContextValue)?.text };
+  };
+  const died = j({ timestamp: TS, event: "Died" });
+
+  it("says it is sold, where it only said it had been seen", () => {
+    loadSpeciesDatabase();
+    expect(says(scanOrganic)).toMatchObject({ app: "3/3", complete: true });
+    expect(says(scanOrganic, sellOrganic)).toMatchObject({ app: "sold", complete: true });
+    expect(says(j({ ...(scanOrganic as object), ScanType: "Log" }))).toMatchObject({ app: "seen", complete: false, live: "1/3" });
+  });
+
+  it("asks for the samples again when they were lost before the sale, and not when they were sold", () => {
+    expect(says(scanOrganic, died)).toMatchObject({ app: "seen", complete: false });
+    expect(says(scanOrganic, sellOrganic, died)).toMatchObject({ app: "sold", complete: true });
+    const other = { Genus: "$Codex_Ent_Bacterial_Genus_Name;", Genus_Localised: "Bacterium", Species: "$Codex_Ent_Bacterial_01_Name;", Species_Localised: "Bacterium Aurasus", Variant: "$Codex_Ent_Bacterial_01_F_Name;", Variant_Localised: "Bacterium Aurasus - Teal" };
+    expect(says(scanOrganic, sellOrganic, j({ ...(scanOrganic as object), ...other }), died)).toMatchObject({ app: "sold", complete: true });
   });
 });

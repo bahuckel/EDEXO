@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { bmpBytes } from "../src/client/screenshotEncode";
 
 /**
  * The main views, each loaded once against the fixture journal, screenshotted, and checked for
@@ -116,6 +117,62 @@ test("launcher: renders with the live strip", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Buy me a coffee" })).toHaveAttribute("href", "https://ko-fi.com/bahuckel");
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${OUT}/launcher.png`, fullPage: true });
+  expect(errors).toEqual([]);
+});
+
+test("launcher: a screenshot is saved as it is, and once more with its details under it", async ({ page }) => {
+  page.setDefaultTimeout(15_000);
+  const errors = watchErrors(page);
+  const dir = mkdtempSync(path.join(tmpdir(), "edexo-e2e-shots-"));
+  const width = 688;
+  const height = 288;
+  const name = "HighResScreenShot_2026-12-17_00-52-07.bmp";
+  writeFileSync(path.join(dir, name), bmpBytes({ width, height, data: new Uint8Array(width * height * 4).fill(90) }));
+  await page.route("**/api/screenshots/shot-info*", (r) =>
+    r.fulfill({ json: { ok: true, shot: { commander: "Jameson", system: "Sol", body: "Earth", lat: 12.5, lon: -45.67891, atMs: Date.UTC(2026, 11, 17, 0, 52, 7) } } }),
+  );
+  await page.addInitScript((srcDir) => {
+    localStorage.setItem("edexo.launcher.wizardDone", "1");
+    if (!localStorage.getItem("edexo.screenshots.v1"))
+      localStorage.setItem("edexo.screenshots.v1", JSON.stringify({ format: "png", srcDir, pattern: "{system} {body}" }));
+  }, dir);
+  const convert = async () => {
+    await page.locator("#shotsAll").check();
+    await page.locator("#shotsConvert").click();
+    await expect(page.locator("#shotsProgress")).toContainText("1 saved");
+    return readdirSync(path.join(dir, "EDEXO")).sort();
+  };
+  try {
+    await page.goto("/launcher.html");
+    await page.locator("#btnSettings").click();
+    await page.locator("#btnScreenshots").click();
+    await expect(page.locator("#shotsDetailRow")).toBeHidden();
+    await expect(page.locator("#shotsQualityRow")).toBeHidden(); // a PNG has none
+    await page.locator(".shots-convert > summary").click();
+    await expect(page.locator("#shotsList li")).toHaveCount(1);
+    // One picture, until he asks for the second.
+    expect(await convert()).toEqual(["Sol Earth.png"]);
+    await page.locator("#shotsDetails").check();
+    await expect(page.locator("#shotsDetailCoords")).toBeChecked();
+    expect(await convert()).toEqual(["Sol Earth (2).png", "Sol Earth with details.png", "Sol Earth.png"]);
+    const size = (f: string) => {
+      const b = readFileSync(path.join(dir, "EDEXO", f));
+      return [b.readUInt32BE(16), b.readUInt32BE(20)];
+    };
+    expect(size("Sol Earth (2).png")).toEqual([width, height]);
+    const [w, h] = size("Sol Earth with details.png");
+    expect(w).toBe(width);
+    expect(h).toBeGreaterThan(height + 40);
+    copyFileSync(path.join(dir, "EDEXO", "Sol Earth with details.png"), `${OUT}/screenshot-details.png`);
+    await page.screenshot({ path: `${OUT}/launcher-screenshots.png` });
+    // Kept for the next start.
+    await page.reload();
+    await page.locator("#btnSettings").click();
+    await page.locator("#btnScreenshots").click();
+    await expect(page.locator("#shotsDetails")).toBeChecked();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   expect(errors).toEqual([]);
 });
 

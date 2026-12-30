@@ -21,11 +21,33 @@ const { execFile } = require("child_process");
 
 const KEY_F10 = "44";
 const KEY_ALT_F10 = "38+44";
-const SHOT = /^(?:HighRes)?Screenshot_\d+\.bmp$/i;
+/** Screenshot_0106.bmp (F10) and HighResScreenShot_2022-11-03_21-37-54.bmp (Alt+F10): the game numbers one, dates the other. */
+const SHOT = /^(?:HighRes)?Screenshot_[\d_-]+\.bmp$/i;
 const IMAGE = /\.(bmp|png|jpe?g|webp)$/i;
 /** A high-resolution shot takes the game a few seconds to write. */
 const WAIT_MS = 30_000;
 const STEADY_MS = 500;
+/** How long a file that stopped growing before its own header's size is waited for. */
+const TORN_MS = 30_000;
+
+/**
+ * Is the whole BMP there? Its header says how long it will be. A high-resolution one is hundreds of MB, and the game may
+ * pause while it writes it; while it holds the file, it cannot be opened at all.
+ * @param {typeof fs} fsx @param {string} file @param {number} size
+ */
+function isWhole(fsx, file, size) {
+  let fd = -1;
+  try {
+    fd = fsx.openSync(file, "r");
+    const head = Buffer.alloc(6);
+    if (fsx.readSync(fd, head, 0, 6, 0) < 6) return false;
+    return head.toString("latin1", 0, 2) === "BM" && head.readUInt32LE(2) <= size;
+  } catch {
+    return false;
+  } finally {
+    if (fd >= 0) fsx.closeSync(fd);
+  }
+}
 
 /** @param {string | undefined} resourcesPath */
 function sendkeyPath(resourcesPath) {
@@ -139,6 +161,7 @@ function createScreenshots(deps) {
     if (checking.has(name)) return;
     const file = path.join(prefs.gameDir, name);
     let last = -1;
+    let torn = 0;
     const step = () => {
       let st;
       try {
@@ -161,6 +184,12 @@ function createScreenshots(deps) {
       }
       if (st.size !== last || st.size === 0) {
         last = st.size;
+        torn = 0;
+        checking.set(name, setTimeout(step, STEADY_MS));
+        return;
+      }
+      if (!isWhole(fsx, file, st.size) && torn < TORN_MS) {
+        torn += STEADY_MS;
         checking.set(name, setTimeout(step, STEADY_MS));
         return;
       }

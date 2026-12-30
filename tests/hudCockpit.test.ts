@@ -545,6 +545,27 @@ describe("the cockpit feed", () => {
     return { sock, pictures };
   }
   const rest = () => new Promise((r) => setTimeout(r, 50));
+  /** A DLL on the pipe and the messages without a picture it got: version, two values, size. */
+  async function listener(pipe: string, cockpit: ReturnType<typeof createHudCockpit>, version: number) {
+    const had = cockpit.state().clients;
+    const sock = net.connect(pipe);
+    const got: number[][] = [];
+    let bytes = 0;
+    sock.on("error", () => {});
+    sock.on("data", (d) => {
+      bytes += d.length;
+      for (let at = 0; at + 24 <= d.length; at += 24)
+        got.push([d.readUInt32LE(at + 4), d.readUInt32LE(at + 8), d.readUInt32LE(at + 12), d.readUInt32LE(at + 20)]);
+    });
+    const hello = Buffer.alloc(8);
+    hello.writeUInt32LE(HELLO_MAGIC, 0);
+    hello.writeUInt32LE(version, 4);
+    sock.write(hello);
+    stops.push(() => sock.destroy());
+    await until(() => cockpit.state().clients === had + 1);
+    await rest(); // the hello is read
+    return { got, bytes: () => bytes };
+  }
   /** A picture of `side` x `side` pixels, all of its bytes `n`; `copied` counts how often its pixels were asked for. */
   function picture(n: number, side = 1) {
     const p = { copied: 0, getSize: () => ({ width: side, height: side }), toBitmap: () => (++p.copied, Buffer.alloc(side * side * 4, n)) };
@@ -877,27 +898,8 @@ describe("the cockpit feed", () => {
   it("hides while the game shows a panel, a map or a scanner (GuiFocus), on a DLL that can (owner 2026-12-23)", async () => {
     const { pipe, cockpit } = setup();
     cockpit.setSettings({ enabled: true, slotMode: true });
-    const connect = async (version: number, clients: number) => {
-      const sock = net.connect(pipe);
-      const got: number[][] = [];
-      let bytes = 0;
-      sock.on("error", () => {});
-      sock.on("data", (d) => {
-        bytes += d.length;
-        for (let at = 0; at + 24 <= d.length; at += 24)
-          got.push([d.readUInt32LE(at + 4), d.readUInt32LE(at + 8), d.readUInt32LE(at + 12), d.readUInt32LE(at + 20)]);
-      });
-      const hello = Buffer.alloc(8);
-      hello.writeUInt32LE(HELLO_MAGIC, 0);
-      hello.writeUInt32LE(version, 4);
-      sock.write(hello);
-      stops.push(() => sock.destroy());
-      await until(() => cockpit.state().clients === clients);
-      await new Promise((r) => setTimeout(r, 50)); // the hello is read
-      return { got, bytes: () => bytes };
-    };
-    const older = await connect(2, 1);
-    const dll = await connect(3, 2);
+    const older = await listener(pipe, cockpit, 2);
+    const dll = await listener(pipe, cockpit, 3);
     const gone = [FRAME_VERSION_AWAY, 1, AWAY_FADE_MS, 0];
     const back = [FRAME_VERSION_AWAY, 0, AWAY_FADE_MS, 0];
     expect(AWAY_FADE_MS).toBe(200);
@@ -910,7 +912,7 @@ describe("the cockpit feed", () => {
     expect(await step(() => cockpit.setGuiFocus(6))).toEqual([gone]);
     expect(await step(() => cockpit.setGuiFocus(7))).toEqual([]); // from one map to the other
     // one that connects now starts hidden, without a fade
-    expect((await connect(3, 3)).got).toEqual([[FRAME_VERSION_AWAY, 1, 0, 0]]);
+    expect((await listener(pipe, cockpit, 3)).got).toEqual([[FRAME_VERSION_AWAY, 1, 0, 0]]);
     expect(await step(() => cockpit.setGuiFocus(0))).toEqual([back]);
     // a slot being placed stays in sight; so does the HUD with the switch off
     expect(await step(() => cockpit.setGuiFocus(1))).toEqual([gone]);
@@ -919,6 +921,33 @@ describe("the cockpit feed", () => {
     expect(await step(() => cockpit.setSettings({ hideFocus: false }))).toEqual([back]);
     expect(await step(() => cockpit.setGuiFocus(2))).toEqual([]);
     expect(older.bytes()).toBe(0);
+  });
+
+  it("shows in a scanner with a profile of its own, and there alone until the launcher has changed it back", async () => {
+    let clock = 1_000_000;
+    const { pipe, cockpit } = setup({ now: () => clock });
+    cockpit.setSettings({ enabled: true, slotMode: true });
+    const dll = await listener(pipe, cockpit, 3);
+    const step = async (act: () => void) => {
+      act();
+      await new Promise((r) => setTimeout(r, 50));
+      return dll.got.splice(0).map((m) => m[1]);
+    };
+    const [gone, back] = [[1], [0]];
+    expect(await step(() => cockpit.setGuiFocus(9))).toEqual(gone); // the ship's profile is still up
+    expect(await step(() => cockpit.setSettings({ screen: 9 }))).toEqual(back);
+    expect(await step(() => cockpit.setGuiFocus(0))).toEqual(gone); // the scanner's profile, in the cockpit
+    expect(await step(() => cockpit.setSettings({ screen: 0 }))).toEqual(back);
+    // A launcher that never answers: three seconds later the HUD is back by itself.
+    await step(() => cockpit.setGuiFocus(9));
+    await step(() => cockpit.setSettings({ screen: 9 }));
+    expect(await step(() => cockpit.setGuiFocus(0))).toEqual(gone);
+    clock += 2900;
+    expect(await step(() => cockpit.check())).toEqual([]);
+    clock += 200;
+    expect(await step(() => cockpit.check())).toEqual(back);
+    expect(await step(() => cockpit.setGuiFocus(9))).toEqual(gone); // and the scanner is as any other screen again
+    expect(cockpit.setSettings({ screen: 0 })).toEqual({ ok: true }); // no setting: the file is not looked at
   });
 
   it("draws the panels a third larger while the commander drives a Rhino, on a DLL that can", async () => {
