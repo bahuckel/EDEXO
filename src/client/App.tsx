@@ -16,6 +16,7 @@ import { JournalBootScreen, useBootTick } from "./JournalBootScreen";
 import type { EncyclopediaSpawnCompare } from "./EncyclopediaModal";
 import { EliteTipRotator } from "./EliteTipRotator";
 import type { AppSnapshot, BodyComputed, OwnFindEntry, UiCommand } from "@shared/types";
+import { useRouteOrder } from "./scanRoute/useRouteOrder";
 import { buildBodyOrbitGroups, groupTabBodiesIntoHostCards } from "./bodyTabGroups";
 import { useStableBioTabOrder } from "./useStableBioTabOrder";
 import {
@@ -207,13 +208,14 @@ export function App() {
   const rawBodies = snapshot?.bodies ?? NO_BODIES;
   const systemFocusKey = snapshot?.viewingSystemAddress ?? snapshot?.currentSystemAddress ?? null;
   const stableBodies = useStableBioTabOrder(rawBodies, systemFocusKey);
-  // The switch under "BODY" (O-F): system order keeps the orbit groups; the other three are a flat strip.
+  // The switch under "BODY": system order keeps the orbit groups; the others are a flat strip.
   const [bodySort, setBodySortState] = useState<BodySortMode>(readBodySortPref);
   const setBodySort = useCallback((m: BodySortMode) => {
     setBodySortState(m);
     writeBodySortPref(m);
   }, []);
-  const sortedBodies = useSortedBodies(stableBodies, bodySort, snapshot?.shipProximity, systemFocusKey);
+  const scanRoute = useRouteOrder(bodySort === "route" && stableBodies.length > 1, snapshot, stableBodies);
+  const sortedBodies = useSortedBodies(stableBodies, bodySort, snapshot?.shipProximity, systemFocusKey, scanRoute.keys);
   /*
     The exobiology filter (shared/exoFilter.ts; owner, 2026-12-23): bodies without a match go behind the others in
     whichever order he picked, are never opened by themselves, and the body keys skip them.
@@ -331,6 +333,8 @@ export function App() {
       setSelectedBodyKey((k) => (k === null ? k : null));
       return;
     }
+    // In the Scan route's order the first tab is known when the route is.
+    if (scanRoute.waiting) return;
     const keys = orderedBodies.map((b) => b.state.key);
     setSelectedBodyKey((k) =>
       pickBodyTab(keys, k, shipBodyKey, destBodyKey, {
@@ -338,7 +342,7 @@ export function App() {
         byHand: byHand.current ?? (targetLeads ? destBodyKey : null),
       }),
     );
-  }, [orderedBodies, matchingKeys, shipBodyKey, destBodyKey, targetLeads]);
+  }, [orderedBodies, matchingKeys, shipBodyKey, destBodyKey, targetLeads, scanRoute.waiting]);
 
   // What a panel snapshot stamps beside the EDEXO mark (Options > Snapshot images).
   const stampPrefs = snapshot?.photoStamp;

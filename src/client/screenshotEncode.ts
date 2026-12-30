@@ -90,8 +90,10 @@ export interface ShotDetails {
   lon: number | null;
   /** When it was taken. */
   atMs: number;
-  /** The last plant scanned there before it. */
+  /** The last plant scanned there before it; at a phenomenon, what was scanned of it. */
   plant?: string | null;
+  /** The notable stellar phenomenon it was taken at. */
+  nsp?: string | null;
   /** For the marked pictures' folders. */
   sector?: string | null;
 }
@@ -104,13 +106,13 @@ export interface ShotDetailPrefs {
   coords: boolean;
 }
 
-/** The lines of a marked shot: who and when, then where; a plant shot's plant above them. */
+/** The lines of a marked shot: who and when, then where; above them the phenomenon it was taken at and a plant shot's plant. */
 export function shotLines(d: ShotDetails, want: ShotDetailPrefs, plantShot = false): string[] {
   // A body's name has its system's in front; a station's, or Earth's, has not.
   const place = d.system && d.body && !d.body.startsWith(d.system) ? `${d.system} · ${d.body}` : d.body || d.system;
   const line = (...parts: (string | null | false)[]) => parts.filter(Boolean).join(" · ");
   return [
-    line(plantShot && (d.plant ?? null)),
+    line(d.nsp ?? null, plantShot && d.plant !== d.nsp && (d.plant ?? null)),
     line(want.commander && d.commander && `CMDR ${d.commander}`, want.time && stampTime(new Date(d.atMs))),
     line(want.place && place, want.coords && d.lat != null && d.lon != null && `${d.lat.toFixed(4)} / ${d.lon.toFixed(4)}`),
   ].filter(Boolean);

@@ -47,6 +47,8 @@ function sortTitle(mode: BodySortMode, proximity: ShipProximityDTO | null): stri
   if (mode === "profit")
     return "Tab order: most valuable first (×5 when a first footfall is expected). Re-sorts when a value changes, on a jump or a landing.";
   if (mode === "alpha") return "Tab order: by name";
+  if (mode === "route")
+    return "Tab order: as the Scan route flies them, from where the ship is, with its minimums and skipped stops. Bodies that are no stop of it follow.";
   if (!proximity?.originLabel) return "Tab order: nearest first";
   return proximity.basis === "arrival"
     ? `Tab order: nearest to ${proximity.originLabel}, the arrival star — the game's own distances. After you land, nearest to that body.`

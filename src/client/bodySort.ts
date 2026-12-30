@@ -11,6 +11,8 @@
  *   (`bodyExpectedValue`): what the body is likely worth, where "Most profitable" is the best case.
  * - **Closest** — from where the ship is (`AppSnapshot.shipProximity`): the arrival star after a
  *   jump, then the body it approached or landed on.
+ * - **Scan route** — as the Scan route flies them (scanRoute/useRouteOrder.ts), from where the ship is; the bodies that
+ *   are no stop of it (done, skipped, under its minimum) follow in system order.
  *
  * A sorted strip is only re-sorted on a jump, a landing, a new body or a change of mode — never on
  * an ordinary snapshot — so tabs do not move under the cursor while values tick. "Most profitable"
@@ -24,7 +26,7 @@ import { settledMultiplier } from "@shared/footfallValue";
 import { bodyExpectedValue } from "@shared/systemTriage";
 import { payoutHeadline } from "./ExoPayoutRangePanel";
 
-export type BodySortMode = "system" | "profit" | "expected" | "alpha" | "closest";
+export type BodySortMode = "system" | "profit" | "expected" | "alpha" | "closest" | "route";
 
 export const BODY_SORT_OPTIONS: { value: BodySortMode; label: string }[] = [
   { value: "system", label: "System order" },
@@ -32,6 +34,7 @@ export const BODY_SORT_OPTIONS: { value: BodySortMode; label: string }[] = [
   { value: "expected", label: "Expected value" },
   { value: "alpha", label: "Alphabetical" },
   { value: "closest", label: "Closest" },
+  { value: "route", label: "Scan route" },
 ];
 
 const PREF_KEY = "edexo.bodySort";
@@ -72,6 +75,7 @@ export function sortBodies(
   bodies: BodyComputed[],
   mode: BodySortMode,
   proximity: ShipProximityDTO | null | undefined,
+  route: readonly string[] = [],
 ): BodyComputed[] {
   if (mode === "system") return bodies;
   const byName = (a: BodyComputed, b: BodyComputed) => collator.compare(a.tabLabel, b.tabLabel);
@@ -81,6 +85,11 @@ export function sortBodies(
     // Each body's figure once, not per comparison (the expected value rebuilds the body's triage input).
     const value = new Map(out.map((x) => [x, mode === "profit" ? bodyProfitValue(x) : bodyExpectedCredits(x)]));
     return out.sort((a, b) => value.get(b)! - value.get(a)! || byName(a, b));
+  }
+  if (mode === "route") {
+    const stop = new Map(route.map((k, i) => [k, i]));
+    const at = (b: BodyComputed) => stop.get(b.state.key) ?? route.length;
+    return out.sort((a, b) => at(a) - at(b));
   }
   const dist = proximity?.distanceLsByBodyKey ?? {};
   const d = (b: BodyComputed) => dist[b.state.key] ?? Number.POSITIVE_INFINITY;
@@ -92,7 +101,7 @@ export function sortBodies(
  * The sorted strip, held still between re-sorts.
  *
  * The order is recomputed only when the mode, the system, the ship's body (for Closest and Most
- * profitable) or the set of bodies changes; in between, the held order is filled with the current
+ * profitable), the set of bodies or the `route` changes; in between, the held order is filled with the current
  * body objects so the tabs still show fresh numbers.
  */
 export function useSortedBodies(
@@ -100,6 +109,7 @@ export function useSortedBodies(
   mode: BodySortMode,
   proximity: ShipProximityDTO | null | undefined,
   systemFocusKey: number | null,
+  route?: readonly string[],
 ): BodyComputed[] {
   const held = useRef<{ sig: string; keys: string[] } | null>(null);
   const keySet = useMemo(
@@ -117,7 +127,7 @@ export function useSortedBodies(
     const value = mode === "profit" ? bodyProfitValue : bodyExpectedCredits;
     return bodies.map((b) => `${b.state.key}=${Math.round(value(b))}`).join(",");
   }, [bodies, mode]);
-  const sig = `${mode}|${systemFocusKey ?? "-"}|${mode === "system" ? "" : (proximity?.originBodyKey ?? "")}|${keySet}|${valueSig}`;
+  const sig = `${mode}|${systemFocusKey ?? "-"}|${mode === "system" ? "" : (proximity?.originBodyKey ?? "")}|${keySet}|${valueSig}|${mode === "route" ? (route ?? []).join(",") : ""}`;
 
   return useMemo(() => {
     if (mode === "system") {
@@ -125,11 +135,11 @@ export function useSortedBodies(
       return bodies;
     }
     if (!held.current || held.current.sig !== sig) {
-      held.current = { sig, keys: sortBodies(bodies, mode, proximity).map((b) => b.state.key) };
+      held.current = { sig, keys: sortBodies(bodies, mode, proximity, route).map((b) => b.state.key) };
     }
     const byKey = new Map(bodies.map((b) => [b.state.key, b]));
     return held.current.keys.map((k) => byKey.get(k)).filter((b): b is BodyComputed => b !== undefined);
-    // `proximity` is read only when the signature moves — that is the point.
+    // `proximity` and `route` are read only when the signature moves — that is the point.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bodies, mode, sig]);
 }

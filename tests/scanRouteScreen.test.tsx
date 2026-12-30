@@ -2,7 +2,7 @@
 /** The Scan route screen: its system's copy button, stops skipped and put back, kept per system on this PC. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScanRouteScreen } from "../src/client/scanRoute/ScanRouteScreen";
-import { readSkips, skippedIn, SKIPS_KEY, withSkips } from "../src/client/scanRoute/scanRouteSettings";
+import { readSkips, skippedIn, SKIPS_KEY, withSkips } from "../src/client/scanRoute/routeAsk";
 import { answerWith, screen, type Screen } from "./helpers/screen";
 
 // No WebGL in jsdom: the view is a stand-in.

@@ -174,7 +174,8 @@ off until you turn it on.
 - **Neutron route** card while you fly one, and a red **⚠ FSD** card when the drive is under 80 %.
 - **Body tabs**: every body with biological signals, switched when you target one in the game, plus
   AutoScanned bodies that still want an FSS. Marks for a species missing from your codex (CX) and a
-  first codex entry for the region (FCX).
+  first codex entry for the region (FCX). In system order, by value, by name, nearest first, or as the
+  Scan route flies them.
 - **Body facts**: class, atmosphere and pressure, gravity, temperature, distance from arrival,
   volcanism and its geological signal count, and the jumponium and AFM refill materials in its crust.
 - **Payout**: the least and most the body should pay, the x5 first-footfall bonus, and what you have
@@ -498,9 +499,11 @@ their own, and there the guess stays. Nothing in the game is changed.
   folder, with a before / after preview. The original BMP is kept or goes to the Recycle Bin, as you choose. If you
   like, a **second picture** is saved in the folder `Marked`, or in one folder for each sector there, with the details:
   commander, system and body, date and time, coordinates on a planet, each with a tick. They stand in a strip under
-  the picture, or on it without the strip: the EDEXO logo at the bottom left, the details at the bottom right.
+  the picture, or on it without the strip: the EDEXO logo at the bottom left, the details at the bottom right. Taken at
+  a notable stellar phenomenon, it also says which one.
   - **Plant shots**: hold a key of your choice (K at first) with the game's F10 or Alt+F10, and the second picture also
-    names the plant you scanned last on that body, on foot or with the composition scanner. Off until you tick it.
+    names the plant you scanned last on that body, on foot or with the composition scanner, or at a phenomenon what you scanned
+    there. Off until you tick it.
     EDEXO then asks Windows about F10 and that one key, only while the game is in front.
 - **Download / update data**: every downloadable file (galaxy index, stations, neutron stars, jumponium, the
   Finder index, boxel facts and metallicity, species tables, EDAstro's fleet carriers, points of interest, stellar

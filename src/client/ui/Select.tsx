@@ -88,7 +88,8 @@ export function Select<V extends string = string>({
     const above = r.top - 8;
     const want = Math.min(288, Math.max(120, options.length * 30 + 8));
     const up = below < Math.min(want, 180) && above > below;
-    const maxH = Math.max(96, Math.min(want, up ? above : below));
+    // `want` is a guess at the rows' height, for the side only: the menu is as tall as its rows, up to 288.
+    const maxH = Math.max(96, Math.min(288, up ? above : below));
     const width = Math.max(r.width, menuMinWidth ?? 0);
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
     setPos({ left, top: up ? r.top - 4 : r.bottom + 4, width, up, maxH });

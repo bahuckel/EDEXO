@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_HOLD_KEY, holdKeyOf } from "../src/client/launcher/holdKey.js";
 import { stampCorners } from "../src/client/pictureStamp.js";
 import { bmpBytes, cleanFormat, encodePicture, markedFolders, outputName, shotLines, sizeText } from "../src/client/screenshotEncode.js";
-import { shotSector } from "../src/server/routes/screenshotRoutes.js";
+import { shotPhenomenon, shotSector } from "../src/server/routes/screenshotRoutes.js";
 import { createShotIndex, freeName, journalStartFromName, listImages, pictureFile, saveImage, shotEventsIn } from "../src/server/screenshotFiles.js";
 
 const require = createRequire(import.meta.url);
@@ -88,6 +88,11 @@ describe("file names", () => {
     expect(shotLines(shot, want, true)).toEqual(["Bacterium Tela - Green", "CMDR Jameson"]);
     expect(shotLines(shot, want)).toEqual(["CMDR Jameson"]);
     expect(shotLines({ ...shot, plant: null }, want, true)).toEqual(["CMDR Jameson"]);
+    // At a phenomenon every marked shot names it, a plant shot also what was scanned there.
+    const nsp = { ...shot, nsp: "Proto-Lagrange Cloud", plant: "Albidum Gourd Mollusc" };
+    expect(shotLines(nsp, want)).toEqual(["Proto-Lagrange Cloud", "CMDR Jameson"]);
+    expect(shotLines(nsp, want, true)).toEqual(["Proto-Lagrange Cloud · Albidum Gourd Mollusc", "CMDR Jameson"]);
+    expect(shotLines({ ...nsp, plant: nsp.nsp }, want, true)).toEqual(["Proto-Lagrange Cloud", "CMDR Jameson"]);
   });
   it("puts the marked ones in a folder of their own, by sector when asked", () => {
     expect(markedFolders(false, "Wregoe")).toEqual(["Marked"]);
@@ -252,6 +257,62 @@ describe("the server's files", () => {
     expect(got.map((s) => s.pos)).toEqual([...Array(6).fill([1, 2, 3]), [0, 0, 0], null]);
   });
 
+  it("knows the stellar phenomenon a shot was taken at, until he leaves it", () => {
+    let n = 0;
+    const line = (event: string, more = {}) =>
+      JSON.stringify({ timestamp: new Date(Date.UTC(2026, 11, 17, 1, n++)).toISOString(), event, ...more });
+    const shot = () => line("Screenshot", { Filename: `\\ED_Pictures\\Screenshot_000${n}.bmp`, System: "S", Body: "S A" });
+    const drop = (Type = "$Fixed_Event_Life_Cloud;", Type_Localised = "Notable stellar phenomena") => line("SupercruiseDestinationDrop", { Type, Type_Localised, Threat: 1 });
+    const jump = (SystemAddress: number) => line("FSDJump", { StarSystem: "S", SystemAddress, StarPos: [1, 2, 3], BodyID: 0 });
+    const codex = (Name: string, Name_Localised: string, SubCategory = "$Codex_SubCategory_Organic_Structures;", BodyID = 2) =>
+      line("CodexEntry", { Name, Name_Localised, SubCategory, SystemAddress: 1, BodyID });
+    const cloud = () => codex("$Codex_Ent_Gas_Clds_Light_Name;", "Proto-Lagrange Cloud", "$Codex_SubCategory_Geology_and_Anomalies;");
+    const mollusc = () => codex("$Codex_Ent_Small_Org_Gourd_Name;", "Albidum Gourd Mollusc");
+    const got = shotEventsIn(
+      [
+        jump(1),
+        line("CodexEntry", { Name: "$Codex_Ent_Tussocks_01_A_Name;", Name_Localised: "Tussock Pennata - Lime", SubCategory: "$Codex_SubCategory_Organic_Structures;", SystemAddress: 1, BodyID: 2 }),
+        drop(),
+        line("SupercruiseExit", { SystemAddress: 1, BodyID: 2 }),
+        shot(), // before the codex has said which, and the plant of the body beside it is not here
+        cloud(),
+        shot(),
+        mollusc(),
+        shot(),
+        line("StartJump", { JumpType: "Supercruise" }),
+        shot(), // the mollusc is no plant of body 2
+        drop("$MULTIPLAYER_SCENARIO14_TITLE;", "Resource Extraction Site"),
+        shot(),
+        mollusc(), // an older journal has no drop line: the codex entry says where he is
+        shot(),
+        jump(2),
+        shot(),
+        drop(),
+        shot(),
+        drop("$USS;", "Unidentified signal source"),
+        shot(),
+        drop(),
+        line("Died"),
+        shot(),
+      ].join("\n"),
+    );
+    const at = (name: string | null, system = 1) => ({ name, kind: "Notable stellar phenomena", system });
+    const c = "Proto-Lagrange Cloud";
+    const m = "Albidum Gourd Mollusc";
+    expect(got.map((s) => s.nsp)).toEqual([at(null), at(c), at(c), null, null, at(m), null, at(null, 2), null, null]);
+    expect(got.slice(0, 6).map((s) => s.plant)).toEqual([null, c, m, "Tussock Pennata - Lime", "Tussock Pennata - Lime", m]);
+  });
+
+  it("calls a phenomenon the codex was silent about this time by the one name the journals have for the system", () => {
+    const at = { name: null, kind: "Notable stellar phenomena", system: 1 };
+    expect(shotPhenomenon(null, new Map([[1, ["Proto-Lagrange Cloud"]]]))).toBeNull();
+    expect(shotPhenomenon({ ...at, name: "Solid Mineral Spheres" }, new Map([[1, ["Proto-Lagrange Cloud"]]]))).toBe("Solid Mineral Spheres");
+    expect(shotPhenomenon(at, new Map([[1, ["Proto-Lagrange Cloud"]]]))).toBe("Proto-Lagrange Cloud");
+    expect(shotPhenomenon(at, new Map([[1, ["Proto-Lagrange Cloud", "Albidum Gourd Mollusc"]]]))).toBe("Notable stellar phenomena");
+    expect(shotPhenomenon(at, new Map([[1, [""]], [2, ["Proto-Lagrange Cloud"]]]))).toBe("Notable stellar phenomena");
+    expect(shotPhenomenon({ ...at, system: null }, undefined)).toBe("Notable stellar phenomena");
+  });
+
   it("remembers the plant when the game was started again, but not another commander's", () => {
     const j = (n: number, lines: unknown[]) => {
       const f = path.join(dir, `Journal.2026-12-17T0${n}0000.01.log`);
@@ -271,6 +332,12 @@ describe("the server's files", () => {
     expect(found()).toMatchObject({ commander: "Halsey", plant: null });
     j(3, [load("Jameson"), { ...here, BodyID: 7 }, shot]);
     expect(found()?.plant).toBeNull();
+    // At a phenomenon the same.
+    const cloud = { timestamp: at, event: "CodexEntry", Name: "$Codex_Ent_Gas_Clds_Light_Name;", Name_Localised: "Proto-Lagrange Cloud", SystemAddress: 1, BodyID: 2 };
+    j(2, [load("Jameson"), here, cloud]);
+    expect(found()?.nsp?.name).toBe("Proto-Lagrange Cloud");
+    j(3, [load("Halsey"), here, shot]);
+    expect(found()?.nsp).toBeNull();
   });
 
   it("names the sector by the system's name, or for a named system by where it is", () => {

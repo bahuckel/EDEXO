@@ -9,6 +9,7 @@
  */
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync } from "node:fs";
 import path from "node:path";
+import { isNspCodexName } from "../shared/nspOutlook.js";
 import { writeFileAtomic } from "./atomicWrite.js";
 
 export const IMAGE_EXT = /\.(bmp|png|jpe?g|webp)$/i;
@@ -114,8 +115,18 @@ export interface ShotEvent {
   commander: string | null;
   /** Where its system is; null when the journal has not said. */
   pos: readonly [number, number, number] | null;
-  /** The last plant scanned before it on this body, on foot or with the composition scanner. */
+  /** The last plant scanned before it on this body, on foot or with the composition scanner; at a phenomenon, there. */
   plant: string | null;
+  /** The notable stellar phenomenon it was taken at. */
+  nsp: ShotPhenomenon | null;
+}
+
+export interface ShotPhenomenon {
+  /** What the codex calls it: its cloud, else what was scanned there last; null when the codex said nothing this time. */
+  name: string | null;
+  /** The game's word for any of them ("Notable stellar phenomena"). */
+  kind: string;
+  system: number | null;
 }
 
 /** What a journal has said so far, line by line. */
@@ -127,26 +138,46 @@ interface JournalSoFar {
   system: number | null;
   body: number | null;
   plant: { name: string; system: number | null; body: number | null } | null;
+  /** The phenomenon he dropped at and has not left; `last`: what the codex named there last. */
+  nsp: (ShotPhenomenon & { last: string | null; cloud: boolean }) | null;
 }
 
-const NOTHING_YET: JournalSoFar = { commander: null, systemName: null, pos: null, system: null, body: null, plant: null };
+const NOTHING_YET: JournalSoFar = { commander: null, systemName: null, pos: null, system: null, body: null, plant: null, nsp: null };
+
+const other = (a: number | null, b: number | null) => a != null && b != null && a !== b;
 
 /** The plant scanned last, unless he is at another body by now: it cannot be in the picture then. */
-function plantHere({ plant, system, body }: JournalSoFar): string | null {
-  const other = (a: number | null, b: number | null) => a != null && b != null && a !== b;
+function plantHere({ plant, system, body, nsp }: JournalSoFar): string | null {
+  if (nsp) return nsp.last;
   return plant && !other(plant.system, system) && !other(plant.body, body) ? plant.name : null;
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
-const READ = /"event":"(?:Screenshot|LoadGame|Location|FSDJump|CarrierJump|ApproachBody|Touchdown|Disembark|ScanOrganic|CodexEntry)"/;
+const READ =
+  /"event":"(?:Screenshot|LoadGame|Location|FSDJump|CarrierJump|ApproachBody|Touchdown|Disembark|ScanOrganic|CodexEntry|SupercruiseDestinationDrop|StartJump|Died)"/;
+const NSP_SIGNAL = /^\$fixed_event_life_/i;
+
+/** At a phenomenon: dropped there or named one by the codex (a cloud on arrival, what lives there when scanned), or gone. */
+function followNsp(so: JournalSoFar, j: Record<string, unknown>): void {
+  if (j.event === "StartJump" || j.event === "Died" || (so.nsp && other(so.nsp.system, so.system))) so.nsp = null;
+  const at = (kind: string | null) => ({ name: null, kind: kind ?? "Notable stellar phenomena", system: so.system, last: null, cloud: false });
+  if (j.event === "SupercruiseDestinationDrop") so.nsp = NSP_SIGNAL.test(String(j.Type)) ? at(text(j.Type_Localised)) : null;
+  const name = j.event === "CodexEntry" && isNspCodexName(text(j.Name)) ? text(j.Name_Localised) : null;
+  if (!name) return;
+  so.nsp ??= at(null);
+  const cloud = /gas_clds/i.test(String(j.Name));
+  so.nsp.last = name;
+  if (cloud || !so.nsp.cloud) so.nsp.name = name;
+  so.nsp.cloud ||= cloud;
+}
 
 /** Takes in what a line says of where he is, who he is and what he scanned. */
 function follow(so: JournalSoFar, j: Record<string, unknown>): void {
   if (j.event === "LoadGame") {
     const who = text(j.Commander) ?? so.commander;
-    if (so.commander && who !== so.commander) so.plant = null;
+    if (so.commander && who !== so.commander) so.plant = so.nsp = null;
     so.commander = who;
     return;
   }
@@ -159,10 +190,11 @@ function follow(so: JournalSoFar, j: Record<string, unknown>): void {
   const plant =
     j.event === "ScanOrganic"
       ? (text(j.Variant_Localised) ?? text(j.Species_Localised))
-      : j.event === "CodexEntry" && j.SubCategory === "$Codex_SubCategory_Organic_Structures;"
+      : j.event === "CodexEntry" && j.SubCategory === "$Codex_SubCategory_Organic_Structures;" && !isNspCodexName(text(j.Name))
         ? text(j.Name_Localised)
         : null;
   if (plant) so.plant = { name: plant, system: so.system, body: num(j.BodyID) ?? num(j.Body) };
+  followNsp(so, j);
 }
 
 /** The `Screenshot` lines of one journal's text; `so` is left as the journal's end has it. */
@@ -191,6 +223,7 @@ export function shotEventsIn(journal: string, so: JournalSoFar = { ...NOTHING_YE
         commander: so.commander,
         pos: so.systemName != null && so.systemName === j.System ? so.pos : null,
         plant: plantHere(so),
+        nsp: so.nsp && { name: so.nsp.name, kind: so.nsp.kind, system: so.nsp.system },
       });
     } catch {
       /* a torn line */
@@ -244,7 +277,7 @@ export function createShotIndex() {
     listing = { dir: journalDir, at: t, files };
     return files;
   }
-  /** The commander and the last plant of the journal before this one: the game was started again on the same spot. */
+  /** The commander, the last plant and the phenomenon of the journal before this one: started again on the same spot. */
   function before(files: ReturnType<typeof journals>, startMs: number): JournalSoFar {
     let last: (typeof files)[number] | null = null;
     for (const j of files) if (j.startMs < startMs && (!last || j.startMs > last.startMs)) last = j;
@@ -256,7 +289,7 @@ export function createShotIndex() {
         /* gone: nothing known from before */
       }
     }
-    return { ...NOTHING_YET, commander: so.commander, plant: so.plant };
+    return { ...NOTHING_YET, commander: so.commander, plant: so.plant, nsp: so.nsp };
   }
   function eventsNear(journalDir: string, mtimeMs: number): ShotEvent[] {
     const all: ShotEvent[] = [];

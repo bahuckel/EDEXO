@@ -136,7 +136,7 @@ async function savePicture(target, blob, mtimeMs) {
 /**
  * One picture converted and saved, and with "a second picture" on (or for a plant shot), once more with its details, in
  * the folder of the marked ones. Returns what was written; `marked` is null when the journal has nothing to say about it
- * (or he did not ask), else its folder; `plant` the plant it names.
+ * (or he did not ask), else its folder; `plant` the plant or phenomenon it names.
  * @param {ShotSettings} s @param {string} file @param {number} mtimeMs
  * @param {{ fresh?: boolean, plant?: boolean }} [shot] `fresh`: just taken; `plant`: with the plant key held
  */
@@ -176,7 +176,7 @@ async function convertOne(s, file, mtimeMs, { fresh = false, plant = false } = {
     const t = await bridge.trashFile(file);
     recycled = !!(t && t.ok);
   }
-  return { path: j.path, name: j.name, marked, plant: plant && info ? (info.plant ?? null) : null, before: src.size, after, recycled };
+  return { path: j.path, name: j.name, marked, plant: plant && info ? (info.plant ?? info.nsp ?? null) : null, before: src.size, after, recycled };
 }
 
 export function start() {

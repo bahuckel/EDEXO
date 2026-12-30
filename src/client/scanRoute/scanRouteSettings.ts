@@ -1,6 +1,7 @@
 /**
  * The scan route screen's settings and small helpers (split out of ScanRouteScreen.tsx): the
- * values kept in the browser (stop thresholds, scale, names, zoom), the poll timings, and the system picker's list.
+ * values kept in the browser (scale, names, zoom; the route's own are in routeAsk.ts), the poll timings, and the system
+ * picker's list.
  */
 import type { ScanRouteShipDTO } from "@shared/dto/routeSystem.js";
 import type { GalaxyFindDTO } from "@shared/dto/galaxy.js";
@@ -9,53 +10,8 @@ import "../styles/scan-route.css";
 import { jsonOrNull } from "../http";
 import { FROM_NAME_SHORT } from "@shared/fromNameWords";
 
-export const MIN_KEY = "edexo.scanRoute.minDssCr";
-/** A bio body's expected value for a stop (0: every one), and CODEX bodies under it (owner, 2026-10-31). */
-export const BIO_MIN_KEY = "edexo.scanRoute.bioMinCr";
-export const CODEX_KEY = "edexo.scanRoute.codex";
-
-export function readNum(key: string, def: number): number {
-  try {
-    const raw = localStorage.getItem(key);
-    const v = Number(raw);
-    return raw != null && Number.isFinite(v) && v >= 0 ? v : def;
-  } catch {
-    return def;
-  }
-}
-export function keep(key: string, v: string): void {
-  try {
-    localStorage.setItem(key, v);
-  } catch {
-    /* this session only */
-  }
-}
-/** The stops skipped, by system address, the last {@link SKIP_SYSTEMS} systems: a restart halfway keeps them. */
-export const SKIPS_KEY = "edexo.scanRoute.skips";
-const SKIP_SYSTEMS = 50;
-/** [system address, body ids], the system changed last at the end. */
-export type Skips = readonly (readonly [string, readonly number[]])[];
-
-export function readSkips(): Skips {
-  try {
-    const v = JSON.parse(localStorage.getItem(SKIPS_KEY) ?? "[]") as unknown;
-    if (!Array.isArray(v)) return [];
-    return v.filter((e): e is [string, number[]] => Array.isArray(e) && typeof e[0] === "string" && Array.isArray(e[1]) && e[1].every((n) => Number.isInteger(n)));
-  } catch {
-    return [];
-  }
-}
-
-export const skippedIn = (all: Skips, addr: string | null | undefined): readonly number[] => all.find(([a]) => a === addr)?.[1] ?? [];
-
-/** The list with one system's skipped stops changed. */
-export function withSkips(all: Skips, addr: string, ids: readonly number[]): Skips {
-  const rest = all.filter(([a]) => a !== addr);
-  return (ids.length ? [...rest, [addr, ids] as const] : rest).slice(-SKIP_SYSTEMS);
-}
-
 export const SCALE_KEY = "edexo.scanRoute.scale";
-/** Which names show and whether the view follows the next stop (owner, 2026-11-05); kept on this PC. */
+/** Which names show and whether the view follows the next stop; kept on this PC. */
 export const NAMES_KEY = "edexo.scanRoute.names";
 export const ZOOM_NEXT_KEY = "edexo.scanRoute.zoomNext";
 
@@ -78,18 +34,8 @@ export function readScale(): ScanScale {
 
 /** The grid's square in the corner: "100 ls", "10,000 ls". */
 export const fmtSquare = (ls: number) => `${ls.toLocaleString("en-US")} ls`;
-export const DEFAULT_MIN = 500_000;
 /** How often the route and the current system's scans are looked at (ms). */
 export const POLL_MS = 4000;
-
-export function readMin(): number {
-  try {
-    const v = Number(localStorage.getItem(MIN_KEY));
-    return Number.isFinite(v) && v >= 0 && localStorage.getItem(MIN_KEY) != null ? v : DEFAULT_MIN;
-  } catch {
-    return DEFAULT_MIN;
-  }
-}
 
 /** How often the ship's place in the current system is asked for (ms): the netlog's fixes come about a second apart. */
 export const SHIP_POLL_MS = 1500;

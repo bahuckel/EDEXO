@@ -19,12 +19,8 @@ import { RollingNumber } from "../ui/RollingNumber";
 import { sendJson, jsonOrNull, jsonOrThrow } from "../http";
 import { skipParam } from "@shared/scanRoute";
 import { CopySystemButton } from "../CopySystemButton";
+import { BIO_MIN_KEY, CODEX_KEY, keep, MIN_KEY, readMin, readNum, readSkips, routeUrl, skippedIn, SKIPS_KEY, withSkips, type Skips } from "./routeAsk";
 import {
-  MIN_KEY,
-  BIO_MIN_KEY,
-  CODEX_KEY,
-  readNum,
-  keep,
   SCALE_KEY,
   NAMES_KEY,
   ZOOM_NEXT_KEY,
@@ -32,7 +28,6 @@ import {
   readScale,
   fmtSquare,
   POLL_MS,
-  readMin,
   SHIP_POLL_MS,
   SHIP_POLL_FAST_MS,
   FLIGHT,
@@ -40,11 +35,6 @@ import {
   fmtLs,
   fmtMin,
   fmtWork,
-  SKIPS_KEY,
-  readSkips,
-  skippedIn,
-  withSkips,
-  type Skips,
   type Stop,
   type Hit,
   findSystems,
@@ -103,7 +93,7 @@ export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
     shown, a jump included.
   */
   const [picked, setPicked] = useState<number | null>(null);
-  // Stops left out of the route, by system (scanRouteSettings.ts); kept on this PC.
+  // Stops left out of the route, by system (routeAsk.ts); kept on this PC.
   const [skips, setSkips] = useState<Skips>(readSkips);
   const [hovered, setHovered] = useState<number | null>(null);
   const hoverTimer = useRef<number | null>(null);
@@ -252,13 +242,7 @@ export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
       shownKey.current = key;
       setView("loading");
     }
-    const q = new URLSearchParams({ min: String(min), bioMin: String(bioMin), codex: codexOn ? "1" : "0" });
-    if (stop.addr != null) {
-      q.set("addr", String(stop.addr));
-      q.set("name", stop.name);
-    }
-    if (skip) q.set("skip", skip);
-    fetch(`/api/scan-route?${q}`)
+    fetch(routeUrl({ min, bioMin, codexOn, skip, addr: stop.addr, name: stop.name }))
       .then(jsonOrThrow<ScanRouteDTO>)
       .then((d) => live && setView(d))
       .catch(() => live && setView("error"));
@@ -285,11 +269,7 @@ export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
     const t = setTimeout(() => {
       const v = Math.max(0, Number(minText) || 0);
       setMin(v);
-      try {
-        localStorage.setItem(MIN_KEY, String(v));
-      } catch {
-        /* kept for this session only */
-      }
+      keep(MIN_KEY, String(v));
     }, 400);
     return () => clearTimeout(t);
   }, [minText]);

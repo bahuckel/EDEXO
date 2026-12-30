@@ -22,6 +22,16 @@ export function shotSector(shot: Pick<ShotEvent, "system" | "pos">, root: string
   return loadSectorNames(root).byCell.get(`${cell.x},${cell.y},${cell.z}`)?.name ?? null;
 }
 
+/**
+ * What a shot taken at a phenomenon calls it: the codex's name from this visit, else the only one the journals ever had
+ * for the system (`seen`), else the game's word for any of them.
+ */
+export function shotPhenomenon(nsp: ShotEvent["nsp"], seen: ReadonlyMap<number, readonly string[]> | undefined): string | null {
+  if (!nsp) return null;
+  const known = nsp.system != null ? (seen?.get(nsp.system) ?? []).filter(Boolean) : [];
+  return nsp.name ?? (known.length === 1 ? known[0]! : nsp.kind);
+}
+
 export function registerScreenshotRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   const shots = createShotIndex();
 
@@ -68,6 +78,6 @@ export function registerScreenshotRoutes(app: express.Express, opts: HttpServerO
     const journalDir = opts.getSnapshot().journalDir;
     if (!name || !Number.isFinite(mtime) || !journalDir) return void res.json({ ok: true, shot: null });
     const shot = shots.find(journalDir, name, mtime);
-    res.json({ ok: true, shot: shot && { ...shot, sector: shotSector(shot, ctx.root) } });
+    res.json({ ok: true, shot: shot && { ...shot, sector: shotSector(shot, ctx.root), nsp: shotPhenomenon(shot.nsp, opts.getJournalStore?.()?.nspSeen) } });
   });
 }

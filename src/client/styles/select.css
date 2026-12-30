@@ -59,15 +59,25 @@
   position: fixed;
   z-index: var(--z-menu);
   margin: 0;
-  padding: 0.25rem 0;
+  padding: calc(0.25rem + 1px) 1px;
   list-style: none;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--accent-dim) transparent;
   background: linear-gradient(180deg, rgba(var(--shade-rgb), 0.4), transparent 40%), var(--panel-warm);
-  border: 1px solid var(--accent-dim);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.7);
+  /* The outline is drawn inside the box: the lines over its cut corners (chamfer.css) reach over a border by a pixel, and
+     a box that scrolls answers that with both scrollbars. */
+  border: 0 solid var(--accent-dim);
+  box-shadow: inset 0 0 0 1px var(--accent-dim);
   clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 8px 100%, 0 calc(100% - 8px));
+}
+.ui-select__menu::before {
+  top: 0;
+  right: 0;
+}
+.ui-select__menu::after {
+  bottom: 0;
+  left: 0;
 }
 .ui-select__opt {
   display: flex;
