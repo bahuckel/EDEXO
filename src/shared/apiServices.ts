@@ -36,7 +36,7 @@ export const API_SERVICES: readonly ApiService[] = [
     id: "edexo-api",
     name: "EDEXO-API",
     hosts: ["api.bahuckel.com"],
-    receives: "Look-ups asked first: systems, bodies, boxels, your route's values, names, markets and Find Tritium",
+    receives: "Look-ups asked first: systems, bodies, boxels, your route's values and the jumps between its stops, names, markets and Find Tritium",
     sends: "Your live events, when Send to EDEXO-API is on (never your commander name)",
   },
   {

@@ -40,6 +40,8 @@ export interface LiveHop {
   /** The plan's fuel here in jumps, on arrival and on leaving (neutronRoute.ts NeutronHop); absent in older routes. */
   fuelArrive?: number;
   fuelLeave?: number;
+  /** The unboosted range the jumps to this stop are planned with (ly); absent on Spansh's and older routes. */
+  rangeLy?: number;
   /**
    * The plan's jumps of fuel left and the FSD's health there, and the system's address: shown in the Neutron drawer's
    * list of the stops ahead (review 2026-11-05: after a re-plot it had lost them). Absent on Spansh and older routes.
@@ -249,6 +251,7 @@ export function parseLiveHops(raw: unknown): LiveHop[] | null {
     const fsdHealth = num(r.fsdHealth);
     const address = num(r.address);
     const chance = num(r.chance);
+    const rangeLy = num(r.rangeLy);
     out.push({
       name,
       x,
@@ -263,6 +266,7 @@ export function parseLiveHops(raw: unknown): LiveHop[] | null {
       scoopOnWay: r.scoopOnWay === true,
       inject: parseInject(r.inject),
       ...(fuelArrive != null && fuelArrive >= 0 && fuelLeave != null && fuelLeave >= 0 ? { fuelArrive, fuelLeave } : {}),
+      ...(rangeLy != null && rangeLy >= 1 && rangeLy <= 500 ? { rangeLy } : {}),
       ...(jumpsLeft != null && jumpsLeft >= 0 ? { jumpsLeft } : {}),
       ...(fsdHealth != null && fsdHealth >= 0 && fsdHealth <= 1 ? { fsdHealth } : {}),
       ...(address != null && Number.isSafeInteger(address) && address > 0 ? { address } : {}),

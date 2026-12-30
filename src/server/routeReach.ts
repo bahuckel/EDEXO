@@ -129,6 +129,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   "POST /api/neutron/live": "lan",
   "POST /api/neutron/plan": "lan",
   "POST /api/neutron/check": "lan",
+  "POST /api/neutron/between": "lan",
   // routes/discoveriesRoutes.ts: unsold data by system, and marking it sold (manualSold.ts)
   "GET /api/exploration/unsold": "lan",
   "POST /api/exploration/mark-sold": "pc",

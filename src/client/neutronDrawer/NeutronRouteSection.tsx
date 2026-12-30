@@ -4,7 +4,7 @@
  */
 import { FlaskConical } from "lucide-react";
 import { fmtCrShort, fmtLy } from "@shared/format";
-import { NeutronHopTable } from "../galaxy3d/NeutronHopTable";
+import { NeutronHopTable, type Plotted } from "../galaxy3d/NeutronHopTable";
 import { routeValueLine, type routeTotals, type useRouteValues } from "../routeValues";
 import { SYMBOL, TIER_NAME, type NeutronHopDTO, type NeutronVerdict, type Pt, type RouteDTO, type Ship } from "./neutronTypes";
 
@@ -24,6 +24,7 @@ export function NeutronRouteSection({
   hopTotals,
   hopValues,
   flownNext,
+  plotted,
   onFocus,
   reachNote,
   verdict,
@@ -45,6 +46,8 @@ export function NeutronRouteSection({
   hopTotals: ReturnType<typeof routeTotals>;
   hopValues: ReturnType<typeof useRouteValues>["values"];
   flownNext: number | null;
+  /** The game's own plot to the next stop of the route flown. */
+  plotted: Plotted | null;
   onFocus: (p: Pt) => void;
   reachNote: (h: NeutronHopDTO) => string;
   verdict: NeutronVerdict;
@@ -156,6 +159,12 @@ export function NeutronRouteSection({
               : ""}
         </p>
       ) : null}
+      {route.hops.some((h) => h.jumps > 1) ? (
+        <p className="g3d-panel__note">
+          Every jump has its row. Between two stops these are systems EDEXO-API knows within your range: plot the stop itself
+          in the galaxy map, and the game may take other stars on the way.
+        </p>
+      ) : null}
       <NeutronHopTable
         hops={route.hops}
         next={flownNext}
@@ -163,6 +172,9 @@ export function NeutronRouteSection({
         fsdWarn={ship?.fsdWarn}
         worth={(h) => (h.address != null ? routeValueLine(hopValues.get(h.address)) : null)}
         reach={reachNote}
+        boost={factor}
+        rangeLy={Number(range) || ship?.rangeLy || null}
+        plotted={flownNext != null ? plotted : null}
         verdict={{ from: flownNext ?? 1, ...verdict }}
       />
     </div>

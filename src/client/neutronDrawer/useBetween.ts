@@ -1,0 +1,63 @@
+/**
+ * The jumps between a route's stops, for its table (galaxy3d/NeutronHopTable.tsx): each stretch of more than one jump
+ * asked for once (`POST /api/neutron/between`), in the route's order, a long one part by part. Kept for as long as the
+ * window: the drawer opened again, or the same route flown, asks nothing.
+ */
+import { useEffect, useState } from "react";
+import type { BetweenAnswerDTO, BetweenAskDTO, BetweenStopDTO } from "@shared/dto/neutron";
+
+/** What is known of each stretch, by its key; `more`: the part still to ask for. */
+const kept = new Map<string, { stops: BetweenStopDTO[]; more: BetweenAskDTO | null }>();
+const KEPT_MAX = 400;
+
+export const betweenKey = (a: BetweenAskDTO): string =>
+  [a.from.x, a.from.y, a.from.z, a.to.name, a.to.x, a.to.y, a.to.z, a.jumps, a.boosted, a.rangeLy, a.boost, a.scoop, a.inject?.tier, a.inject?.count].join("|");
+
+async function askPart(ask: BetweenAskDTO, signal: AbortSignal): Promise<BetweenAnswerDTO | null> {
+  try {
+    const r = await fetch("/api/neutron/between", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ask), signal });
+    const a = r.ok ? ((await r.json()) as BetweenAnswerDTO) : null;
+    return a && Array.isArray(a.stops) ? a : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The stops known so far of each stretch, by its key; draws again as they come in. */
+export function useBetween(stretches: readonly BetweenAskDTO[]): (key: string) => readonly BetweenStopDTO[] {
+  const [, tick] = useState(0);
+  const wanted = stretches.map(betweenKey).join("\n");
+  useEffect(() => {
+    const gone = new AbortController();
+    void (async () => {
+      for (const first of stretches) {
+        const key = betweenKey(first);
+        let ask = kept.has(key) ? kept.get(key)!.more : first;
+        while (ask && !gone.signal.aborted) {
+          const a = await askPart(ask, gone.signal);
+          // Not reached, or not all of it: what came is shown, and asked for again when the list opens next.
+          if (!a || gone.signal.aborted) return;
+          const stops = [...(kept.get(key)?.stops ?? []), ...a.stops];
+          if (kept.size >= KEPT_MAX && !kept.has(key)) kept.delete(kept.keys().next().value!);
+          kept.set(key, { stops, more: a.more });
+          tick((n) => n + 1);
+          if (!a.asked) {
+            unfinished.add(key);
+            return;
+          }
+          ask = a.more;
+        }
+      }
+    })();
+    return () => {
+      gone.abort();
+      for (const key of unfinished) kept.delete(key);
+      unfinished.clear();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the stretches by what is in them, not by their array
+  }, [wanted]);
+  return (key) => kept.get(key)?.stops ?? [];
+}
+
+/** Stretches EDEXO-API did not answer in full: asked for again the next time. */
+const unfinished = new Set<string>();

@@ -59,6 +59,43 @@ export interface NeutronLiveDTO {
   progress?: RouteProgressDTO;
 }
 
+/** A star between two stops of a route: one jump. */
+export interface BetweenStopDTO {
+  /** Null: no known system fits there, the game picks the star (its place is the one on the straight line). */
+  name: string | null;
+  x: number;
+  y: number;
+  z: number;
+  /** The jump to it (ly). */
+  ly: number;
+  /** Its main star's class ("K"), and whether it can be scooped; absent when unknown. */
+  star?: string;
+  scoop?: boolean;
+}
+
+/** `POST /api/neutron/between`: the jumps from one stop to the next (server/neutronBetween.ts). */
+export interface BetweenAskDTO {
+  from: { x: number; y: number; z: number };
+  to: { name: string; x: number; y: number; z: number };
+  /** All of them, the last one to the stop itself included; the first one supercharged. */
+  jumps: number;
+  boosted: boolean;
+  /** The unboosted range they are planned with (ly), and what a supercharge multiplies it by. */
+  rangeLy: number | null;
+  boost: number;
+  /** A star to scoop is needed on the way. */
+  scoop: boolean;
+  inject: { tier: "basic" | "standard" | "premium"; count: number } | null;
+}
+
+export interface BetweenAnswerDTO {
+  stops: BetweenStopDTO[];
+  /** Ask this next: the rest of a long stretch. Null: these are all. */
+  more: BetweenAskDTO | null;
+  /** False: EDEXO-API could not be asked for all of them. */
+  asked: boolean;
+}
+
 /** How far along a route is: jumps, destinations (the commander's waypoints) and stops (every hop), done and in all. */
 export interface RouteProgressDTO {
   jump: number;

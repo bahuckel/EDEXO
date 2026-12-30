@@ -4,12 +4,15 @@
  * once it is flown; a route started elsewhere (the Spansh drawer, a restart, a re-plot in flight) lists the stops ahead
  * (owner, 2026-11-05: a guild mate's route was on the map and the clipboard, and the drawer listed none of its jumps),
  * with the fuel and the FSD's health the plan expects where it has them (EDEXO's plans; Spansh's routes have neither).
+ * Every jump is a row of its own: the stars between two stops too, by name where a known system fits (useBetween.ts).
  */
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Check, FlaskConical, Fuel, X, Zap } from "lucide-react";
+import type { BetweenAskDTO, BetweenStopDTO } from "@shared/dto/neutron";
 import { fmtLy } from "@shared/format";
 import { fsdPercent } from "@shared/fsdWear";
 import { CopySystemButton } from "../CopySystemButton";
+import { betweenKey, useBetween } from "../neutronDrawer/useBetween";
 import type { NeutronMark } from "./neutronMarks";
 
 /** A hop of a plan or of the live route (server/neutronLive.ts LiveHop). */
@@ -19,6 +22,8 @@ export type LiveStop = NeutronMark & {
   inject?: { tier: "basic" | "standard" | "premium"; count: number } | null;
   jumpsLeft?: number;
   fsdHealth?: number | null;
+  /** The unboosted range its jumps are planned with (ly). */
+  rangeLy?: number;
   /** A plan's: the light years from the hop before (else worked out from the positions). */
   distanceLy?: number;
   address?: number;
@@ -29,6 +34,86 @@ export type LiveStop = NeutronMark & {
 type Pt = { x: number; y: number; z: number };
 
 const TIER: Record<string, string> = { basic: "Basic", standard: "Standard", premium: "Premium" };
+const apart = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/** The game's own plot to the next stop (server/neutronBetween.ts betweenFromPlot): what is flown. */
+export interface Plotted {
+  hop: number;
+  stops: readonly BetweenStopDTO[];
+}
+
+/** The way from the stop before as jumps to work out; null for a single jump. */
+function stretchOf(prev: LiveStop | undefined, h: LiveStop, boost: number, rangeLy: number | null): BetweenAskDTO | null {
+  if (!prev || h.jumps < 2 || apart(prev, h) <= 0) return null;
+  return {
+    from: { x: prev.x, y: prev.y, z: prev.z },
+    to: { name: h.name, x: h.x, y: h.y, z: h.z },
+    jumps: h.jumps,
+    boosted: h.boosted > 0,
+    rangeLy: h.rangeLy ?? rangeLy,
+    boost,
+    scoop: h.scoopOnWay === true,
+    inject: h.inject ? { tier: h.inject.tier, count: h.inject.count } : null,
+  };
+}
+
+function Boosted({ title }: { title: string }) {
+  return (
+    <span title={title}>
+      <Zap className="g3d-neutron-ico" aria-label="Supercharged" />{" "}
+    </span>
+  );
+}
+function Injected({ tier }: { tier: string }) {
+  return (
+    <span className="g3d-neutron-inject" title={`With a ${TIER[tier]} FSD injection: the stretch takes one jump fewer with them`}>
+      <FlaskConical className="g3d-neutron-ico" aria-hidden="true" /> {TIER[tier]}{" "}
+    </span>
+  );
+}
+
+/** How far a jump goes; by what range it was planned: with a part tank the ship reaches past its full tank's. */
+function Length({ ly, h }: { ly: number | null; h: LiveStop }) {
+  const planned = h.rangeLy ? `Planned with ${h.rangeLy.toFixed(1)} ly for a normal jump, the range with the fuel aboard at the stop before` : undefined;
+  return (
+    <span className="dim" title={planned}>
+      {ly ? fmtLy(ly) : ""}
+    </span>
+  );
+}
+
+/** One star between two stops: a jump to somewhere on the way, by name where a known system fits. */
+function BetweenRow({ s, k, h, plotted, more, columns, onFocus }: { s: BetweenStopDTO | null; k: number; h: LiveStop; plotted: boolean; more: string; columns: number; onFocus: (p: Pt) => void }) {
+  const normal = k - (h.boosted > 0 ? 1 : 0);
+  return (
+    <tr className="is-between">
+      <td title={`Jump ${k + 1} on the way to ${h.name}`}>·</td>
+      <td>
+        {s?.name ? (
+          <>
+            <button type="button" className="g3d-linkbtn" onClick={() => onFocus(s)}>
+              {s.name}
+            </button>{" "}
+            <CopySystemButton system={s.name} />
+            {s.star ? <small className="dim"> {s.star}{s.scoop ? " · scoopable" : ""}</small> : null}
+          </>
+        ) : (
+          <span className="dim" title="EDEXO-API knows no system here that fits the jump, or could not be asked: the game's plot picks a star">
+            {s ? "the game picks the star" : "…"}
+          </span>
+        )}
+      </td>
+      <td>
+        {k === 0 && h.boosted > 0 ? <Boosted title={`One supercharged jump.${more}`} /> : null}
+        {!plotted && h.inject && normal >= 0 && normal < h.inject.count ? <Injected tier={h.inject.tier} /> : null}
+        <Length ly={s?.ly ?? null} h={h} />
+      </td>
+      {Array.from({ length: columns }, (_, i) => (
+        <td key={i} />
+      ))}
+    </tr>
+  );
+}
 
 export function NeutronHopTable<H extends LiveStop>({
   hops,
@@ -39,6 +124,9 @@ export function NeutronHopTable<H extends LiveStop>({
   worth,
   reach,
   verdict,
+  boost = 4,
+  rangeLy = null,
+  plotted = null,
 }: {
   hops: H[];
   /** The first hop listed: 0 for a whole plan, the one after the stop reached for the stops ahead. */
@@ -58,17 +146,25 @@ export function NeutronHopTable<H extends LiveStop>({
    * yet (null). Absent: no buttons.
    */
   verdict?: { from?: number; state: (h: H) => boolean | null; onVerdict: (h: H, neutron: boolean) => void };
+  /** What a supercharge multiplies the range by, and the range of a hop that does not say its own (ly). */
+  boost?: number;
+  rangeLy?: number | null;
+  /** The game's own plot to one of the stops, in place of the plan's jumps to it. */
+  plotted?: Plotted | null;
 }) {
   const rows = hops.slice(from);
+  const stretches = rows.map((h, k) => stretchOf(hops[from + k - 1], h, boost, rangeLy));
+  const between = useBetween(stretches.filter((s, k): s is BetweenAskDTO => s != null && plotted?.hop !== from + k));
   const fuel = rows.some((h) => h.jumpsLeft != null);
   const fsd = rows.some((h) => h.fsdHealth != null);
+  const columns = (fuel ? 1 : 0) + (fsd ? 1 : 0);
   return (
     <table className="fdb-table g3d-neutron-table">
       <thead>
         <tr>
           <th>#</th>
           <th>System</th>
-          <th>Jumps</th>
+          <th title="How far each jump goes">Jump</th>
           {fuel ? <th title="Jumps of fuel the plan expects on arrival">Fuel</th> : null}
           {fsd ? <th>FSD</th> : null}
         </tr>
@@ -77,7 +173,16 @@ export function NeutronHopTable<H extends LiveStop>({
         {rows.map((h, k) => {
           const i = from + k;
           const prev = hops[i - 1];
-          const ly = h.distanceLy ?? (prev ? Math.hypot(h.x - prev.x, h.y - prev.y, h.z - prev.z) : 0);
+          const own = plotted?.hop === i;
+          const ask = stretches[k];
+          const known = own ? plotted.stops : ask ? between(betweenKey(ask)) : [];
+          // Every jump before the one to the stop itself; not worked out yet: a row without a star.
+          const stars = Array.from({ length: own ? known.length : Math.max(0, h.jumps - 1) }, (_, n) => known[n] ?? null);
+          const before = stars.length ? stars[stars.length - 1] : prev;
+          const ly = !stars.length ? (h.distanceLy ?? (prev ? apart(prev, h) : 0)) : before ? apart(before, h) : 0;
+          // The last of the stretch is supercharged or injected when the ones before it do not take that.
+          const boosted = h.boosted > 0 && !stars.length;
+          const injected = !own && h.inject && h.inject.count >= h.jumps - (h.boosted > 0 ? 1 : 0) ? h.inject.tier : null;
           const isNext = i === next;
           const cls = [h.kind === "waypoint" ? "is-waypoint" : "", isNext ? "is-next" : ""].filter(Boolean).join(" ");
           const more = reach ? ` ${reach(h)}` : "";
@@ -87,7 +192,11 @@ export function NeutronHopTable<H extends LiveStop>({
           const asked = predicted && verdict && i >= (verdict.from ?? 0);
           const found = asked ? verdict.state(h) : null;
           return (
-            <tr key={`${h.name}-${i}`} className={cls || undefined}>
+            <Fragment key={`${h.name}-${i}`}>
+            {stars.map((s, n) => (
+              <BetweenRow key={n} s={s} k={n} h={h} plotted={own} more={more} columns={columns} onFocus={onFocus} />
+            ))}
+            <tr className={cls || undefined}>
               <td>{i}</td>
               <td>
                 <button type="button" className="g3d-linkbtn" onClick={() => onFocus(h)}>
@@ -151,34 +260,9 @@ export function NeutronHopTable<H extends LiveStop>({
                 ) : null}
               </td>
               <td>
-                {/* Past a supercharge's reach: the supercharged jump, then the game's own plot (a tester read "905 ly"
-                    as one jump, 2026-10-28). */}
-                {h.boosted ? (
-                  <span
-                    title={
-                      h.jumps > 1
-                        ? `One supercharged jump, then ${h.jumps - 1} normal jump${h.jumps === 2 ? "" : "s"}: plot the system in the game's galaxy map after supercharging.${more}`
-                        : `One supercharged jump.${more}`
-                    }
-                  >
-                    <Zap className="g3d-neutron-ico" aria-label="Supercharged" />
-                    {h.jumps > 1 ? ` + ${h.jumps - 1}` : ""}
-                  </span>
-                ) : h.jumps ? (
-                  String(h.jumps)
-                ) : (
-                  ""
-                )}
-                {h.inject ? (
-                  <span
-                    className="g3d-neutron-inject"
-                    title={`${h.inject.count} ${TIER[h.inject.tier]} FSD injection${h.inject.count > 1 ? "s" : ""}, one per normal jump: one jump fewer`}
-                  >
-                    {" "}
-                    <FlaskConical className="g3d-neutron-ico" aria-hidden="true" /> {h.inject.count} {TIER[h.inject.tier]}
-                  </span>
-                ) : null}{" "}
-                <span className="dim">{ly ? fmtLy(ly) : ""}</span>
+                {boosted ? <Boosted title={`One supercharged jump.${more}`} /> : null}
+                {injected ? <Injected tier={injected} /> : null}
+                <Length ly={ly} h={h} />
               </td>
               {fuel ? <td>{h.jumpsLeft ?? ""}</td> : null}
               {fsd ? (
@@ -187,6 +271,7 @@ export function NeutronHopTable<H extends LiveStop>({
                 </td>
               ) : null}
             </tr>
+            </Fragment>
           );
         })}
       </tbody>
@@ -201,11 +286,17 @@ export function NeutronLiveStops({
   onFocus,
   fsdWarn,
   verdict,
+  boost,
+  rangeLy,
+  plotted,
 }: {
   hops: LiveStop[];
   at: number;
   onFocus: (p: Pt) => void;
   fsdWarn?: number;
+  boost?: number;
+  rangeLy?: number | null;
+  plotted?: Plotted | null;
   /** "Real neutron: ✓ ✗" on the predicted stops ahead. */
   verdict?: { state: (h: LiveStop) => boolean | null; onVerdict: (h: LiveStop, neutron: boolean) => void };
 }) {
@@ -222,6 +313,9 @@ export function NeutronLiveStops({
         next={at + 1}
         onFocus={onFocus}
         fsdWarn={fsdWarn}
+        boost={boost}
+        rangeLy={rangeLy}
+        plotted={plotted}
         {...(verdict ? { verdict: { from: at + 1, ...verdict } } : {})}
       />
     </div>

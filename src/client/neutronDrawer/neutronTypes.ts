@@ -5,7 +5,7 @@
 import type { StarPredictionMode } from "@shared/starPredictions";
 import { fsdPercent } from "@shared/fsdWear";
 import type { LiveRouteView } from "../galaxy3d/LiveRouteBanner";
-import type { LiveStop } from "../galaxy3d/NeutronHopTable";
+import type { LiveStop, Plotted } from "../galaxy3d/NeutronHopTable";
 
 export const isBoost = (v: unknown): v is number | null => v === null || v === 4 || v === 6;
 /** The fuel reserve, in per cent of the tank (plan 1.3.4 S-7). */
@@ -132,6 +132,8 @@ export interface LiveDTO {
   hops: LiveStop[] | null;
   /** Bumped with every new route, a re-plot from where the ship went included. */
   version: number;
+  /** The game's own plot to the next stop, star by star; null without one. */
+  plotted?: Plotted | null;
   /** Predicted stops found to be neutron stars, and not, on the route being flown (addresses as text). */
   checked?: string[];
   notNeutron?: string[];

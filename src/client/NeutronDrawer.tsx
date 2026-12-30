@@ -415,7 +415,7 @@ export function NeutronDrawer({
   // Its stops ahead, unless the table below is that same plan (made here and flown, not re-plotted since).
   const liveStops =
     live?.active && live.view && live.hops && !(route && kept.routeFlown) ? (
-      <NeutronLiveStops hops={live.hops} at={live.view.at} onFocus={onFocus} fsdWarn={ship?.fsdWarn} verdict={verdict} />
+      <NeutronLiveStops hops={live.hops} at={live.view.at} onFocus={onFocus} fsdWarn={ship?.fsdWarn} verdict={verdict} boost={factor} rangeLy={ship?.rangeLy} plotted={live.plotted} />
     ) : null;
 
   return (
@@ -489,6 +489,7 @@ export function NeutronDrawer({
               hopTotals={hopTotals}
               hopValues={hopValues}
               flownNext={flownNext}
+              plotted={live?.plotted ?? null}
               onFocus={onFocus}
               reachNote={reachNote}
               verdict={verdict}

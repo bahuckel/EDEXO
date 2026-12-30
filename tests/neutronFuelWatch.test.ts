@@ -171,6 +171,11 @@ describe("the live route keeps the plan's fuel, and a re-plot keeps the clipboar
     expect(hops[2]).toMatchObject({ fuelArrive: 4, fuelLeave: 8 });
   });
 
+  it("keeps the range each hop is planned with, and drops one that is none", () => {
+    const hops = parseLiveHops([{ ...ROUTE[0], rangeLy: 81.1 }, { ...ROUTE[1], rangeLy: 0 }, { ...ROUTE[2], rangeLy: "80" }])!;
+    expect(hops.map((h) => h.rangeLy)).toEqual([81.1, undefined, undefined]);
+  });
+
   it("copies the next stop again only when the re-plot changed it", () => {
     const copied: string[] = [];
     const live = createNeutronLive({ filePath: null, deliver: (n) => copied.push(n) });

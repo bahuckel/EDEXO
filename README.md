@@ -346,7 +346,9 @@ there named it (✓).
   neutron stars** (a switch): neutron stars nobody has logged, from the systems' addresses, each marked with how
   sure ("≈ neutron 72 %"), checked when you target one and dropped from the route when the game shows otherwise
   (or when you mark it ✗). No route asks for a jump out of reach: checked before it is shown, and planned again
-  when the ship's range falls under the plan's. **Fly this route** puts the next stop on the clipboard after
+  when the ship's range falls under the plan's. **Every jump is listed**: between two stops with a system EDEXO-API
+  knows within your range, and where it knows none the game picks the star; once you plot the next stop in the game,
+  the list shows the game's own way there. **Fly this route** puts the next stop on the clipboard after
   each jump and plots again from your ship if you leave the route; **Stop** clears it everywhere. The route
   you fly has one banner in both route tabs, its stops ahead listed, progress as "jump 37 of 112 ·
   destination 1 of 2".

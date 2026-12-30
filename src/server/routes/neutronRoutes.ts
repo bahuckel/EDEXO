@@ -16,6 +16,7 @@ import { boxelFactsStatus, downloadBoxelFacts, loadBoxelFacts, plannerIndex, PRE
 import { tileIndexAsync } from "../galaxyTiles.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { errorText } from "../errorText.js";
+import { betweenFromPlot, betweenStops, parseBetweenAsk } from "../neutronBetween.js";
 
 type Waypoint = { name: string; x: number; y: number; z: number; address?: number };
 
@@ -68,11 +69,15 @@ export function registerNeutronRoutes(
     const here = opts.shipHere?.() ?? { name: null, pos: null };
     const hops = live?.hops() ?? null;
     const s = hops ? ship() : null;
+    const at = live?.position(here)?.at ?? 0;
+    // The stars the game's own plot has on the way to the next stop: what is flown, for the drawer's list.
+    const plot = hops?.[at + 1] ? betweenFromPlot((opts.getJournalStore?.() ?? null)?.liveNavRoute ?? null, hops[at]!, hops[at + 1]!) : null;
     return {
       active: !!live?.active(),
       view: live?.view(here) ?? null,
       // The FSD's health along the way as the drive is now, not as it was when the route was planned.
-      hops: hops && s ? hopsWithFsdHealth(hops, live?.position(here)?.at ?? 0, s.fsdHealth, s.wearPerBoost) : hops,
+      hops: hops && s ? hopsWithFsdHealth(hops, at, s.fsdHealth, s.wearPerBoost) : hops,
+      plotted: plot ? { hop: at + 1, stops: plot } : null,
       version: live?.version() ?? 0,
       // The predicted stops found to be neutron stars, and not (addresses as text): the drawer's ✓ / ✗ show them.
       checked: live?.checked() ?? [],
@@ -123,6 +128,21 @@ export function registerNeutronRoutes(
     }) ?? { flown: false };
     opts.scheduleBroadcast?.();
     res.json({ ok: true, ...out });
+  });
+
+  // Every jump between two stops, with the systems EDEXO-API knows there (neutronBetween.ts).
+  app.post("/api/neutron/between", async (req, res) => {
+    const ask = parseBetweenAsk(req.body);
+    if (!ask) return void res.status(400).json({ error: "Needs two places and the jumps between them (2 or more)." });
+    const gone = new AbortController();
+    res.on("close", () => {
+      if (!res.writableFinished) gone.abort();
+    });
+    try {
+      res.json(await betweenStops(ask, { signal: gone.signal }));
+    } catch (e) {
+      if (!gone.signal.aborted) res.status(500).json({ error: errorText(e) });
+    }
   });
 
   app.post("/api/neutron/plan", async (req, res) => {
