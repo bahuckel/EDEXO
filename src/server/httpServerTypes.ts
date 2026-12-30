@@ -185,6 +185,8 @@ export interface HttpServerOptions {
   markWhatsNewSeen?: () => void;
   /** For GET /api/hud-dll: what the DLL's update by itself has to tell about a game folder (hudDllAutoUpdate.ts). */
   hudDllAuto?: (folder: HudDllFolderDTO) => HudDllAutoDTO | null;
+  /** The launcher's Uninstall took the DLL out of this game folder: the update by itself forgets it. */
+  hudDllUninstalled?: (dir: string) => void;
   /** The game's graphics beyond its menu, and the copies of its settings (gameSettings.ts). */
   gameSettings?: GameSettings;
   /** GET /api/app/diagnostics — Options' Copy diagnostics, plain text with nothing private (diagnostics.ts). */

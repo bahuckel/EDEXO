@@ -33,3 +33,5 @@ if (!process.env.EDEXO_DOCUMENTS_DIR?.trim()) process.env.EDEXO_DOCUMENTS_DIR = 
 if (!process.env.EDEXO_DOWNLOADS_DIR?.trim()) process.env.EDEXO_DOWNLOADS_DIR = join(process.env.EDEXO_USER_DATA_DIR, "downloads");
 // The DLL in a running game follows its settings files at once: a test's go elsewhere.
 if (!process.env.EDEXO_HUD_DLL_DIR?.trim()) process.env.EDEXO_HUD_DLL_DIR = join(process.env.EDEXO_USER_DATA_DIR, "hud-dll");
+// Whether EDHM is in the game on this PC, and whatever else lies in the game's folder, must not decide a test.
+if (!process.env.EDEXO_HUD_GAME_DIR?.trim()) process.env.EDEXO_HUD_GAME_DIR = join(process.env.EDEXO_USER_DATA_DIR, "no-game");

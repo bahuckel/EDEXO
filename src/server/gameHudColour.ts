@@ -21,7 +21,7 @@ import { writeFileAtomic } from "./atomicWrite.js";
 import { errorText } from "./errorText.js";
 import { readGameText, writeGameFile, type GameText } from "./gameTextFile.js";
 import { filenameUtcMs } from "./journalWatcher.js";
-import { edhmGameFolder, readEdhmMainText } from "./edhmColours.js";
+import { edhmGameFolder, readEdhmThemeColour } from "./edhmColours.js";
 import { dllSettingsFile, hudDllFolderStatus, hudDllGameFolders } from "./hudDllInstall.js";
 import { resolveUserSettingsJsonPath } from "./paths.js";
 import { rgbToHex } from "../shared/appThemes.js";
@@ -369,7 +369,7 @@ let followed: { at: number; hex: string | null } | null = null;
 
 /**
  * The colour of the game's HUD ("#rrggbb"), for EDEXO's own colours set to "Same as the game"; null for its orange. EDHM's
- * main text with EDHM active, else the orange as the game's settings (or EDEXO's DLL) have it drawn. A game that is not
+ * theme with EDHM active, else the orange as the game's settings (or EDEXO's DLL) have it drawn. A game that is not
  * running shows at its next start what is in the file, so that counts. A file that cannot be read just now (one being
  * written) leaves the last answer.
  */
@@ -384,8 +384,8 @@ export function gameColourNow(
   let hex = followed?.hex ?? null;
   try {
     const folder = edhm();
-    const text = folder ? readEdhmMainText(folder) : null;
-    if (text) hex = rgbToHex(text.join(","));
+    const theme = folder ? readEdhmThemeColour(folder) : null;
+    if (theme) hex = rgbToHex(theme.join(","));
     else {
       const { cur, problem } = current(displaySettingsFile);
       const inFile = cur ? parseHudColourMatrix(cur) : null;

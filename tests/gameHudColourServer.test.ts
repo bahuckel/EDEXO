@@ -165,11 +165,11 @@ describe("gameColourNow (what EDEXO's own colours follow)", () => {
     expect(gameColourNow(display, journals, false, 9_000, none)).not.toBeNull(); // closed: the next start's
   });
 
-  it("is EDHM's main text with EDHM active, and the last colour while a file cannot be read", () => {
+  it("is EDHM's theme with EDHM active, and the last colour while a file cannot be read", () => {
     const edhm = path.join(dir, "game");
     mkdirSync(path.join(edhm, "EDHM-ini"), { recursive: true });
-    writeFileSync(path.join(edhm, "EDHM-ini", "Startup-Profile.ini"), "w75 = 100\n");
-    writeFileSync(path.join(edhm, "EDHM-ini", "Advanced.ini"), "x77 = 0\ny77 = 0.5\nz77 = 1\n");
+    writeFileSync(path.join(edhm, "EDHM-ini", "Startup-Profile.ini"), "z104 = 100\nw206 = 100\nx75 = 100\n");
+    writeFileSync(path.join(edhm, "EDHM-ini", "Advanced.ini"), [204, 208, 76].map((n) => `x${n} = 0\ny${n} = 0.5\nz${n} = 1\n`).join(""));
     writeFileSync(override, OWN); // EDHM's comes first
     expect(gameColourNow(display, journals, true, 1_000, () => edhm)).toBe("#00bcff");
     const fails = () => {

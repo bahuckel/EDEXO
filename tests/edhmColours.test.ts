@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { edhmColour, edhmTargetText, parseEdhmIni, readEdhmColours } from "../src/server/edhmColours.js";
+import { edhmColour, edhmTargetText, edhmThemeColour, parseEdhmIni, readEdhmColours } from "../src/server/edhmColours.js";
 
 const homes: string[] = [];
 afterEach(() => {
@@ -63,6 +63,29 @@ describe("EDHM's ini colours", () => {
     expect(edhmTargetText(parseEdhmIni("w75 = 199"), advanced, new Map())).toBeNull();
     expect(edhmTargetText(parseEdhmIni("w75 = 200"), advanced, xml)).toBeNull();
     expect(edhmTargetText(new Map(), advanced, xml)).toBeNull();
+  });
+
+  it("name a theme by what most of its lines, bars and icons share, not by its white text", () => {
+    const GREEN = [0.2961, 1, 0.2232];
+    const WHITE = [0.8, 0.8, 0.8];
+    const VIOLET = [0.2, 0.1, 1];
+    const colours = (c: Record<number, number[]>) => parseEdhmIni(Object.entries(c).flatMap(([n, v]) => v.map((x, i) => `${"xyz"[i]}${n} = ${x}`)).join("\n"));
+    const modes = (n: number) => parseEdhmIni(["w75", "z104", "w206", "x75", "y106", "x136", "x141", "z75"].map((k) => `${k} = ${n}`).join("\n"));
+    const theme = (c: Record<number, number[]>, startup = modes(100), xml = new Map<string, number>()) => edhmThemeColour(startup, colours(c), xml);
+    const all = (v: number[]) => ({ 77: WHITE, 204: v, 208: v, 76: v, 237: v, 221: v, 55: v, 53: v });
+
+    expect(theme({ ...all(GREEN), 53: VIOLET, 221: VIOLET })).toEqual([148, 255, 130]);
+    expect(theme({ ...all(WHITE), 77: [1, 0, 0] })).toEqual([255, 0, 0]); // hardly a colour: the text's
+    expect(theme({ ...all(WHITE), 221: GREEN })).toEqual([231, 231, 231]); // one bar does not make it a green theme
+    expect(theme({ ...all(WHITE), 221: GREEN, 237: GREEN })).toEqual([148, 255, 130]);
+    expect(theme(all([0.01, 0.01, 0]))).toEqual([231, 231, 231]); // too dark to have a colour
+    // The game's own orange, whatever Advanced holds for the day the parts are switched on.
+    expect(theme(all(GREEN), modes(200))).toBeNull();
+    // Its orange through the XML matrix.
+    const xml = parseEdhmIni("x150 = 0\ny150 = 1\nz150 = 0\nx151 = 0\ny151 = 0\nz151 = 0\nx152 = 0\ny152 = 0\nz152 = 0");
+    expect(theme(all(VIOLET), modes(199), xml)).toEqual([0, 255, 0]);
+    // The matrix tints what has no colour of its own, so it counts beside the one coloured bar.
+    expect(theme({ ...all(WHITE), 221: GREEN }, modes(100), xml)).toEqual([148, 255, 130]);
   });
 
   it("re-read the main text colour when Startup-Profile changes", () => {

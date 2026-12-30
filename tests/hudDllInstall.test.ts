@@ -199,11 +199,11 @@ describe("review 2026-12-18: backups pruned, a stray DLL can be taken out", () =
     expect(readdirSync(b).sort()).toEqual(["2026-12-01_010000", "2026-12-04_010000", "2026-12-05_010000", "2026-12-06_010000", "2026-12-07_010000", "his own folder"]);
   });
 
-  it("offers Update and Uninstall for edexo_hud.dll when d3dx.ini no longer loads it", () => {
+  it("tells an edexo_hud.dll that d3dx.ini does not load from an older build, and takes it out", () => {
     writeFileSync(path.join(game, "d3d11.dll"), "MZ ... 3DMigoto");
     writeFileSync(path.join(game, "d3dx.ini"), EDHM_INI);
     writeFileSync(path.join(game, HUD_DLL), "MZ ... edexo_hud.dll build A");
-    expect(hudDllFolderStatus(game, sha(bundled))).toMatchObject({ state: "outdated", way: "edhm" });
+    expect(hudDllFolderStatus(game, sha(bundled))).toMatchObject({ state: "not-loaded", way: "edhm" });
     expect(uninstallHudDll(game, NOW).ok).toBe(true);
     expect(existsSync(path.join(game, HUD_DLL))).toBe(false);
     expect(readFileSync(path.join(game, "d3dx.ini"), "utf8")).toBe(EDHM_INI);

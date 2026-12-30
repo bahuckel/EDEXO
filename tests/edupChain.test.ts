@@ -171,7 +171,7 @@ describe("ED-UP alone", () => {
     expect(existsSync(inGame("edup.ini"))).toBe(false);
     put("edup.ini", "[advanced]\r\nreal_dll =\r\n");
     put("edup-flat.ini", "[advanced]\r\nreal_dll = gone.dll\r\n");
-    expect(status()).toMatchObject({ state: "outdated", note: expect.stringContaining("no longer load") }); // ours is there, unnamed
+    expect(status()).toMatchObject({ state: "not-loaded", note: expect.stringContaining("no longer load") }); // ours is there, unnamed
     installHudDll(game, bundled, NOW);
     expect(read(inGame("edup.ini"))).toBe(`[advanced]\r\nreal_dll = ${HUD_DLL_EDUP}\r\n`);
     expect(read(inGame("edup-flat.ini"))).toBe("[advanced]\r\nreal_dll =\r\n");

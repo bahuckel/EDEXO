@@ -67,6 +67,7 @@ export default defineConfig({
       ED_JOURNAL_DIR: fixtureJournal,
       EDEXO_ELITE_OPTIONS_DIR: eliteOptions,
       EDEXO_HUD_DLL_DIR: path.join(e2eUserData, "hud-dll"),
+      EDEXO_HUD_GAME_DIR: path.join(e2eUserData, "no-game"), // not what lies in this PC's game folder (EDHM, the DLL)
       EDEXO_DISABLE_JOURNAL_CACHE: "1",
       EDEXO_USER_DATA_DIR: e2eUserData,
       // Colonize's Inara folders, which default to the commander's own Documents and Downloads.

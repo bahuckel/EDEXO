@@ -38,7 +38,8 @@ const OURS_MARK = Buffer.from("edexo_hud.dll", "latin1");
 const EXTRA_MARK = Buffer.from("edexo_hud.dll+ext", "latin1");
 
 export type HudDllWay = "edhm" | "alone" | "edup";
-export type HudDllState = "installed" | "outdated" | "not-installed" | "blocked";
+/** not-loaded: EDEXO's DLL is in the folder, but nothing there makes the game load it. */
+export type HudDllState = "installed" | "outdated" | "not-loaded" | "not-installed" | "blocked";
 
 export interface HudDllFolderDTO {
   /** The game's product folder (holds EliteDangerous64.exe). */
@@ -54,11 +55,12 @@ export interface HudDllFolderDTO {
 
 export interface HudDllAutoDTO {
   /**
-   * waiting: a newer build goes in once the game is closed; updated: done in this run; failed: not possible (`note`);
+   * waiting: a newer build goes in once the game is closed, or EDEXO's DLL goes back in (a folder that is not-loaded or
+   * not-installed); updated, restored: done in this run; failed: not possible (`note`);
    * kept-newer: the one in the game is newer than this app's; kept-extra: it has a developer's extra part, this app's not.
    */
-  state: "waiting" | "updated" | "failed" | "kept-newer" | "kept-extra";
-  /** When it was updated (ISO). */
+  state: "waiting" | "updated" | "restored" | "failed" | "kept-newer" | "kept-extra";
+  /** When it was updated or put back (ISO). */
   at: string | null;
   note: string;
 }
@@ -239,7 +241,7 @@ export function hudDllFolderStatus(dir: string, bundledSha: string | null): HudD
       return { dir, state: current(edup.loaded), way: "edup", note: `Loaded through ED-UP as ${path.basename(edup.loaded)}${off}` };
     }
     if (edup.file)
-      return { dir, state: "outdated", way: "edup", note: `${path.basename(edup.file)} is here but ED-UP's settings no longer load it` };
+      return { dir, state: "not-loaded", way: "edup", note: `${path.basename(edup.file)} is here but ED-UP's settings no longer load it` };
     return { dir, state: "not-installed", way: "edup", note: `ED-UP found: goes in as ${HUD_DLL_EDUP}, named in ED-UP's settings (real_dll)` };
   }
   if (existsSync(ini) && existsSync(d3d11) && !isOurs(d3d11)) {
@@ -248,10 +250,10 @@ export function hudDllFolderStatus(dir: string, bundledSha: string | null): HudD
     if (other) return { dir, state: "blocked", way: "edhm", note: `EDHM's d3dx.ini already chains ${other}` };
     if (hasBlock(lines) && existsSync(ours))
       return { dir, state: current(ours), way: "edhm", note: "Loaded through EDHM (d3dx.ini's proxy_d3d11)" };
-    // Our DLL left without its d3dx.ini lines (an EDHM update rewrote the file, or an Uninstall cut short): Update puts
-    // the lines back, Uninstall takes the DLL out (review 2026-12-18: there was no Uninstall for it).
+    // Our DLL left without its d3dx.ini lines (EDHM-UI wrote the file anew, or an Uninstall cut short): Install puts the
+    // lines back, Uninstall takes the DLL out.
     if (existsSync(ours))
-      return { dir, state: "outdated", way: "edhm", note: "edexo_hud.dll is here but EDHM's d3dx.ini no longer loads it" };
+      return { dir, state: "not-loaded", way: "edhm", note: "edexo_hud.dll is here but EDHM's d3dx.ini does not load it: EDHM-UI writes that file anew when it installs or updates EDHM" };
     return { dir, state: "not-installed", way: "edhm", note: "EDHM found: edexo_hud.dll goes beside it, chained in d3dx.ini" };
   }
   if (existsSync(d3d11)) {
@@ -259,6 +261,22 @@ export function hudDllFolderStatus(dir: string, bundledSha: string | null): HudD
     return { dir, state: "blocked", way: null, note: "Another mod's d3d11.dll is in the game folder (not EDHM's 3DMigoto)" };
   }
   return { dir, state: "not-installed", way: "alone", note: "No other d3d11 mod: edexo_hud.dll goes in as d3d11.dll" };
+}
+
+/** EDHM's two files are written in one go: further apart than this, somebody has changed d3dx.ini since. */
+const UNPACKED_MS = 2 * 60_000;
+
+/**
+ * EDHM went in over EDEXO's DLL: EDHM-UI writes its d3d11.dll and a d3dx.ini of its own when it installs or updates EDHM,
+ * and EDEXO's d3d11.dll or its lines in the old d3dx.ini are gone with that. `had`: EDEXO's was in this folder before;
+ * without it only its DLL still lying there tells (an Uninstall takes that along). A d3dx.ini changed later by itself is
+ * somebody's edit and is left as it is.
+ */
+export function pushedOutByEdhm(dir: string, had: boolean): boolean {
+  const st = hudDllFolderStatus(dir, null);
+  if (st.way !== "edhm" || !(st.state === "not-loaded" || (st.state === "not-installed" && had))) return false;
+  const d3d11 = path.join(dir, "d3d11.dll");
+  return isEdhm(d3d11) && Math.abs(statSync(d3d11).mtimeMs - statSync(path.join(dir, "d3dx.ini")).mtimeMs) <= UNPACKED_MS;
 }
 
 /** `auto`: what the update by itself has to tell about a folder (hudDllAutoUpdate.ts). */

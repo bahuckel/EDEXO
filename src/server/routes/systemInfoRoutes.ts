@@ -151,7 +151,9 @@ export function registerSystemInfoRoutes(
   app.post("/api/hud-dll/uninstall", localOnly, (req, res) => {
     const dir = knownDir(req.body);
     if (!dir) return void res.status(404).json({ ok: false, message: "Not one of this PC's game folders." });
-    res.json(uninstallHudDll(dir));
+    const r = uninstallHudDll(dir);
+    if (r.ok) opts.hudDllUninstalled?.(dir);
+    res.json(r);
   });
   // The system map fix and the antialiasing on or off (a line of the DLL's own files, read by it within a second).
   const dllSwitch = (file: string | null, write: (file: string) => void, res: Response): void => {

@@ -2318,6 +2318,7 @@ input[type="checkbox"] {
   color: var(--ok, #5fbf7a);
 }
 .hud-dll-state--outdated,
+.hud-dll-state--not-loaded,
 .hud-dll-state--blocked {
   color: var(--warn, #d9822b);
 }

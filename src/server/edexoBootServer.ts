@@ -322,6 +322,7 @@ export function startHttpServer(ctx: BootContext): void {
     startImportDump: ctx.importDump.start,
     getImportDumpStatus: ctx.importDump.statusFor,
     hudDllAuto: (folder) => ctx.hudDllAuto.of(folder),
+    hudDllUninstalled: (dir) => ctx.hudDllAuto.uninstalled(dir),
     gameSettings: ctx.gameSettings,
   });
   ctx.server = server;

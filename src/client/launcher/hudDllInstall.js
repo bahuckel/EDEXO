@@ -8,21 +8,26 @@
   row says so.
 */
 
-/** @typedef {{ state: "waiting" | "updated" | "failed" | "kept-newer" | "kept-extra", at: string | null, note: string }} Auto */
-/** @typedef {{ dir: string, state: "installed" | "outdated" | "not-installed" | "blocked", way: "edhm" | "alone" | "edup" | null, note: string, auto?: Auto | null }} Folder */
+/** @typedef {{ state: "waiting" | "updated" | "restored" | "failed" | "kept-newer" | "kept-extra", at: string | null, note: string }} Auto */
+/** @typedef {{ dir: string, state: "installed" | "outdated" | "not-loaded" | "not-installed" | "blocked", way: "edhm" | "alone" | "edup" | null, note: string, auto?: Auto | null }} Folder */
 /** @typedef {{ ok: true, textureFix: boolean, antialiasing: { on: boolean, strength: string, other: string | null }, bundled: { file: string, bytes: number, sha256: string } | null, folders: Folder[] }} Status */
 
 const STATE_TEXT = {
   installed: "Installed, up to date",
   outdated: "Installed, another build",
+  "not-loaded": "There, but the game does not load it",
   "not-installed": "Not installed",
   blocked: "Install it by hand",
 };
 
-/** @param {Auto} a */
-function autoText(a) {
+/** @param {Auto} a @param {Folder["state"]} folder */
+function autoText(a, folder) {
+  const at = a.at ? new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  if (a.state === "restored")
+    return { text: `Installed, put back${at ? ` at ${at}` : ""}`, tip: "EDHM went in over it, so EDEXO put itself back beside EDHM. What it changed is in EDEXO-backup in the game folder." };
+  if (a.state === "waiting" && folder !== "outdated")
+    return { text: "Goes back in when the game closes", tip: "EDHM went in over it. EDEXO puts itself back beside EDHM as soon as the game is closed, before its next start." };
   if (a.state === "updated") {
-    const at = a.at ? new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
     return { text: `Installed, updated by itself${at ? ` at ${at}` : ""}`, tip: "The one before is in EDEXO-backup in the game folder." };
   }
   if (a.state === "waiting")
@@ -33,7 +38,7 @@ function autoText(a) {
 }
 
 /** @param {Folder} f whether its row asks nothing of him: in and up to date, updating itself, or a build he keeps */
-const fine = (f) => f.state === "installed" || (f.state === "outdated" && !!f.auto && f.auto.state !== "failed");
+const fine = (f) => f.state === "installed" || (f.state !== "blocked" && !!f.auto && f.auto.state !== "failed");
 
 /** The closed box's line, for every game folder together. @param {Folder[]} folders */
 function summary(folders) {
@@ -41,7 +46,7 @@ function summary(folders) {
   const other = folders.find((f) => f.state !== "not-installed" && !fine(f));
   const f = other ?? folders.find((x) => x.auto?.state === "waiting") ?? folders.find(fine) ?? folders[0];
   if (!f) return "";
-  const text = f.auto ? autoText(f.auto).text : STATE_TEXT[f.state];
+  const text = f.auto ? autoText(f.auto, f.state).text : STATE_TEXT[f.state];
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
@@ -104,7 +109,7 @@ function row(f) {
   name.title = f.dir;
   const state = document.createElement("span");
   state.className = `hud-dll-state hud-dll-state--${f.state}`;
-  const auto = f.auto ? autoText(f.auto) : null;
+  const auto = f.auto ? autoText(f.auto, f.state) : null;
   state.textContent = auto ? auto.text : STATE_TEXT[f.state];
   state.title = auto ? `${auto.tip} ${f.note}` : f.note;
   const acts = document.createElement("span");
@@ -120,7 +125,9 @@ function row(f) {
     acts.append(button("Install", `${f.note}. Close the game first; what it replaces is backed up into EDEXO-backup in the game folder.`, () => act("install")));
   if (f.state === "outdated")
     acts.append(button("Update", "Put this EDEXO's DLL in place of the one there (close the game first; that one is backed up).", () => act("install")));
-  if (f.state === "installed" || f.state === "outdated")
+  if (f.state === "not-loaded")
+    acts.append(button("Put it back", "Have the game load EDEXO's DLL again (close the game first; what this changes is backed up).", () => act("install")));
+  if (f.state === "installed" || f.state === "outdated" || f.state === "not-loaded")
     acts.append(button("Uninstall", "Take out only what is EDEXO's (its DLL, and its lines in EDHM's d3dx.ini or its name in ED-UP's settings). Close the game first.", () => act("uninstall")));
   acts.append(button("Open folder", "Open the game folder.", () => void post("/api/hud-dll/open", { dir: f.dir })));
   return li;
