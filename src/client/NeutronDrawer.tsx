@@ -32,6 +32,7 @@ import {
 } from "./neutronDrawer/neutronTypes";
 import { kept } from "./neutronDrawer/neutronKept";
 import { useSystemSearch, type FoundStop } from "./neutronDrawer/useSystemSearch";
+import { NeutronCompared } from "./neutronDrawer/NeutronCompared";
 import { NeutronDownloadSection } from "./neutronDrawer/NeutronDownloadSection";
 import { NeutronStopsSection } from "./neutronDrawer/NeutronStopsSection";
 import { NeutronPlanSettings } from "./neutronDrawer/NeutronPlanSettings";
@@ -420,7 +421,9 @@ export function NeutronDrawer({
 
   return (
     <aside className="g3d-drawer g3d-menu g3d-plan" aria-label="Neutron route" data-testid="g3d-neutron">
-      <MenuHead title="Neutron route" help={G3D_HELP.neutron} />
+      <MenuHead title="Neutron route" help={G3D_HELP.neutron}>
+        <NeutronCompared />
+      </MenuHead>
       {flying}
       {!status?.present ? (
         <>

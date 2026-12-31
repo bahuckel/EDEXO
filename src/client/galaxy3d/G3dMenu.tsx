@@ -148,8 +148,8 @@ export const G3D_HELP: Record<G3dTabKey, string[]> = {
   ],
 };
 
-/** A menu's title row with its [?]. */
-export function MenuHead({ title, help }: { title: string; help: string[] }) {
+/** A menu's title row with its [?]: the paragraphs of its help, then what a menu adds to them (a table). */
+export function MenuHead({ title, help, children }: { title: string; help: string[]; children?: ReactNode }) {
   return (
     <div className="g3d-menu__head">
       <span>{title}</span>
@@ -157,6 +157,7 @@ export function MenuHead({ title, help }: { title: string; help: string[] }) {
         {help.map((p) => (
           <p key={p}>{p}</p>
         ))}
+        {children}
       </InfoPopover>
     </div>
   );
