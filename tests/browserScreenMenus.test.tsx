@@ -9,6 +9,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import { BrowserScreen, type BrowserBridge, type BrowserState } from "../src/client/BrowserScreen";
 
+/** The address another screen asked for, and what the main process answers to it. */
+const asks = vi.hoisted(() => ({ url: null as string | null, openInara: vi.fn(async (_url: string): Promise<object> => ({ id: 2 })) }));
+vi.mock("../src/client/tabs/browserOpen", async (real) => ({
+  ...(await real<object>()),
+  takePendingBrowserUrl: () => {
+    const u = asks.url;
+    asks.url = null;
+    return u;
+  },
+}));
+
 let host: HTMLDivElement;
 let root: Root;
 /** The main process says the state changed. */
@@ -60,7 +71,7 @@ beforeEach(() => {
         ? (cb: (m: { type: "state"; state: BrowserState }) => void) => ((push = (s) => cb({ type: "state", state: s })), () => {})
         : k === "passwordAnswer"
           ? async (...a: unknown[]) => (passwordAnswer(...a), { state })
-          : k === "snapshot" ? async () => ({ dataUrl: null }) : vi.fn(async () => state),
+          : k === "openInara" ? asks.openInara : k === "snapshot" ? async () => ({ dataUrl: null }) : vi.fn(async () => state),
   });
   (window as unknown as { edexoElectron: unknown }).edexoElectron = { browser: api };
   host = document.createElement("div");
@@ -85,6 +96,25 @@ describe("browser toolbar menus", () => {
     });
     expect(host.querySelector(".ebr-menu")).toBeNull();
     expect(more.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("a page another screen asked for", () => {
+  const url = "https://inara.cz/elite/station/?search=Live%20Port%20%5BSys%5D";
+
+  it("is handed to the browser once; when it opens there is nothing to say", async () => {
+    asks.openInara.mockClear();
+    asks.url = url;
+    await act(async () => root.render(<BrowserScreen />));
+    expect(asks.openInara).toHaveBeenCalledExactlyOnceWith(url);
+    expect(host.textContent).not.toContain("pages are open");
+  });
+
+  it("that the browser refuses is said on the screen", async () => {
+    asks.openInara.mockResolvedValueOnce({ error: "30 pages are open: close one, then try the link again." });
+    asks.url = url;
+    await act(async () => root.render(<BrowserScreen />));
+    expect(host.textContent).toContain("30 pages are open: close one, then try the link again.");
   });
 });
 

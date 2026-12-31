@@ -32,7 +32,7 @@ const {
   inaraReadScript,
   inaraOfferScript,
 } = require("./browserPageScripts.cjs");
-const { isLocalHost, resolveTyped, isInaraCommodityPage, chromeUserAgent } = require("./browserUrls.cjs");
+const { isLocalHost, resolveTyped, isInaraPage, isInaraCommodityPage, chromeUserAgent } = require("./browserUrls.cjs");
 
 const PARTITION = "persist:edexo-browser";
 const MAX_TABS = 30;
@@ -623,7 +623,7 @@ function createBrowserTabs(o) {
   const tabPasswords = createTabPasswords({ passwords, prefs: o.prefs, tabs, changed: () => changed(), state: () => state() });
   const { passwordsOn, watchPasswords, onPageConsole, dropPrompt, passwordsView } = tabPasswords;
 
-  /** A tab opened from EDEXO's Inara links (`openInara`): each commodity search it loads gets the pop-up. */
+  /** A tab opened from Colonize's commodity links (`openInara`): each commodity search it loads gets the pop-up. */
   /** @param {BrowserTab} t @param {import("electron").WebContents} wc @param {string} url */
   function offerInara(t, wc, url) {
     t.inara = null;
@@ -817,7 +817,7 @@ function createBrowserTabs(o) {
       pw: null,
       pwField: false,
       pwPrompt: null,
-      // Opened from EDEXO's Inara links: its Inara commodity searches get the pop-up (offerInara).
+      // Opened from Colonize's commodity links: its Inara commodity searches get the pop-up (offerInara).
       fromApp: false,
       inara: null,
       inaraWait: undefined,
@@ -1109,14 +1109,18 @@ function createBrowserTabs(o) {
         o.prefs.setKeepCache(a?.on === true);
         return { ok: true, state: state() };
       case "openInara": {
-        // Colonize's Inara links (1.3.0, C5): Inara's commodity search only, in a tab that offers the pop-up.
+        // EDEXO's links to Inara: a station's page, or Colonize's commodity search, whose tab offers the pop-up.
         if (!o.blocker.status().ready) return { error: "The blocklists are not there yet." };
         const url = typeof a?.url === "string" ? a.url : "";
-        if (!isInaraCommodityPage(url)) return { error: "Not an Inara commodity search page." };
-        const nid = openTab(url);
+        if (!isInaraPage(url)) return { error: "Not a page on Inara." };
+        // An empty start page in front takes the page; else it opens in a tab of its own.
+        const front = active != null ? tabs.get(active) : null;
+        const nid = front?.startPage ? front.id : openTab(null);
         const nt = nid != null ? tabs.get(nid) : null;
-        if (nt) nt.fromApp = true;
-        return { id: nid };
+        if (!nt) return { error: `${MAX_TABS} pages are open: close one, then try the link again.` };
+        nt.fromApp = isInaraCommodityPage(url);
+        load(nt, url);
+        return { id: nt.id };
       }
       case "inaraResult": {
         // The app window saved (or could not save) what the pop-up read: its answer goes in the pop-up.

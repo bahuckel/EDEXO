@@ -17,6 +17,9 @@
   version it does not know). A DLL that said version 3 is also told when the HUD goes and comes back: a 24-byte header
   of version 3 with nothing after it, its width 1 (gone) or 0 (there), its height the fade in milliseconds. One that
   said version 4 is told how large to draw the panels too: a header of version 4, its width the size in thousandths.
+  One that said version 5 gets, of a picture it has, only the part that changed: a 44-byte header of version 5 (the
+  whole picture's width and height; after the byte count the slot, then x, y, width and height of the part), then its
+  pixels. A whole picture is 5 to 10 MB, the turning radar in it one.
 */
 const fs = require("fs");
 const net = require("net");
@@ -30,6 +33,7 @@ const FRAME_VERSION = 1;
 const FRAME_VERSION_SLOTS = 2;
 const FRAME_VERSION_AWAY = 3;
 const FRAME_VERSION_SIZE = 4;
+const FRAME_VERSION_PART = 5;
 /** In a Rhino the panels come out smaller than in a ship: a third larger there (its drivers' reports). */
 const RHINO_SIZE = 1.33;
 /** How long the HUD takes to fade out and in (owner, 2026-12-23: "hidden with a short animation (200ms)"). */
@@ -40,6 +44,7 @@ const FLAG_PREMULTIPLIED = 1;
 const FLAG_BGRA = 2;
 const HEADER_BYTES = 24;
 const HEADER_BYTES_SLOTS = 28;
+const HEADER_BYTES_PART = 44;
 const HELLO_MAGIC = 0x43584445; // "EDXC": the DLL's hello
 const HELLO_BYTES = 8;
 /** How often the settings file is looked at (a changed `image` line starts or stops the feed). */
@@ -326,6 +331,58 @@ function frameHeader(width, height, flags, slot = 0) {
   h.writeUInt32LE(width * height * 4, 20);
   if (slot > 0) h.writeUInt32LE(slot, 24);
   return h;
+}
+
+/**
+ * @typedef {{ x: number, y: number, width: number, height: number }} Part
+ * What differs between two pictures of the same size (BGRA), null where nothing does. Compared pixel by pixel: Chromium
+ * reports the whole panel as changed when a line of it moved.
+ * @param {Buffer} was @param {Buffer} px @param {number} width @param {number} height
+ * @returns {Part | null}
+ */
+function changedPart(was, px, width, height) {
+  const row = width * 4;
+  const same = (/** @type {number} */ y) => px.compare(was, y * row, (y + 1) * row, y * row, (y + 1) * row) === 0;
+  let top = 0;
+  while (top < height && same(top)) ++top;
+  if (top === height) return null;
+  let bottom = height - 1;
+  while (same(bottom)) --bottom;
+  // Pixels as whole numbers; a picture not laid out for that gives its rows whole.
+  if (was.byteOffset % 4 || px.byteOffset % 4) return { x: 0, y: top, width, height: bottom - top + 1 };
+  const a = new Uint32Array(was.buffer, was.byteOffset, width * height);
+  const b = new Uint32Array(px.buffer, px.byteOffset, width * height);
+  let left = width;
+  let right = -1;
+  for (let y = top; y <= bottom; ++y) {
+    const at = y * width;
+    let x = 0;
+    while (x < left && a[at + x] === b[at + x]) ++x;
+    left = x;
+    x = width - 1;
+    while (x > right && a[at + x] === b[at + x]) --x;
+    right = x;
+  }
+  return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+/**
+ * The part of a picture as its message: header and pixels (see the top of the file).
+ * @param {Buffer} px @param {number} width @param {number} height @param {number} flags @param {number} slot @param {Part} part
+ * @returns {[Buffer, Buffer]}
+ */
+function partMessage(px, width, height, flags, slot, part) {
+  const row = part.width * 4;
+  const out = Buffer.allocUnsafe(row * part.height);
+  for (let y = 0; y < part.height; ++y) {
+    const from = ((part.y + y) * width + part.x) * 4;
+    px.copy(out, y * row, from, from + row);
+  }
+  const h = Buffer.alloc(HEADER_BYTES_PART);
+  [FRAME_MAGIC, FRAME_VERSION_PART, width, height, flags, out.length, slot, part.x, part.y, part.width, part.height].forEach((v, i) =>
+    h.writeUInt32LE(v, i * 4),
+  );
+  return [h, out];
 }
 
 /** The HUD gone or there again (see the top of the file). @param {boolean} away @param {number} fadeMs */
@@ -774,10 +831,11 @@ function createHudCockpit(deps) {
   let server = null;
   /**
    * The DLLs connected; `slots`: it said hello (version 2), so it takes the other slots' frames too; `away`: version 3,
-   * so it fades; `size`: version 4, so it draws larger when told. `pending`: slots whose frame was skipped while the
+   * so it fades; `size`: version 4, so it draws larger when told; `parts`: version 5, so of a picture it has only what
+   * changed goes to it. `pending`: slots whose frame was skipped while the
    * pipe was full, sent again once it drains (a page paints only when it changes); `back`: to be told after them that the
    * HUD is there again.
-   * @type {Map<net.Socket, { slots: boolean, away: boolean, size: boolean, busy: boolean, back: boolean, pending: Set<number>, hello: Buffer }>}
+   * @type {Map<net.Socket, { slots: boolean, away: boolean, size: boolean, parts: boolean, busy: boolean, back: boolean, pending: Set<number>, hello: Buffer }>}
    */
   const clients = new Map();
   /** Each slot's last picture, its header apart from it: put together they would be one more copy of 10 MB. @type {Map<number, [Buffer, Buffer]>} */
@@ -949,15 +1007,20 @@ function createHudCockpit(deps) {
     }
   }
 
-  /** @param {net.Socket} c @param {number} slot */
-  function writeTo(c, slot) {
+  /**
+   * The slot's last picture, or `part`: what changed in it since the one before. Every DLL here has that one, from its
+   * hello on, or is busy: then the last one waits for it, whole.
+   * @param {net.Socket} c @param {number} slot @param {[Buffer, Buffer] | null} [part]
+   */
+  function writeTo(c, slot, part = null) {
     const info = clients.get(c);
-    const frame = lastFrames.get(slot);
-    if (!info || !frame || c.destroyed || (slot > 0 && !info.slots)) return;
+    const whole = lastFrames.get(slot);
+    if (!info || !whole || c.destroyed || (slot > 0 && !info.slots)) return;
     if (info.busy) {
       info.pending.add(slot);
       return;
     }
+    const frame = part && info.parts ? part : whole;
     c.write(frame[0]);
     if (!c.write(frame[1])) {
       info.busy = true;
@@ -973,16 +1036,27 @@ function createHudCockpit(deps) {
     }
   }
 
-  /** @param {number} slot @param {[Buffer, Buffer]} frame  its header, the picture */
-  function send(slot, frame) {
-    lastFrames.set(slot, frame);
-    for (const c of clients.keys()) writeTo(c, slot);
+  /**
+   * A slot's new picture to every DLL: all of it, or the part that changed where that is less than half. One like the
+   * picture before is not sent.
+   * @param {number} slot @param {Buffer} px @param {number} width @param {number} height
+   */
+  function send(slot, px, width, height) {
+    const flags = FLAG_PREMULTIPLIED | FLAG_BGRA;
+    const was = lastFrames.get(slot);
+    const alike = !!was && was[0].readUInt32LE(8) === width && was[0].readUInt32LE(12) === height;
+    const part = alike ? changedPart(was[1], px, width, height) : null;
+    if (alike && !part) return;
+    lastFrames.set(slot, [frameHeader(width, height, flags, slot), px]);
+    const small = !!part && part.width * part.height * 2 < width * height && [...clients.values()].some((i) => i.parts);
+    const message = small ? partMessage(px, width, height, flags, slot, part) : null;
+    for (const c of clients.keys()) writeTo(c, slot, message);
   }
 
   function startPipe() {
     if (server) return;
     server = net.createServer((sock) => {
-      const info = { slots: false, away: false, size: false, busy: false, back: false, pending: new Set(), hello: Buffer.alloc(0) };
+      const info = { slots: false, away: false, size: false, parts: false, busy: false, back: false, pending: new Set(), hello: Buffer.alloc(0) };
       clients.set(sock, info);
       log(`cockpit: the game's DLL connected (${clients.size})`);
       repaintAll();
@@ -1001,6 +1075,7 @@ function createHudCockpit(deps) {
           info.slots = true;
           info.away = info.hello.readUInt32LE(4) >= FRAME_VERSION_AWAY;
           info.size = info.hello.readUInt32LE(4) >= FRAME_VERSION_SIZE;
+          info.parts = info.hello.readUInt32LE(4) >= FRAME_VERSION_PART;
           log("cockpit: the DLL draws HUD slots");
           if (info.away && away) sock.write(awayMessage(true, 0));
           if (info.size && size !== 1) sock.write(sizeMessage(size));
@@ -1196,7 +1271,7 @@ function createHudCockpit(deps) {
         const px = image.toBitmap();
         if (!width || !height || px.length !== width * height * 4) return;
         if (width > MAX_SIDE || height > MAX_SIDE) return;
-        send(slot, [frameHeader(width, height, FLAG_PREMULTIPLIED | FLAG_BGRA, slot), px]);
+        send(slot, px, width, height);
         if (++sp.frames === 1) log(`cockpit: slot ${slot + 1} first frame ${width}x${height}`);
         settled(sp);
       },
@@ -1443,6 +1518,7 @@ function createHudCockpit(deps) {
 
 module.exports = {
   createHudCockpit,
+  changedPart,
   frameHeader,
   cockpitPage,
   cockpitPages,
@@ -1466,6 +1542,7 @@ module.exports = {
   FLAG_BGRA,
   FRAME_VERSION_AWAY,
   FRAME_VERSION_SIZE,
+  FRAME_VERSION_PART,
   RHINO_SIZE,
   AWAY_FADE_MS,
 };

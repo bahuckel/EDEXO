@@ -1,5 +1,5 @@
 /**
- * "Open this address in the Browser tab" (1.3.0, C5): Colonize's Inara links ask, BrowserScreen opens it.
+ * "Open this address in the Browser tab": the links to Inara ask (Colonize's, the Stations'), BrowserScreen opens it.
  *
  * Split out of colonize/inaraBrowser.ts (audit 2026-10-22): BrowserScreen needs only this small part, and importing
  * it from there made Compare's Browser tab load Colonize's Inara reader with it (the Inara parsers, the commodity

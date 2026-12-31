@@ -49,19 +49,32 @@ function resolveTyped(text, searchUrl) {
 }
 
 /**
- * Inara's commodity search (owner, 2026-10-22: "Inara inside the EDEXO Browser"): the only pages the EDEXO pop-up
- * reads. https only, inara.cz or www.inara.cz, the /elite/commodities/ path.
+ * The path of a page about the game on Inara, null for any other address. https only, inara.cz or www.inara.cz.
+ * @param {unknown} url
+ * @returns {string | null}
+ */
+function inaraPath(url) {
+  try {
+    const u = new URL(String(url));
+    return u.protocol === "https:" && /^(www\.)?inara\.cz$/i.test(u.hostname) && /^\/elite\//i.test(u.pathname) ? u.pathname : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What EDEXO's own links to Inara may open in the browser: a station's page, the commodity search.
  * @param {unknown} url
  * @returns {boolean}
  */
-function isInaraCommodityPage(url) {
-  try {
-    const u = new URL(String(url));
-    return u.protocol === "https:" && /^(www\.)?inara\.cz$/i.test(u.hostname) && /^\/elite\/commodities\/?$/i.test(u.pathname);
-  } catch {
-    return false;
-  }
-}
+const isInaraPage = (url) => inaraPath(url) != null;
+
+/**
+ * Inara's commodity search: the only pages the EDEXO pop-up reads.
+ * @param {unknown} url
+ * @returns {boolean}
+ */
+const isInaraCommodityPage = (url) => /^\/elite\/commodities\/?$/i.test(inaraPath(url) ?? "");
 
 function chromeUserAgent() {
   const os =
@@ -75,4 +88,4 @@ function chromeUserAgent() {
   return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
 }
 
-module.exports = { isLocalHost, resolveTyped, isInaraCommodityPage, chromeUserAgent };
+module.exports = { isLocalHost, resolveTyped, isInaraPage, isInaraCommodityPage, chromeUserAgent };

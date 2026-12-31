@@ -8,8 +8,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { inaraStationUrl } from "../src/shared/colonize/inaraLinks";
 
 const require = createRequire(import.meta.url);
+const { isInaraPage } = require("../electron/browserUrls.cjs") as { isInaraPage: (url: string | null | undefined) => boolean };
 const {
   createBrowserTabs,
   resolveTyped,
@@ -1240,9 +1242,50 @@ describe("Inara's pop-up (1.3.0, C5; owner 2026-10-22: a pop-up in the page, EDE
     expect(isInaraCommodityPage(null)).toBe(false);
   });
 
-  it("opens only Inara's commodity search, and offers the pop-up on each search page it loads", async () => {
+  it("isInaraPage: any of Inara's Elite pages over https, nothing else", () => {
+    expect(isInaraPage(INARA)).toBe(true);
+    expect(isInaraPage(inaraStationUrl("Live Port", "Sys"))).toBe(true);
+    for (const no of ["http://inara.cz/elite/station/?search=x", "https://inara.cz.evil.example/elite/station/", "https://inara.cz/", "javascript:alert(1)", "not a url", null])
+      expect(isInaraPage(no)).toBe(false);
+  });
+
+  it("opens a station's page, the one the Stations tab links to: in the empty page in front, else in a tab of its own", async () => {
     const t = setup();
-    expect((await fromApp(t, "https://inara.cz/elite/stations/")).error).toBe("Not an Inara commodity search page.");
+    await t.call({ op: "start" });
+    const url = inaraStationUrl("Live Port", "Sys");
+    const tabs = async () => ((await t.call({ op: "start" })) as { tabs: { id: number; url: string; startPage: boolean }[] }).tabs;
+    await t.call({ op: "open", text: null });
+    const before = await tabs();
+    expect(before.at(-1)!.startPage).toBe(true);
+    const first = (await t.call({ op: "openInara", url })) as { id?: number; error?: string };
+    expect(first).toEqual({ id: before.at(-1)!.id });
+    const wc = FakeView.made.at(-1)!.webContents;
+    expect(wc.getURL()).toBe(url);
+    expect(await tabs()).toHaveLength(before.length);
+    // No pop-up in this tab, also when the commander goes on to the commodity search: Colonize did not send them there.
+    wc.emit("dom-ready");
+    await wc.loadURL(INARA);
+    wc.emit("dom-ready");
+    expect(wc.isolated.some((x) => x.world === 1079)).toBe(false);
+    await wc.loadURL(url);
+    // The next one leaves the page that is open alone.
+    const second = (await t.call({ op: "openInara", url: inaraStationUrl("Other Port", "Sys") })) as { id?: number };
+    expect(second.id).not.toBe(first.id);
+    expect(await tabs()).toHaveLength(before.length + 1);
+    expect(wc.getURL()).toBe(url);
+  });
+
+  it("says why it opens nothing: not a page on Inara, or no room for another", async () => {
+    const t = setup();
+    const had = FakeView.made.length;
+    expect((await fromApp(t, "https://inara.cz.evil.example/elite/station/")).error).toBe("Not a page on Inara.");
+    expect(FakeView.made.length).toBe(had);
+    for (let i = 0; i < 30; ++i) await t.call({ op: "open", text: `https://www.edsm.net/${i}` });
+    expect(((await t.call({ op: "openInara", url: INARA })) as { error?: string }).error).toBe("30 pages are open: close one, then try the link again.");
+  });
+
+  it("offers the pop-up on each commodity search it loads for Colonize", async () => {
+    const t = setup();
     const { id, wc } = await fromApp(t);
     expect(typeof id).toBe("number");
     wc!.emit("dom-ready");

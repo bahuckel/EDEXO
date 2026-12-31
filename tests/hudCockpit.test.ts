@@ -85,6 +85,8 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
   FLAG_BGRA: number;
   FRAME_VERSION_AWAY: number;
   FRAME_VERSION_SIZE: number;
+  FRAME_VERSION_PART: number;
+  changedPart: (was: Buffer, px: Buffer, width: number, height: number) => { x: number; y: number; width: number; height: number } | null;
   RHINO_SIZE: number;
   AWAY_FADE_MS: number;
 };
@@ -113,6 +115,8 @@ const {
   FLAG_BGRA,
   FRAME_VERSION_AWAY,
   FRAME_VERSION_SIZE,
+  FRAME_VERSION_PART,
+  changedPart,
   RHINO_SIZE,
   AWAY_FADE_MS,
 } = cockpitModule;
@@ -1254,6 +1258,135 @@ describe("the cockpit feed", () => {
     slow.sock.resume();
     await until(() => slow.pictures().length === 2);
     expect(slow.pictures()).toEqual([[0, 1], [0, 3]]);
+  });
+
+  /** A picture of `w` x `h` pixels as painted, and a copy of it with the pixels `at` changed. */
+  const painted = (px: Buffer, w: number, h: number) => ({ getSize: () => ({ width: w, height: h }), toBitmap: () => Buffer.from(px) });
+  const plain = (w: number, h: number) => Buffer.from(Array.from({ length: w * h * 4 }, (_, i) => i % 251));
+  const changedAt = (px: Buffer, w: number, ...at: [number, number][]) => {
+    const out = Buffer.from(px);
+    for (const [x, y] of at) out[(y * w + x) * 4 + 1]! ^= 255;
+    return out;
+  };
+
+  it("finds the smallest part that holds every changed pixel", () => {
+    const was = plain(9, 7);
+    expect(changedPart(was, Buffer.from(was), 9, 7)).toBeNull();
+    expect(changedPart(was, changedAt(was, 9, [4, 3]), 9, 7)).toEqual({ x: 4, y: 3, width: 1, height: 1 });
+    expect(changedPart(was, changedAt(was, 9, [6, 1], [2, 4], [5, 5]), 9, 7)).toEqual({ x: 2, y: 1, width: 5, height: 5 });
+    expect(changedPart(was, changedAt(was, 9, [0, 0], [8, 6]), 9, 7)).toEqual({ x: 0, y: 0, width: 9, height: 7 });
+    // Not laid out for whole pixels: its rows whole, never too little.
+    const odd = Buffer.alloc(was.length + 1).subarray(1);
+    changedAt(was, 9, [4, 3]).copy(odd);
+    expect(changedPart(was, odd, 9, 7)).toEqual({ x: 0, y: 3, width: 9, height: 1 });
+  });
+
+  /** The messages a DLL got, and the picture it has after them, put together as the DLL does (overlay.cpp PipeReader). */
+  async function builder(pipe: string, cockpit: ReturnType<typeof createHudCockpit>, version: number, slow = false) {
+    const had = cockpit.state().clients;
+    const sock = net.connect(pipe);
+    let bytes = Buffer.alloc(0);
+    const kinds: string[] = [];
+    let has: { w: number; h: number; px: Buffer } | null = null;
+    sock.on("error", () => {});
+    sock.on("data", (d) => {
+      bytes = Buffer.concat([bytes, d]);
+      while (bytes.length >= 24) {
+        const v = bytes.readUInt32LE(4), w = bytes.readUInt32LE(8), h = bytes.readUInt32LE(12), size = bytes.readUInt32LE(20);
+        const head = v === FRAME_VERSION_PART ? 44 : v === 2 ? 28 : 24;
+        if (bytes.length < head + size) return;
+        const px = bytes.subarray(head, head + size);
+        if (v === FRAME_VERSION_PART) {
+          const [slot, x, y, pw, ph] = [24, 28, 32, 36, 40].map((o) => bytes.readUInt32LE(o)) as [number, number, number, number, number];
+          expect([slot, w, h, size]).toEqual([0, has!.w, has!.h, pw * ph * 4]);
+          for (let r = 0; r < ph; ++r) px.copy(has!.px, ((y + r) * w + x) * 4, r * pw * 4, (r + 1) * pw * 4);
+          kinds.push(`part ${pw}x${ph} at ${x},${y}`);
+        } else if (size) {
+          has = { w, h, px: Buffer.from(px) };
+          kinds.push("whole");
+        }
+        bytes = bytes.subarray(head + size);
+      }
+    });
+    if (slow) sock.pause();
+    const hello = Buffer.alloc(8);
+    hello.writeUInt32LE(HELLO_MAGIC, 0);
+    hello.writeUInt32LE(version, 4);
+    sock.write(hello);
+    stops.push(() => sock.destroy());
+    await until(() => cockpit.state().clients === had + 1);
+    await rest(); // the hello is read
+    return { sock, kinds, px: () => has?.px };
+  }
+
+  it("a DLL that takes parts gets only what changed in a picture it has; an older one every picture whole", async () => {
+    const { pipe, fake, cockpit, drawn } = setup();
+    cockpit.setSettings({ enabled: true });
+    await drawn();
+    const w = only(fake.made);
+    const game = await builder(pipe, cockpit, FRAME_VERSION_PART);
+    const older = await builder(pipe, cockpit, FRAME_VERSION_SIZE);
+    const [a, W, H] = [plain(20, 10), 20, 10];
+    const b = changedAt(a, W, [3, 2], [6, 4]);
+    const c = changedAt(b, W, [0, 0], [19, 9]); // most of it
+    const d = changedAt(c, W, [19, 9]);
+    const steps: [Buffer, string | null][] = [
+      [a, "whole"],
+      [b, "part 4x3 at 3,2"],
+      [Buffer.from(b), null], // the same again: nothing to tell
+      [c, "whole"],
+      [d, "part 1x1 at 19,9"],
+    ];
+    const want: string[] = [];
+    for (const [px, kind] of steps) {
+      w.paint!(null, null, painted(px, W, H));
+      if (kind) want.push(kind);
+      await until(() => older.kinds.length === want.length && game.kinds.length === want.length);
+      await rest();
+      expect(game.kinds).toEqual(want);
+      expect(game.px()!.equals(px)).toBe(true);
+      expect(older.px()!.equals(px)).toBe(true);
+    }
+    expect(older.kinds).toEqual(want.map(() => "whole"));
+    // As many bytes in another shape are another picture.
+    w.paint!(null, null, painted(d, H, W));
+    await until(() => game.kinds.length === want.length + 1);
+    expect(game.kinds.at(-1)).toBe("whole");
+    // A game started now has none of it.
+    const later = await builder(pipe, cockpit, FRAME_VERSION_PART);
+    w.paint!(null, null, painted(changedAt(d, H, [1, 1]), H, W));
+    await until(() => later.kinds.length > 0 && game.kinds.at(-1) === "part 1x1 at 1,1");
+    await rest();
+    expect(later.kinds[0]).toBe("whole");
+    expect(later.px()!.equals(changedAt(d, H, [1, 1]))).toBe(true);
+  });
+
+  it("a DLL that missed a picture gets the next one whole, then parts again", async () => {
+    const { pipe, fake, cockpit, drawn } = setup();
+    cockpit.setSettings({ enabled: true });
+    await drawn();
+    const w = only(fake.made);
+    const quick = await builder(pipe, cockpit, FRAME_VERSION_PART);
+    const slow = await builder(pipe, cockpit, FRAME_VERSION_PART, true);
+    const S = 1000;
+    let px = plain(S, S);
+    for (let n = 0; n < 3; ++n) {
+      if (n) px = changedAt(px, S, [n * 10, n]);
+      w.paint!(null, null, painted(px, S, S));
+      await until(() => quick.kinds.length === n + 1);
+      await rest(); // its drain is seen
+    }
+    expect(quick.kinds).toEqual(["whole", "part 1x1 at 10,1", "part 1x1 at 20,2"]);
+    slow.sock.resume();
+    await until(() => slow.kinds.length === 2);
+    await rest();
+    expect(slow.kinds).toEqual(["whole", "whole"]);
+    expect(slow.px()!.equals(px)).toBe(true);
+    px = changedAt(px, S, [500, 500]);
+    w.paint!(null, null, painted(px, S, S));
+    await until(() => slow.kinds.length === 3 && quick.kinds.length === 4);
+    expect(slow.kinds[2]).toBe("part 1x1 at 500,500");
+    expect(slow.px()!.equals(px) && quick.px()!.equals(px)).toBe(true);
   });
 
   it("a hello of version 1 opens no slots", async () => {

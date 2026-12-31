@@ -1724,6 +1724,9 @@
   font-size: 0.85rem;
   margin-bottom: 8px;
 }
+.g3d-spansh-plan .btn-top-toggle {
+  margin-top: var(--s-2);
+}
 /* Read a link, or import a file saved from Spansh (the file input hides inside its label-button). */
 .g3d-spansh-read {
   display: flex;

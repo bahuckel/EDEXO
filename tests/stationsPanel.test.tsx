@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seenText, StationsPanel } from "../src/client/StationsPanel";
 import { mount, settle, stubFetch } from "./helpers/engFixture";
 
+const openInEdexoBrowser = vi.hoisted(() => vi.fn((_url: string) => true));
+vi.mock("../src/client/tabs/browserOpen", async (real) => ({ ...(await real<object>()), openInEdexoBrowser }));
+
 const PORT = { name: "Live Port", system: "Sys", x: 1, y: 0, z: 0, type: "Coriolis Starport", pad: "L", distanceLs: 10, services: ["Refuel"], updated: new Date(Date.now() - 12 * 60_000).toISOString(), distanceLy: 1, sys: -1 };
 let view: ReturnType<typeof mount>;
 let calls: { url: string }[];
@@ -44,6 +47,9 @@ describe("the Stations tab", () => {
     expect(link.href).toBe("https://inara.cz/elite/station/?search=Live%20Port%20%5BSys%5D");
     expect(link.textContent).toBe("View on Inara");
     expect(link.title).toContain("Nothing in this list comes from Inara.");
+    // Clicked, that very address is what the Browser tab is asked to open.
+    act(() => link.click());
+    expect(openInEdexoBrowser).toHaveBeenCalledExactlyOnceWith(link.href);
     // By name only the file is searched.
     expect(view.host.querySelector("input")).toBeNull();
   });

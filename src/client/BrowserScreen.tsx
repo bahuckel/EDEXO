@@ -61,8 +61,9 @@ export function BrowserScreen() {
   const pageShown = !!tab && !tab.startPage && !tab.error;
 
   /*
-    An address another screen asked for (Colonize's Inara links, tabs/browserOpen.ts): opened in a new page once
-    the browser is ready, so a first run still waiting for its blocklists opens it when they are in.
+    An address another screen asked for (EDEXO's links to Inara, tabs/browserOpen.ts): opened once the browser is
+    ready, so a first run still waiting for its blocklists opens it when they are in. A refusal is said, not left as
+    an empty page.
   */
   const ready = !!st?.blocker.ready;
   const readyRef = useRef(false);
@@ -70,7 +71,12 @@ export function BrowserScreen() {
   const openPending = useCallback(() => {
     if (!api || !readyRef.current) return;
     const url = takePendingBrowserUrl();
-    if (url) void (api.openInara ? api.openInara(url) : api.open(url)).catch(() => {});
+    if (!url) return;
+    void (api.openInara ? api.openInara(url) : api.open(url))
+      .then((r) => {
+        if (r?.error) setPwNote(r.error);
+      })
+      .catch(() => {});
   }, [api]);
   useEffect(() => {
     if (ready) openPending();

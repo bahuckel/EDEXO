@@ -256,6 +256,7 @@ struct SlotPipe {
   HANDLE done = nullptr;
   HANDLE away = nullptr, back = nullptr;
   HANDLE size = nullptr;  // then: the panels at 1.33 times their size, and as set again
+  HANDLE part = nullptr;  // then: slot 1's left quarter red and its right one blue (version 5); a part of another picture
   UINT hello[2] = {};
   bool gotHello = false;
 };
@@ -288,6 +289,20 @@ DWORD WINAPI SlotPipeServer(void* arg) {
     if (WaitForMultipleObjects(2, next, FALSE, 8 * kWaitMs) != WAIT_OBJECT_0 + 1) break;
     const UINT say[6] = {0x48584445u, 4, thousandths, 0, 0, 0};
     WriteFile(sp->pipe, say, sizeof(say), &wrote, nullptr);
+  }
+  for (const UINT wide : {8u, 9u}) {
+    const HANDLE next[2] = {sp->done, sp->part};
+    if (WaitForMultipleObjects(2, next, FALSE, 8 * kWaitMs) != WAIT_OBJECT_0 + 1) break;
+    for (const UINT x : {0u, 6u}) {
+      unsigned char say[44 + 32] = {};
+      const UINT h[11] = {0x48584445u, 5, wide, 4, 3, 32, 0, x, 0, 2, 4};
+      memcpy(say, h, sizeof(h));
+      for (int i = 0; i < 8; ++i) {
+        say[44 + i * 4 + (x ? 0 : 2)] = 255;
+        say[44 + i * 4 + 3] = 255;
+      }
+      WriteFile(sp->pipe, say, sizeof(say), &wrote, nullptr);
+    }
   }
   WaitForSingleObject(sp->done, 8 * kWaitMs);
   DisconnectNamedPipe(sp->pipe);
@@ -544,6 +559,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     sp.away = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.back = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.size = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    sp.part = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.pipe = CreateNamedPipeW(pipeName, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 1 << 20, 1 << 16, 0, nullptr);
     HANDLE th = CreateThread(nullptr, 0, &SlotPipeServer, &sp, 0, nullptr);
     const char slotsIni[] =
@@ -567,7 +583,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     };
     std::printf("slots: slot 1 %08X, slot 2 %08X, slot 2's edge %08X (dash) %08X (gap), slot 1's edge %08X\n", s1, s2, dash,
                 gapOfDash, slot1Edge);
-    Check(sp.gotHello && sp.hello[0] == 0x43584445u && sp.hello[1] == 4, "slots: the DLL says hello (EDXC, version 4)");
+    Check(sp.gotHello && sp.hello[0] == 0x43584445u && sp.hello[1] == 5, "slots: the DLL says hello (EDXC, version 5)");
     Check(Near(s1, 0xFF00FF00), "slots: slot 1's picture where its rect puts it");
     Check(Near(s2, 0xFF0000FF), "slots: slot 2's picture (a version-2 frame) where its own rect puts it");
     Check(outline(dash) && Near(gapOfDash, 0xFF0000FF), "slots: the slot being edited has a green dotted outline");
@@ -697,6 +713,23 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
                 Near(past, 0xFF000000),
             large ? "size: a panel grows from the middle of its top edge when EDEXO says so" : "size: and is as set again");
     }
+    // Two parts of slot 1's picture (8 x 4, x 96..121.6) come between two of the game's frames: both are drawn, and what
+    // did not change stays.
+    SetEvent(sp.part);
+    Sleep(300);
+    for (int i = 0; i < 3; ++i) frameDraw();
+    const UINT partLeft = Pixel(dev, ctx, rt, 98, 102), partRest = Pixel(dev, ctx, rt, 108, 102), partRight = Pixel(dev, ctx, rt, 119, 102);
+    std::printf("parts: left %08X, middle %08X, right %08X\n", partLeft, partRest, partRight);
+    Check(Near(partLeft, 0xFF0000FF) && Near(partRight, 0xFFFF0000), "parts: both changed parts of a picture are drawn");
+    Check(Near(partRest, 0xFF00FF00), "parts: the rest of it stays");
+    // A part of a picture of another size is not for this one: the DLL leaves the pipe, to be sent all of it.
+    SetEvent(sp.part);
+    UINT dropped = 0xFF00FF00;
+    for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(dropped, 0xFF000000); Sleep(20)) {
+      frameDraw();
+      dropped = Pixel(dev, ctx, rt, 108, 102);
+    }
+    Check(Near(dropped, 0xFF000000), "parts: one of a picture it does not have: it connects anew");
     SetEvent(sp.done);
     if (th) {
       WaitForSingleObject(th, 5000);
@@ -704,6 +737,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     }
     CloseHandle(sp.pipe);
     CloseHandle(sp.size);
+    CloseHandle(sp.part);
     CloseHandle(sp.done);
     CloseHandle(sp.away);
     CloseHandle(sp.back);

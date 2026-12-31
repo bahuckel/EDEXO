@@ -92,7 +92,7 @@ export interface BrowserBridge {
   masterLock(): Promise<WithState>;
   masterSet(password: string, current?: string): Promise<WithState>;
   masterRemove(current: string): Promise<WithState>;
-  /** Colonize's Inara links: the commodity search in a tab whose page offers "EDEXO — Read" (1.3.0, C5). */
+  /** EDEXO's links to Inara: a station's page, or the commodity search in a tab whose page offers "EDEXO — Read". */
   openInara?(url: string): Promise<{ id?: number; error?: string }>;
   inaraResult?(id: number, ok: boolean, text: string): Promise<unknown>;
   on(

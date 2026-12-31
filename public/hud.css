@@ -2366,8 +2366,9 @@ html.cockpit .row .k small {
   color: var(--hud-text);
 }
 /*
-  Every change here is a whole new picture for the game, so what blinks or turns does it in steps: about eight pictures a
-  second instead of thirty.
+  Every change here is a new picture for the game, so what blinks does it in steps: about eight a second instead of
+  thirty. The radar's sweep is not among them: in steps the whole radar looked slow, and of a picture only the part that
+  changed is sent (electron/hudCockpit.cjs, changedPart).
 */
 html.cockpit :is(.jump__tri, .minimap-hint, .hop__fuel--red) {
   animation-timing-function: steps(4);
@@ -2375,7 +2376,4 @@ html.cockpit :is(.jump__tri, .minimap-hint, .hop__fuel--red) {
 html.cockpit .shell.shell--ok::before,
 html.cockpit .shell.shell--ok::after {
   animation-timing-function: steps(5);
-}
-html.cockpit .minimap-sweep {
-  animation-timing-function: steps(32);
 }

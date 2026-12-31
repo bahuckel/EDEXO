@@ -217,7 +217,7 @@ contextBridge.exposeInMainWorld("edexoElectron", {
     passwordAnswer: (id, answer) => browserCall({ op: "passwordAnswer", id, answer }),
     /** Fills a saved login into the tab's page; the password never comes to this side. */
     passwordFill: (id, username) => browserCall({ op: "passwordFill", id, username }),
-    /** Colonize (1.3.0): Inara's commodity search in a tab that offers "EDEXO — Read" (browserTabs.cjs openInara). */
+    /** EDEXO's links to Inara; the commodity search's tab offers "EDEXO — Read" (browserTabs.cjs openInara). */
     openInara: (url) => browserCall({ op: "openInara", url }),
     /** What became of a pop-up's read, shown in that page's pop-up. */
     inaraResult: (id, ok, text) => browserCall({ op: "inaraResult", id, ok, text }),

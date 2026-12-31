@@ -93,6 +93,23 @@ struct Picture {
   uint64_t version = 0;
   bool bgra = false;    // the pixels are B,G,R,A (the live feed) rather than R,G,B,A (a file)
   bool premul = false;  // colour already multiplied by alpha (the live feed: Chromium's frames, through MultiplyAsLight)
+  bool live = false;    // EDEXO's own frame: a part of it that changed may be written into it (version 5)
+  // What the render thread has not uploaded yet, in pixels, right and bottom past the end.
+  UINT left = 0, top = 0, right = 0, bottom = 0;
+
+  void AllNew() {
+    left = top = 0;
+    right = w;
+    bottom = h;
+  }
+  void PartNew(UINT x, UINT y, UINT pw, UINT ph) {
+    if (right <= left) {  // nothing waits: this part alone
+      left = x, top = y, right = x + pw, bottom = y + ph;
+      return;
+    }
+    left = (std::min)(left, x), top = (std::min)(top, y);
+    right = (std::max)(right, x + pw), bottom = (std::max)(bottom, y + ph);
+  }
 };
 Picture g_pic[kMaxSlots];  // a file's picture is slot 1's
 volatile LONG g_liveWanted = 0;  // the settings say `image = live`: the pipe reader runs
@@ -243,7 +260,8 @@ bool Decode(IWICImagingFactory* wic, const std::wstring& path, std::vector<uint8
 // then sends the other slots' frames too, as version 2 (the slot, 0-based, after the byte count). A pipe it cannot
 // write to (an EDEXO that only sends) is read as before: slot 1 only. This end says 3: it also knows the version 3
 // header, no picture: the HUD goes (width 1) or comes back (0), fading over `height` milliseconds. And 4: the panels
-// are drawn `width` thousandths of their size.
+// are drawn `width` thousandths of their size. And 5: the part of a slot's picture that changed (after the byte count the
+// slot, x, y, width and height), written into the picture there is: a turning radar sends a tenth of the pixels.
 constexpr UINT kFrameMagic = 0x48584445;
 constexpr UINT kHelloMagic = 0x43584445;
 constexpr UINT kFlagPremul = 1, kFlagBgra = 2;
@@ -264,6 +282,7 @@ void DropPicture() {
   for (Picture& pic : g_pic) {
     pic.px.clear();
     pic.w = pic.h = 0;
+    pic.live = false;
     ++pic.version;
   }
   ReleaseSRWLockExclusive(&g_lock);
@@ -300,7 +319,7 @@ DWORD WINAPI PipeReader(void*) {
     }
     waitLogged = false;
     if (slots) {
-      const UINT hello[2] = {kHelloMagic, 4};
+      const UINT hello[2] = {kHelloMagic, 5};
       DWORD wrote = 0;
       slots = WriteFile(h, hello, sizeof(hello), &wrote, nullptr) && wrote == sizeof(hello);
     }
@@ -324,27 +343,40 @@ DWORD WINAPI PipeReader(void*) {
         SetGrow(static_cast<LONG>(w));
         continue;
       }
-      if (hdr[0] == kFrameMagic && hdr[1] == 2 && !ReadAll(h, &slot, 4)) break;
-      if (hdr[0] != kFrameMagic || (hdr[1] != 1 && hdr[1] != 2) || slot >= static_cast<UINT>(kMaxSlots) || !w || !hh ||
-          w > 4096 || hh > 4096 || bytes != w * hh * 4) {
+      const bool part = hdr[0] == kFrameMagic && hdr[1] == 5;
+      UINT at[4] = {0, 0, w, hh};  // x, y, width and height of what comes
+      if (hdr[0] == kFrameMagic && (hdr[1] == 2 || part) && !ReadAll(h, &slot, 4)) break;
+      if (part && !ReadAll(h, at, sizeof(at))) break;
+      if (hdr[0] != kFrameMagic || (hdr[1] != 1 && hdr[1] != 2 && !part) || slot >= static_cast<UINT>(kMaxSlots) || !w || !hh ||
+          w > 4096 || hh > 4096 || !at[2] || !at[3] || at[2] > w || at[3] > hh || at[0] > w - at[2] || at[1] > hh - at[3] ||
+          bytes != at[2] * at[3] * 4) {
         Log("overlay: live HUD: a frame not understood (magic %08X version %u slot %u %ux%u %u bytes); disconnecting",
             hdr[0], hdr[1], slot, w, hh, bytes);
         break;
       }
       px.resize(bytes);
       if (!ReadAll(h, px.data(), bytes)) break;
-      if (flags & kFlagPremul) MultiplyAsLight(px.data(), static_cast<size_t>(w) * hh);
+      if (flags & kFlagPremul) MultiplyAsLight(px.data(), static_cast<size_t>(at[2]) * at[3]);
       // Only while the settings still say `live`: a frame read after a switch to a file must not cover the file's
       // picture (the worker swaps under the same lock).
       AcquireSRWLockExclusive(&g_lock);
-      const bool take = g_liveWanted != 0;
-      if (take) {
-        Picture& pic = g_pic[slot];
+      Picture& pic = g_pic[slot];
+      // A part of a picture that is not here (a file's took its place, say): connected anew, EDEXO sends all of it.
+      const bool take = g_liveWanted != 0 && (!part || (pic.live && pic.w == w && pic.h == hh));
+      if (take && part) {
+        for (UINT y = 0; y < at[3]; ++y)
+          memcpy(pic.px.data() + (static_cast<size_t>(at[1] + y) * w + at[0]) * 4, px.data() + static_cast<size_t>(y) * at[2] * 4,
+                 static_cast<size_t>(at[2]) * 4);
+        pic.PartNew(at[0], at[1], at[2], at[3]);
+        ++pic.version;
+      } else if (take) {
         pic.px.swap(px);
         pic.w = w;
         pic.h = hh;
         pic.bgra = (flags & kFlagBgra) != 0;
         pic.premul = (flags & kFlagPremul) != 0;
+        pic.live = true;
+        pic.AllNew();
         ++pic.version;
       }
       ReleaseSRWLockExclusive(&g_lock);
@@ -470,6 +502,8 @@ DWORD WINAPI Worker(void*) {
         pic.h = h;
         pic.bgra = false;
         pic.premul = false;
+        pic.live = false;
+        pic.AllNew();
         ++pic.version;
         ReleaseSRWLockExclusive(&g_lock);
         Log("overlay: picture %ls, %ux%u", imgPath.c_str(), w, h);
@@ -677,16 +711,15 @@ void DropTexture(int k) {
 // are the same (a live frame), made again when not.
 bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
   SlotTex& t = r_tex[k];
+  Picture& pic = g_pic[k];
   AcquireSRWLockShared(&g_lock);
-  const Picture& pic = g_pic[k];
-  const uint64_t v = pic.version;
-  if (v == t.version) {
-    ReleaseSRWLockShared(&g_lock);
-    return t.srv != nullptr;
-  }
-  t.version = v;
+  const bool same = pic.version == t.version;
+  ReleaseSRWLockShared(&g_lock);
+  if (same) return t.srv != nullptr;
+  AcquireSRWLockExclusive(&g_lock);  // what waits is taken here
+  t.version = pic.version;
   if (!pic.w) {
-    ReleaseSRWLockShared(&g_lock);
+    ReleaseSRWLockExclusive(&g_lock);
     DropTexture(k);
     return false;
   }
@@ -695,7 +728,8 @@ bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
   t.premul = pic.premul;
   bool ok = false;
   if (t.tex && t.mips && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {
-    ctx->UpdateSubresource(t.tex, 0, nullptr, pic.px.data(), pic.w * 4, 0);
+    const D3D11_BOX box{pic.left, pic.top, 0, pic.right, pic.bottom, 1};
+    ctx->UpdateSubresource(t.tex, 0, &box, pic.px.data() + (static_cast<size_t>(pic.top) * pic.w + pic.left) * 4, pic.w * 4, 0);
     ctx->GenerateMips(t.srv);
     ok = true;
   } else if (t.tex && !t.mips && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {
@@ -755,8 +789,9 @@ bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
   if (ok) {
     t.w = pic.w;
     t.h = pic.h;
+    pic.right = pic.left;  // nothing waits any more
   }
-  ReleaseSRWLockShared(&g_lock);
+  ReleaseSRWLockExclusive(&g_lock);
   return ok && t.srv != nullptr;
 }
 
