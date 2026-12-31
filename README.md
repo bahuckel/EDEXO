@@ -345,7 +345,8 @@ there named it (✓).
   answers at once, round all 132,580 colonised systems in a few seconds, in a thread of its own.
 - **Neutron** tab: a route through two or more stops by supercharged jumps from neutron star to
   neutron star, with refuel stops at a scoopable star near one, the order optimised if you want, and
-  FSD wear per hop learned for each ship. The supercharge is read from your ship's drive: ×6 with the Mk II
+  FSD wear per hop learned for each ship. About as many jumps as Spansh's Galaxy Plotter needs: the tab's [?] has the
+  comparison. The supercharge is read from your ship's drive: ×6 with the Mk II
   SCO drive (the Caspian Explorer's, which other ships with a size 8 slot can fit), ×4 with any other. **Predicted
   neutron stars** (a switch): neutron stars nobody has logged, from the systems' addresses, each marked with how
   sure ("≈ neutron 72 %"), checked when you target one and dropped from the route when the game shows otherwise
@@ -441,8 +442,8 @@ window) and
 Stacked, merged into
 one panel, or combined into panels of your choosing (two that touch get a Combine button), and placed
 anywhere, one by one, on any screen; in the original look, a title bar or an Elite-style frame angled
-toward the middle of the screen; any colour, 50–200 % scale, 0–100 % background, hidden when the game
-is not in front.
+toward the middle of the screen; in capitals (a tick in Look, on by default), any colour, 50–200 % scale,
+0–100 % background, hidden when the game is not in front. The launcher is enough for all of it: Compare can stay closed.
 
 **HUD profiles**: a set of HUDs under a name (look, size, cards, places, cockpit panels) for each ship, the Nomad, the
 SRVs and fighters; EDEXO changes to it when you get in. Also, each off until you pick a profile for it: **on foot**, for
@@ -631,7 +632,8 @@ service: a copy of the galaxy the developer runs on a small always-on home serve
 and fills the minutes it missed from the EDDN archive (EDGalaxyData, by CMDR Bravada Cadelanne). In December 2026 its
 copy was rebuilt from Spansh's full dump and every year of the EDDN archive: every system Spansh knows with every body
 field, plus what only EDDN carries (FSS signals, codex entries, barycentres, settlements, politics). EDEXO asks it for
-systems and their bodies, system names, boxels, the values along a route, Tritium hotspots and markets, the
+systems and their bodies, system names, boxels, the values along a route, Tritium hotspots and markets, the nearest
+stations with their services, the systems between two stops of a route, the
 **Known bodies** search and the **Trader**'s trade routes (the start's position, your hold and pad, and your limits); the values along a route come back in one answer instead of one per system. The service's code is not public;
 how it works and why it is built that way is on [its own page](https://bahuckel.com/projects/edexo-compare/api).
 
