@@ -40,6 +40,7 @@
 #include "overlay_ps.h"  // kOverlayPs (fxc, build.mjs)
 #include "overlay_vs.h"  // kOverlayVs
 #include "readback.h"
+#include "ready.h"
 
 volatile bool g_overlayBusy = false;
 
@@ -48,6 +49,7 @@ namespace {
 // HUD slots (owner 2026-12-15, spec §13.11): up to 8 pictures, each placed on its own. Slot 1 ([0]) is the file's
 // top-level keys and the only one in the one-panel mode; slot K the `slotK.` keys, drawn while `slotmode = 1`.
 constexpr int kMaxSlots = 8;
+static_assert(kMaxSlots <= kHudLayerSlots);
 struct SlotSet {
   bool present = false;
   UINT shapeW = 2200, shapeH = 1800;             // which surface, by its shape (EDWorld's sizes, at 4K)
@@ -74,6 +76,7 @@ struct Settings {
   int edit = 0;           // the slot with the green dotted outline, 1-based; 0 none
   bool giants = false;    // the gas giant scanner (giants.h); with or without the overlay
   bool gameLight = false;  // every slot as bright as the game's own HUD; `brightness` where that cannot be told
+  bool layerTwice = false;  // behind the game's HUD: each of its draws made twice always (hudlayer.h), to compare
   SlotSet slot[kMaxSlots];
 };
 
@@ -100,13 +103,15 @@ struct Sweep {
 struct Picture {
   std::vector<uint8_t> px;
   UINT w = 0, h = 0;
-  uint64_t version = 0;
+  volatile uint64_t version = 0;  // read without the lock at every draw of the slot; everything else under it
   bool bgra = false;    // the pixels are B,G,R,A (the live feed) rather than R,G,B,A (a file)
   bool premul = false;  // colour already multiplied by alpha (the live feed: Chromium's frames, through MultiplyAsLight)
   bool live = false;    // EDEXO's own frame: a part of it that changed may be written into it (version 5)
   Sweep sweep;          // drawn over a live one
   // What the render thread has not uploaded yet, in pixels, right and bottom past the end.
   UINT left = 0, top = 0, right = 0, bottom = 0;
+  // All of that as textures already (ready.h), in the order it came; empty when any of it is not.
+  std::vector<Ready> ready;
 
   void AllNew() {
     left = top = 0;
@@ -123,6 +128,11 @@ struct Picture {
   }
 };
 Picture g_pic[kMaxSlots];  // a file's picture is slot 1's
+// When the render thread last asked for each slot's picture (GetTickCount64): one nobody draws is not made ready.
+volatile ULONGLONG g_askedAt[kMaxSlots] = {};
+constexpr ULONGLONG kDrawnMs = 250;
+constexpr size_t kMostReady = 8;  // changes waiting for a slot; more: they are handed over as one
+volatile LONG g_madeReady = 0;    // since the last summary, as g_liveFrames
 volatile LONG g_liveWanted = 0;  // the settings say `image = live`: the pipe reader runs
 /*
   Each slot's picture width that puts one texel on one screen pixel, as last measured on the render thread (0 = not
@@ -233,6 +243,7 @@ bool ReadIni(const std::wstring& path, Settings* out) {
     else if (k == L"slotmode") s.slotMode = v == L"1";
     else if (k == L"giants") s.giants = v == L"1";
     else if (k == L"gamelight") s.gameLight = v == L"1";
+    else if (k == L"layer") s.layerTwice = v == L"twice";
     else if (k == L"edit") {
       int e = 0;
       if (swscanf_s(v.c_str(), L"%d", &e) == 1) s.edit = e < 0 ? 0 : e > kMaxSlots ? 0 : e;
@@ -289,16 +300,25 @@ bool ReadAll(HANDLE h, void* buf, DWORD n) {
   return true;
 }
 
+// The textures waiting in `pic` are of no use any more: moved to `old`, to be let go outside the lock.
+void Unready(Picture& pic, std::vector<Ready>& old) {
+  old.insert(old.end(), pic.ready.begin(), pic.ready.end());
+  pic.ready.clear();
+}
+
 void DropPicture() {
+  std::vector<Ready> old;
   AcquireSRWLockExclusive(&g_lock);
   for (Picture& pic : g_pic) {
+    Unready(pic, old);
     pic.px.clear();
     pic.w = pic.h = 0;
     pic.live = false;
     pic.sweep = Sweep{};
-    ++pic.version;
+    pic.version = pic.version + 1;
   }
   ReleaseSRWLockExclusive(&g_lock);
+  ReadyRelease(old);
 }
 
 constexpr UINT kSweepFloats = 12;
@@ -314,7 +334,7 @@ bool SetSweep(UINT slot, UINT colour, const float* f) {
   }
   AcquireSRWLockExclusive(&g_lock);
   g_pic[slot].sweep = s;
-  ++g_pic[slot].version;
+  g_pic[slot].version = g_pic[slot].version + 1;
   ReleaseSRWLockExclusive(&g_lock);
   return true;
 }
@@ -400,30 +420,50 @@ DWORD WINAPI PipeReader(void*) {
       px.resize(bytes);
       if (!ReadAll(h, px.data(), bytes)) break;
       if (flags & kFlagPremul) MultiplyAsLight(px.data(), static_cast<size_t>(at[2]) * at[3]);
+      // Made ready for the render thread before the lock is taken. A picture of another size brings the slot's next texture.
+      std::vector<Ready> old;
+      Ready next;
+      const bool bgra = (flags & kFlagBgra) != 0;
+      AcquireSRWLockShared(&g_lock);
+      const Picture& now = g_pic[slot];
+      const bool fits = now.live && now.w == w && now.h == hh && now.bgra == bgra;
+      ReleaseSRWLockShared(&g_lock);
+      const UINT size[2] = {w, hh};
+      const bool made = (fits || !part) && GetTickCount64() - g_askedAt[slot] < kDrawnMs &&
+                        ReadyMake(px.data(), at[2], at[3], bgra, fits ? nullptr : size, &next);
+      next.x = at[0], next.y = at[1];
       // Only while the settings still say `live`: a frame read after a switch to a file must not cover the file's
       // picture (the worker swaps under the same lock).
       AcquireSRWLockExclusive(&g_lock);
       Picture& pic = g_pic[slot];
       // A part of a picture that is not here (a file's took its place, say): connected anew, EDEXO sends all of it.
       const bool take = g_liveWanted != 0 && (!part || (pic.live && pic.w == w && pic.h == hh));
+      // Kept only while it is all that waits, with what is ready already: else it is handed over from `px`, in one.
+      const bool waits = pic.right > pic.left && pic.ready.empty();
+      const bool keep = take && made && (!part || (!waits && pic.ready.size() < kMostReady));
+      if (take && (!part || !keep)) Unready(pic, old);
+      if (keep) pic.ready.push_back(next);
+      else if (made) old.push_back(next);
       if (take && part) {
         for (UINT y = 0; y < at[3]; ++y)
           memcpy(pic.px.data() + (static_cast<size_t>(at[1] + y) * w + at[0]) * 4, px.data() + static_cast<size_t>(y) * at[2] * 4,
                  static_cast<size_t>(at[2]) * 4);
         pic.PartNew(at[0], at[1], at[2], at[3]);
-        ++pic.version;
+        pic.version = pic.version + 1;
       } else if (take) {
         pic.px.swap(px);
         pic.w = w;
         pic.h = hh;
-        pic.bgra = (flags & kFlagBgra) != 0;
+        pic.bgra = bgra;
         pic.premul = (flags & kFlagPremul) != 0;
         pic.live = true;
         pic.AllNew();
-        ++pic.version;
+        pic.version = pic.version + 1;
       }
       ReleaseSRWLockExclusive(&g_lock);
+      ReadyRelease(old);
       if (!take) break;
+      if (keep) InterlockedIncrement(&g_madeReady);
       InterlockedIncrement(&g_liveFrames);
       ++frames;
       if (!firstOf[slot]) {
@@ -538,8 +578,10 @@ DWORD WINAPI Worker(void*) {
       UINT w = 0, h = 0;
       if (Decode(wic, imgPath, &px, &w, &h)) {  // a picture half written is tried again on the next round
         imgTime = t;
+        std::vector<Ready> old;
         AcquireSRWLockExclusive(&g_lock);
         Picture& pic = g_pic[0];
+        Unready(pic, old);
         pic.px.swap(px);
         pic.w = w;
         pic.h = h;
@@ -547,8 +589,9 @@ DWORD WINAPI Worker(void*) {
         pic.premul = false;
         pic.live = false;
         pic.AllNew();
-        ++pic.version;
+        pic.version = pic.version + 1;
         ReleaseSRWLockExclusive(&g_lock);
+        ReadyRelease(old);
         Log("overlay: picture %ls, %ux%u", imgPath.c_str(), w, h);
       }
     }
@@ -751,29 +794,54 @@ void DropTexture(int k) {
   t.w = t.h = 0;
 }
 
+// What waits for slot k's picture, made ready by the pipe's thread: the card copies it in. False: nothing of the kind.
+bool TakeReady(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k, std::vector<Ready>& parts, UINT w, UINT h, DXGI_FORMAT fmt) {
+  SlotTex& t = r_tex[k];
+  for (const Ready& r : parts)
+    if (r.on != dev) return false;  // for the device before
+  for (Ready& r : parts) {
+    if (!r.whole) continue;
+    DropTexture(k);
+    t.tex = r.whole;
+    t.srv = r.view;
+    r.whole = nullptr;
+    r.view = nullptr;
+    t.tex->GetDesc(&t.desc);
+    t.mips = true;
+    Log("overlay: slot %d's picture %ux%u, %u mip levels, made ahead", k + 1, w, h, t.desc.MipLevels);
+  }
+  if (!t.tex || !t.mips || t.desc.Width != w || t.desc.Height != h || t.desc.Format != fmt) return false;
+  for (const Ready& r : parts) ctx->CopySubresourceRegion(t.tex, 0, r.x, r.y, 0, r.part, 0, nullptr);
+  ctx->GenerateMips(t.srv);
+  return true;
+}
+
 // Slot k's picture on the GPU, brought up to date: written into the texture there is when its size and channel order
 // are the same (a live frame), made again when not.
 bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
   SlotTex& t = r_tex[k];
   Picture& pic = g_pic[k];
-  AcquireSRWLockShared(&g_lock);
-  const bool same = pic.version == t.version;
-  ReleaseSRWLockShared(&g_lock);
-  if (same) return t.srv != nullptr;
-  AcquireSRWLockExclusive(&g_lock);  // what waits is taken here
+  ReadyFor(dev);
+  g_askedAt[k] = GetTickCount64();
+  if (pic.version == t.version) return t.srv != nullptr;
+  if (!TryAcquireSRWLockExclusive(&g_lock)) return t.srv != nullptr;  // being written: the frame never waits for it
   t.version = pic.version;
+  std::vector<Ready> parts;
+  parts.swap(pic.ready);
   if (!pic.w) {
     ReleaseSRWLockExclusive(&g_lock);
+    ReadyRelease(parts);
     DropTexture(k);
     return false;
   }
-  // _SRGB: its levels are averaged, and it is read, as light (light.h).
-  const DXGI_FORMAT fmt = pic.bgra ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+  const DXGI_FORMAT fmt = PictureFormat(pic.bgra);
   t.premul = pic.premul;
   t.sweep = pic.live ? pic.sweep : Sweep{};
   bool ok = false;
   if (t.tex && pic.right <= pic.left) {
     ok = true;  // the sweep alone is another one
+  } else if (!parts.empty() && TakeReady(dev, ctx, k, parts, pic.w, pic.h, fmt)) {
+    ok = true;
   } else if (t.tex && t.mips && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {
     const D3D11_BOX box{pic.left, pic.top, 0, pic.right, pic.bottom, 1};
     ctx->UpdateSubresource(t.tex, 0, &box, pic.px.data() + (static_cast<size_t>(pic.top) * pic.w + pic.left) * 4, pic.w * 4, 0);
@@ -790,37 +858,23 @@ bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
     }
   } else {
     DropTexture(k);
-    D3D11_TEXTURE2D_DESC td{};
-    td.Width = pic.w;
-    td.Height = pic.h;
-    td.ArraySize = 1;
-    td.Format = fmt;
-    td.SampleDesc.Count = 1;
-    // The mip chain: a default texture the GPU shrinks itself (GenerateMips), filled from each frame.
-    UINT support = 0;
-    if (SUCCEEDED(dev->CheckFormatSupport(fmt, &support)) && (support & D3D11_FORMAT_SUPPORT_MIP_AUTOGEN) &&
-        (support & D3D11_FORMAT_SUPPORT_RENDER_TARGET)) {
-      td.MipLevels = 0;  // every level down to 1x1
-      td.Usage = D3D11_USAGE_DEFAULT;
-      td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-      td.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
-      if (SUCCEEDED(dev->CreateTexture2D(&td, nullptr, &t.tex)) && SUCCEEDED(dev->CreateShaderResourceView(t.tex, nullptr, &t.srv))) {
-        t.tex->GetDesc(&t.desc);
-        t.mips = true;
-        ctx->UpdateSubresource(t.tex, 0, nullptr, pic.px.data(), pic.w * 4, 0);
-        ctx->GenerateMips(t.srv);
-        ok = true;
-        Log("overlay: slot %d's picture %ux%u, %u mip levels", k + 1, pic.w, pic.h, t.desc.MipLevels);
-      } else {
-        DropTexture(k);
-      }
-    }
-    if (!ok) {
-      td.MipLevels = 1;
+    if (MakeMipTexture(dev, pic.w, pic.h, fmt, &t.tex, &t.srv)) {
+      t.tex->GetDesc(&t.desc);
+      t.mips = true;
+      ctx->UpdateSubresource(t.tex, 0, nullptr, pic.px.data(), pic.w * 4, 0);
+      ctx->GenerateMips(t.srv);
+      ok = true;
+      Log("overlay: slot %d's picture %ux%u, %u mip levels", k + 1, pic.w, pic.h, t.desc.MipLevels);
+    } else {
+      D3D11_TEXTURE2D_DESC td{};
+      td.Width = pic.w;
+      td.Height = pic.h;
+      td.MipLevels = td.ArraySize = 1;
+      td.Format = fmt;
+      td.SampleDesc.Count = 1;
       td.Usage = D3D11_USAGE_DYNAMIC;
       td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
       td.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-      td.MiscFlags = 0;
       D3D11_SUBRESOURCE_DATA init{pic.px.data(), pic.w * 4, 0};
       if (SUCCEEDED(dev->CreateTexture2D(&td, &init, &t.tex)) && SUCCEEDED(dev->CreateShaderResourceView(t.tex, nullptr, &t.srv))) {
         t.desc = td;
@@ -839,6 +893,7 @@ bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
     pic.right = pic.left;  // nothing waits any more
   }
   ReleaseSRWLockExclusive(&g_lock);
+  ReadyRelease(parts);
   return ok && t.srv != nullptr;
 }
 
@@ -1001,6 +1056,23 @@ void Save(ID3D11DeviceContext* c, Saved& s) {
   c->OMGetDepthStencilState(&s.dss, &s.ref);
 }
 
+void Release(Saved& s) {
+  Rel(s.il);
+  Rel(s.vs);
+  Rel(s.ps);
+  Rel(s.gs);
+  Rel(s.hs);
+  Rel(s.ds);
+  for (auto*& v : s.srv) Rel(v);
+  Rel(s.samp);
+  Rel(s.pscb);
+  Rel(s.rs);
+  for (auto*& v : s.rtv) Rel(v);
+  Rel(s.dsv);
+  Rel(s.bs);
+  Rel(s.dss);
+}
+
 void Restore(ID3D11DeviceContext* c, Saved& s) {
   c->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, s.rtv, s.dsv);  // our target off before the surface is
   c->OMSetBlendState(s.bs, s.factor, s.mask);                                     // bound for reading again
@@ -1018,20 +1090,7 @@ void Restore(ID3D11DeviceContext* c, Saved& s) {
   c->VSSetShader(s.vs, nullptr, 0);
   c->IASetPrimitiveTopology(s.topo);
   c->IASetInputLayout(s.il);
-  Rel(s.il);
-  Rel(s.vs);
-  Rel(s.ps);
-  Rel(s.gs);
-  Rel(s.hs);
-  Rel(s.ds);
-  for (auto*& v : s.srv) Rel(v);
-  Rel(s.samp);
-  Rel(s.pscb);
-  Rel(s.rs);
-  for (auto*& v : s.rtv) Rel(v);
-  Rel(s.dsv);
-  Rel(s.bs);
-  Rel(s.dss);
+  Release(s);
 }
 
 // ---- B2: the picture as a panel of its own (`place = panel`) -------------------------------------------------------------
@@ -1583,10 +1642,16 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   if (p.gameLight) GameLightNote(c);
   Saved s;
   Save(c, s);
+  // The game's own target, for which the HUD's layer may stand (hudlayer.h). A slot in front goes where the HUD goes.
+  ID3D11RenderTargetView* const game = HudLayerStandsFor(s.rtv[0]);
+  ID3D11RenderTargetView* into = s.rtv[0];
+  // Behind the game's HUD: what it has drawn of it so far; null (nothing yet, or no layer here) is in front, as without.
+  ID3D11ShaderResourceView* hud = nullptr;
+  if (p.behind && !HudLayerSlot(p.slot, s.rtv[0], &into, &hud)) return Release(s);
   DXGI_FORMAT target = DXGI_FORMAT_UNKNOWN;
-  if (s.rtv[0]) {
+  if (game) {
     D3D11_RENDER_TARGET_VIEW_DESC rd{};
-    s.rtv[0]->GetDesc(&rd);
+    game->GetDesc(&rd);
     target = rd.Format;
   }
   const bool linear = p.colour == 1 || (p.colour == 0 && LinearTarget(target));
@@ -1595,8 +1660,6 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
         linear ? "linear light" : "screen colours");
     r_targetLogged = target;
   }
-  // Behind the game's HUD: what it has drawn of it so far; null (nothing yet, or no layer here) is in front, as without.
-  ID3D11ShaderResourceView* hud = p.behind ? HudLayerFor(s.rtv[0]) : nullptr;
   ID3D11Buffer* vb1 = nullptr;
   UINT stride1 = 0, off1 = 0;
   c->IAGetVertexBuffers(1, 1, &vb1, &stride1, &off1);
@@ -1621,13 +1684,13 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   c->PSSetSamplers(0, 1, &r_samp);
   c->PSSetConstantBuffers(0, 1, &r_look);
   c->RSSetState(r_rsPanel);
-  const bool shows = AlphaShows(s.bs), premul = tex.premul || hud;
+  const bool shows = game == s.rtv[0] && AlphaShows(s.bs), premul = tex.premul || hud;
   if (shows && !r_showsLogged) Log("overlay: another mod draws the game's HUD into a layer of its own: blended to suit it");
   r_showsLogged = r_showsLogged || shows;
   c->OMSetBlendState(shows ? (premul ? r_blendPremulShows : r_blendShows) : premul ? r_blendPremul : r_blend, nullptr, 0xFFFFFFFF);
-  c->OMSetRenderTargets(1, &s.rtv[0], s.dsv);  // the game's colour target and depth, the panel's own depth test
+  c->OMSetRenderTargets(1, &into, s.dsv);  // the game's colour target and depth, the panel's own depth test
   c->DrawInstanced(4, 1, 0, p.instance);
-  Measure(c, p, s.rtv[0]);
+  Measure(c, p, into);
   c->IASetVertexBuffers(1, 1, &vb1, &stride1, &off1);
   if (vb1) vb1->Release();
   Restore(c, s);
@@ -1716,14 +1779,20 @@ void Grow(Settings& s, LONG thousandths) {
 
 // Whether a slot that shows something goes behind the game's HUD: only then is the HUD drawn into its layer.
 bool r_layerWanted = false;
+// Not in the target's place: the outline of the slot being edited stays in front, and a developer may ask for it.
+bool r_layerTwice = false;
 
-void WantLayer(const Settings& s) {
-  bool want = false;
+void WantLayer(ID3D11DeviceContext* ctx, const Settings& s) {
+  bool want = false, outline = false;
   if (s.on && (s.panel || s.slotMode))
     for (int k = 0; k < (s.slotMode ? kMaxSlots : 1); ++k)
-      if (s.slot[k].present && s.slot[k].behind && r_tex[k].w) want = true;
-  if (r_layerWanted && !want) HudLayerDrop();
+      if (s.slot[k].present && s.slot[k].behind && r_tex[k].w) {
+        want = true;
+        outline = outline || s.edit == k + 1;
+      }
+  if (r_layerWanted && !want) HudLayerDrop(ctx);
   r_layerWanted = want;
+  r_layerTwice = s.layerTwice || outline;
 }
 
 }  // namespace
@@ -1834,8 +1903,8 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
     }
     if (game) game->Release();
   }
-  WantLayer(s);
-  if (r_layerWanted && r_shown > 0.0f) HudLayerOpen(ctx);
+  WantLayer(ctx, s);
+  if (r_layerWanted && r_shown > 0.0f) HudLayerOpen(ctx, r_layerTwice);
   g_overlayBusy = false;
   return swapped;
 }
@@ -1872,6 +1941,7 @@ void OverlayForgetDevice() {
     for (SurfaceMeshes* m : *r_surfaces) delete m;
     r_surfaces->clear();
   }
+  ReadyForget();
   HudLayerForget();
   GameLightForgetDevice();
 }
@@ -1879,7 +1949,7 @@ void OverlayForgetDevice() {
 void OverlayBeforeHudPicture(ID3D11DeviceContext* ctx) {
   if (!r_layerWanted || r_shown <= 0.0f) return;
   g_overlayBusy = true;
-  HudLayerOpen(ctx);
+  HudLayerOpen(ctx, r_layerTwice);
   g_overlayBusy = false;
 }
 
@@ -1887,6 +1957,7 @@ void OverlayAfterPanelDraw(ID3D11DeviceContext* ctx) {
   if (r_pendCount) {
     g_overlayBusy = true;
     for (int i = 0; i < r_pendCount; ++i) DrawAnchored(ctx, r_pend[i]);
+    if (r_layerWanted) HudLayerSlotsDrawn(ctx);
     g_overlayBusy = false;
     r_draws += static_cast<uint64_t>(r_pendCount);
     r_pendCount = 0;
@@ -1903,9 +1974,9 @@ LONG OverlayDumpRound() { return g_dumpRound; }
 bool OverlayDumpWanted() { return g_dumpWanted != 0; }
 
 void OverlayLogStats(bool log) {
-  const LONG frames = InterlockedExchange(&g_liveFrames, 0);
+  const LONG frames = InterlockedExchange(&g_liveFrames, 0), ready = InterlockedExchange(&g_madeReady, 0);
   if (log && (r_draws || frames))
-    Log("  overlay: %llu panel draws with the picture, %ld live frames from EDEXO", r_draws, frames);
+    Log("  overlay: %llu panel draws with the picture, %ld live frames from EDEXO, %ld of them made ahead", r_draws, frames, ready);
   HudLayerLogStats(log);
   r_draws = 0;
 }

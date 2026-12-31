@@ -174,6 +174,11 @@ using SetTargetsUavs_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID
                                                   ID3D11DepthStencilView*, UINT, UINT,
                                                   ID3D11UnorderedAccessView* const*, const UINT*);
 using SetViewports_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, const D3D11_VIEWPORT*);
+// The HUD's layer (hudlayer.h): what would find it in the target's place.
+using SetBlend_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11BlendState*, const FLOAT*, UINT);
+using ClearTarget_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11RenderTargetView*, const FLOAT*);
+using RunList_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11CommandList*, BOOL);
+using ClearState_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*);
 // The game's HUD colour (guicolour.h): the constants it hands over.
 using Map_t = HRESULT(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, D3D11_MAP, UINT,
                                           D3D11_MAPPED_SUBRESOURCE*);
@@ -193,13 +198,17 @@ constexpr int kSlotDrawIndexedInstanced = 20;
 constexpr int kSlotDrawInstanced = 21;
 constexpr int kSlotOMSetRenderTargets = 33;
 constexpr int kSlotOMSetRenderTargetsAndUavs = 34;
+constexpr int kSlotOMSetBlendState = 35;
 constexpr int kSlotDrawIndexedInstancedIndirect = 39;
 constexpr int kSlotDrawInstancedIndirect = 40;
 constexpr int kSlotRSSetViewports = 44;
 constexpr int kSlotCopySubresourceRegion = 46;
 constexpr int kSlotCopyResource = 47;
 constexpr int kSlotUpdateSubresource = 48;
+constexpr int kSlotClearRenderTargetView = 50;
 constexpr int kSlotGenerateMips = 54;
+constexpr int kSlotExecuteCommandList = 58;
+constexpr int kSlotClearState = 110;
 
 /*
   A live copy of an object's vtable (EDVR's "LiveCopy", as EDWorld describes it). Windows' d3d11 rewrites the draw
@@ -480,7 +489,8 @@ bool GuardDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   __try {
     return OnDraw(ctx, indexCount, instances);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
-    g_overlayBusy = false;  // else every hook stays off for the session (review 2026-12-18)
+    g_overlayBusy = false;  // else every hook stays off for the session
+    HudLayerLost(ctx);
     Fault("draw");
     return false;
   }
@@ -491,6 +501,7 @@ void GuardAfterDraw(ID3D11DeviceContext* ctx) {
     OverlayAfterPanelDraw(ctx);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     g_overlayBusy = false;
+    HudLayerLost(ctx);
     Fault("after draw");
   }
 }
@@ -499,8 +510,7 @@ bool GuardLayerBegin(ID3D11DeviceContext* ctx) {
   __try {
     return HudLayerBegin(ctx);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
-    g_overlayBusy = false;
-    g_hudLayerOpen = false;
+    HudLayerLost(ctx);
     Fault("HUD layer");
     return false;
   }
@@ -510,9 +520,41 @@ void GuardLayerEnd(ID3D11DeviceContext* ctx) {
   __try {
     HudLayerEnd(ctx);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
-    g_overlayBusy = false;
-    g_hudLayerOpen = false;
+    HudLayerLost(ctx);
     Fault("HUD layer, after");
+  }
+}
+
+ID3D11RenderTargetView* GuardLayerTargets(ID3D11DeviceContext* ctx, UINT n, ID3D11RenderTargetView* const* rtv, bool more) {
+  __try {
+    return HudLayerTargets(ctx, n, rtv, more);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    HudLayerLost(ctx);
+    Fault("HUD layer, targets");
+    return nullptr;
+  }
+}
+
+ID3D11BlendState* GuardLayerBlending(ID3D11DeviceContext* ctx, ID3D11BlendState* state, const float* factor, UINT mask) {
+  __try {
+    return HudLayerBlending(ctx, state, factor, mask);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    HudLayerLost(ctx);
+    Fault("HUD layer, blending");
+    return state;
+  }
+}
+
+// Something of the game's that the layer may stand in the way of (hudlayer.h).
+enum class LayerNews { kMisfit, kTouched, kCleared };
+void GuardLayerNews(ID3D11DeviceContext* ctx, LayerNews what, ID3D11Resource* res, ID3D11RenderTargetView* rtv) {
+  __try {
+    if (what == LayerNews::kMisfit) HudLayerMisfit(ctx);
+    else if (what == LayerNews::kTouched) HudLayerTouched(ctx, res);
+    else HudLayerCleared(ctx, rtv);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    HudLayerLost(ctx);
+    Fault("HUD layer, on the way");
   }
 }
 
@@ -547,8 +589,16 @@ void STDMETHODCALLTYPE H_VSSetShader(ID3D11DeviceContext* ctx, ID3D11VertexShade
 // The game wrote a resource on its own context (the texture fix makes a clean copy of it again).
 inline bool Tw(ID3D11DeviceContext* ctx) { return !g_overlayBusy && !g_off && Mine(ctx); }
 
+// A draw the HUD's layer cannot take in the target's place: the target is put back first (hudlayer.h).
+inline void Unfit(ID3D11DeviceContext* ctx) {
+  if (g_hudMisfit && Tw(ctx)) GuardLayerNews(ctx, LayerNews::kMisfit, nullptr, nullptr);
+}
+
 // Whether this draw of the game's is made once more, into the HUD's layer, just before its own (hudlayer.h).
-inline bool Layer(ID3D11DeviceContext* ctx) { return g_hudLayerOpen && Tw(ctx) && GuardLayerBegin(ctx); }
+inline bool Layer(ID3D11DeviceContext* ctx) {
+  Unfit(ctx);
+  return g_hudLayerOpen && Tw(ctx) && GuardLayerBegin(ctx);
+}
 
 // The texture fix (texfix.h) at a draw of one of its pixel shaders: whether its textures were swapped.
 inline bool Tf(ID3D11DeviceContext* ctx) {
@@ -675,6 +725,7 @@ HRESULT STDMETHODCALLTYPE H_CreatePS(ID3D11Device* dev, const void* code, SIZE_T
 void STDMETHODCALLTYPE H_DrawIndexedInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
   Aa(ctx, true, ~0u, 1);
   const bool tf = Tf(ctx);
+  Unfit(ctx);
   Orig<DrawIndirect_t>(ctx, kSlotDrawIndexedInstancedIndirect)(ctx, buf, offset);
   if (tf) TexFixAfter(ctx);
 }
@@ -682,8 +733,15 @@ void STDMETHODCALLTYPE H_DrawIndexedInstancedIndirect(ID3D11DeviceContext* ctx, 
 void STDMETHODCALLTYPE H_DrawInstancedIndirect(ID3D11DeviceContext* ctx, ID3D11Buffer* buf, UINT offset) {
   Aa(ctx, false, ~0u, 1);
   const bool tf = Tf(ctx);
+  Unfit(ctx);
   Orig<DrawIndirect_t>(ctx, kSlotDrawInstancedIndirect)(ctx, buf, offset);
   if (tf) TexFixAfter(ctx);
+}
+
+inline void LayerCopy(ID3D11DeviceContext* ctx, ID3D11Resource* dst, ID3D11Resource* src) {
+  if (!g_hudRun) return;
+  GuardLayerNews(ctx, LayerNews::kTouched, src, nullptr);
+  GuardLayerNews(ctx, LayerNews::kTouched, dst, nullptr);
 }
 
 void STDMETHODCALLTYPE H_CopySubresourceRegion(ID3D11DeviceContext* ctx, ID3D11Resource* dst, UINT dstSub, UINT x,
@@ -691,6 +749,7 @@ void STDMETHODCALLTYPE H_CopySubresourceRegion(ID3D11DeviceContext* ctx, ID3D11R
   if (Tw(ctx)) {
     TexFixWritten(dst);
     if (g_aaLive && !box) AaBeforeCopy(ctx, src);
+    LayerCopy(ctx, dst, src);
   }
   Orig<CopyRegion_t>(ctx, kSlotCopySubresourceRegion)(ctx, dst, dstSub, x, y, z, src, srcSub, box);
 }
@@ -699,6 +758,7 @@ void STDMETHODCALLTYPE H_CopyResource(ID3D11DeviceContext* ctx, ID3D11Resource* 
   if (Tw(ctx)) {
     TexFixWritten(dst);
     if (g_aaLive) AaBeforeCopy(ctx, src);
+    LayerCopy(ctx, dst, src);
   }
   Orig<CopyResource_t>(ctx, kSlotCopyResource)(ctx, dst, src);
 }
@@ -717,6 +777,7 @@ void STDMETHODCALLTYPE H_GenerateMips(ID3D11DeviceContext* ctx, ID3D11ShaderReso
     ID3D11Resource* r = nullptr;
     v->GetResource(&r);
     TexFixWritten(r);
+    if (g_hudRun) GuardLayerNews(ctx, LayerNews::kTouched, r, nullptr);
     if (r) r->Release();
   }
   Orig<GenerateMips_t>(ctx, kSlotGenerateMips)(ctx, v);
@@ -735,18 +796,55 @@ void STDMETHODCALLTYPE H_Unmap(ID3D11DeviceContext* ctx, ID3D11Resource* res, UI
   Orig<Unmap_t>(ctx, kSlotUnmap)(ctx, res, sub);
 }
 
-// ---- the antialiasing's hooks -----------------------------------------------------------------------------------------
+// ---- the antialiasing's hooks, and the HUD's layer's ---------------------------------------------------------------------
+// The targets to set: the game's, or with the HUD's layer in the place of the first, when the game sets that one again in
+// the middle of its HUD.
+struct Targets {
+  ID3D11RenderTargetView* other[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT];
+  ID3D11RenderTargetView* const* set;
+  Targets(ID3D11DeviceContext* ctx, UINT n, ID3D11RenderTargetView* const* rtv, bool more) : set(rtv) {
+    if (!(g_hudRun || g_hudStood) || !Tw(ctx)) return;
+    ID3D11RenderTargetView* const first = GuardLayerTargets(ctx, n, rtv, more);
+    if (!first || n > D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT) return;
+    std::copy_n(rtv, n, other);
+    other[0] = first;
+    set = other;
+  }
+};
+
 void STDMETHODCALLTYPE H_OMSetRenderTargets(ID3D11DeviceContext* ctx, UINT n, ID3D11RenderTargetView* const* rtv,
                                             ID3D11DepthStencilView* dsv) {
-  Orig<SetTargets_t>(ctx, kSlotOMSetRenderTargets)(ctx, n, rtv, dsv);
+  const Targets t(ctx, n, rtv, false);
+  Orig<SetTargets_t>(ctx, kSlotOMSetRenderTargets)(ctx, n, t.set, dsv);
   if (g_aaLive && Tw(ctx)) AaTargets(ctx, n, rtv, dsv);
 }
 
 void STDMETHODCALLTYPE H_OMSetRenderTargetsAndUavs(ID3D11DeviceContext* ctx, UINT n, ID3D11RenderTargetView* const* rtv,
                                                    ID3D11DepthStencilView* dsv, UINT uavStart, UINT uavs,
                                                    ID3D11UnorderedAccessView* const* uav, const UINT* counts) {
-  Orig<SetTargetsUavs_t>(ctx, kSlotOMSetRenderTargetsAndUavs)(ctx, n, rtv, dsv, uavStart, uavs, uav, counts);
+  const Targets t(ctx, n, rtv, true);  // never the layer: a buffer may be written beside it
+  Orig<SetTargetsUavs_t>(ctx, kSlotOMSetRenderTargetsAndUavs)(ctx, n, t.set, dsv, uavStart, uavs, uav, counts);
   if (g_aaLive && Tw(ctx)) AaTargets(ctx, n, rtv, dsv);
+}
+
+void STDMETHODCALLTYPE H_OMSetBlendState(ID3D11DeviceContext* ctx, ID3D11BlendState* state, const FLOAT* factor, UINT mask) {
+  if (g_hudOnce && Tw(ctx)) state = GuardLayerBlending(ctx, state, factor, mask);
+  Orig<SetBlend_t>(ctx, kSlotOMSetBlendState)(ctx, state, factor, mask);
+}
+
+void STDMETHODCALLTYPE H_ClearRenderTargetView(ID3D11DeviceContext* ctx, ID3D11RenderTargetView* rtv, const FLOAT* colour) {
+  if (g_hudRun && rtv && Tw(ctx)) GuardLayerNews(ctx, LayerNews::kCleared, nullptr, rtv);
+  Orig<ClearTarget_t>(ctx, kSlotClearRenderTargetView)(ctx, rtv, colour);
+}
+
+void STDMETHODCALLTYPE H_ExecuteCommandList(ID3D11DeviceContext* ctx, ID3D11CommandList* list, BOOL restore) {
+  if (g_hudRun && Tw(ctx)) GuardLayerNews(ctx, LayerNews::kCleared, nullptr, nullptr);
+  Orig<RunList_t>(ctx, kSlotExecuteCommandList)(ctx, list, restore);
+}
+
+void STDMETHODCALLTYPE H_ClearState(ID3D11DeviceContext* ctx) {
+  if (g_hudRun && Tw(ctx)) GuardLayerNews(ctx, LayerNews::kCleared, nullptr, nullptr);
+  Orig<ClearState_t>(ctx, kSlotClearState)(ctx);
 }
 
 void STDMETHODCALLTYPE H_RSSetViewports(ID3D11DeviceContext* ctx, UINT n, const D3D11_VIEWPORT* vp) {
@@ -839,6 +937,10 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
       {kSlotOMSetRenderTargets, reinterpret_cast<void*>(&H_OMSetRenderTargets)},
       {kSlotOMSetRenderTargetsAndUavs, reinterpret_cast<void*>(&H_OMSetRenderTargetsAndUavs)},
       {kSlotRSSetViewports, reinterpret_cast<void*>(&H_RSSetViewports)},
+      {kSlotOMSetBlendState, reinterpret_cast<void*>(&H_OMSetBlendState)},
+      {kSlotClearRenderTargetView, reinterpret_cast<void*>(&H_ClearRenderTargetView)},
+      {kSlotExecuteCommandList, reinterpret_cast<void*>(&H_ExecuteCommandList)},
+      {kSlotClearState, reinterpret_cast<void*>(&H_ClearState)},
       {kSlotMap, reinterpret_cast<void*>(&H_Map)},
       {kSlotUnmap, reinterpret_cast<void*>(&H_Unmap)},
   };
@@ -851,7 +953,8 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
                             "Device (CreateInputLayout, CreateVertexShader; texture fix: CreatePixelShader)");
   void** ctxCopy = LiveCopy(immediate, kContextSlots, ctxHooks.data(), static_cast<int>(ctxHooks.size()),
                             "Context (VSSetShader, Draw x4; texture fix: PSSetShader, indirect draws, copies, updates, "
-                            "mips; antialiasing: targets, viewports; HUD colour: maps)");
+                            "mips; antialiasing: targets, viewports; HUD colour: maps; HUD layer: blending, clears, "
+                            "command lists)");
   if (!devCopy || !ctxCopy) {
     Log("  not watched (a table could not be copied)");
     return;

@@ -101,7 +101,7 @@ StateMap StateOf(ID3D11DeviceContext* c) {
 // `draw` makes one panel draw of the game's with a slot after it, `bind` the state for it. Over a second, so that the
 // slot is measured more than once in it.
 template <typename Bind, typename Draw>
-void StateTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, Bind bind, Draw draw) {
+void StateTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, Bind bind, Draw draw, bool over = false) {
   const float zero[16] = {};
   ID3D11Buffer* odd = MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, zero, sizeof(zero));
   D3D11_SAMPLER_DESC sd{};
@@ -112,6 +112,12 @@ void StateTest(ID3D11Device* dev, ID3D11DeviceContext* ctx, Bind bind, Draw draw
   D3D11_BLEND_DESC bd{};
   bd.IndependentBlendEnable = TRUE;
   bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+  if (over) {  // laid over what is there, as the game's panels are
+    bd.RenderTarget[0].BlendEnable = TRUE;
+    bd.RenderTarget[0].SrcBlend = bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    bd.RenderTarget[0].DestBlend = bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    bd.RenderTarget[0].BlendOp = bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+  }
   ID3D11BlendState* blend = nullptr;
   dev->CreateBlendState(&bd, &blend);
   D3D11_DEPTH_STENCIL_DESC dd{};
