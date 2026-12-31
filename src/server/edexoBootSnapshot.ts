@@ -4,6 +4,7 @@
   the Colonize HUD hook and the commander watch.
 */
 import path from "node:path";
+import { createBodyKeys, settleBodyFocus, stepBodyFocus } from "./bodyFocus.js";
 import { createBodyOrder } from "./bodyOrder.js";
 import { createBookmarksService } from "./bookmarks.js";
 import { createGreenGiantMarks } from "./greenGiants.js";
@@ -95,6 +96,7 @@ export function createSnapshotAndPush(ctx: BootContext): void {
       );
       if (ctx.journal.rebuilding()) snap.journalRebuilding = true;
       perfTime("snap.bodyOrder", () => bodyOrder.apply(snap));
+      settleBodyFocus(store, snap);
       // What the journal store does not hold: notices, the NSP card, the neutron route, the FSD, bookmarks (snapshotExtras.ts).
       addSnapshotExtras(snap, { store, notices, neutronLive, shipHere, bookmarks, commanderWatch, mainStarTypeOf });
       // The system on show, filled in from Spansh where his own scans lack bodies (owner 2026-12-05; remoteSystemView.ts:
@@ -105,6 +107,9 @@ export function createSnapshotAndPush(ctx: BootContext): void {
       return snap;
     });
   ctx.getSnapshot = getSnapshot;
+  ctx.bodyKeys = createBodyKeys((dir) => {
+    if (stepBodyFocus(store, getSnapshot(), dir)) ctx.pushFlush();
+  });
 
   // "Import Spansh export" from the launcher (importDumpJob.ts).
   ctx.importDump = createImportDumpJob();

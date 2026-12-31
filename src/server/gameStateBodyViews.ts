@@ -61,14 +61,13 @@ export function journalBioBodies(s: GameStateStore, focus: number): BodyExoState
   });
 }
 
-/** Exo-Candidates overlay: the tab the client selected, else the body landed on. */
-export function resolveExoOverlayFocusBodyKey(s: GameStateStore): string | null {
-  const pick = s.uiSelectedBodyKey ?? s.overlayTouchdownBodyKey;
-  if (!pick) return null;
+/** Whether this body is one of the system on show. */
+export function bodyIsHere(s: GameStateStore, key: string | null): key is string {
   const focus = s.viewingSystemAddress ?? s.currentSystemAddress;
-  if (focus === null) return null;
-  const raw = s.bodies.get(pick);
-  if (!raw || raw.systemAddress !== focus) return null;
-  if (systemAddressOfBodyKey(pick) !== focus) return null;
-  return pick;
+  return key !== null && focus !== null && systemAddressOfBodyKey(key) === focus && s.bodies.get(key)?.systemAddress === focus;
+}
+
+/** The HUD's species list: the body that is open (server/bodyFocus.ts), else the one landed on; neither from a system left behind. */
+export function resolveExoOverlayFocusBodyKey(s: GameStateStore): string | null {
+  return [s.uiSelectedBodyKey, s.overlayTouchdownBodyKey].find((k) => bodyIsHere(s, k)) ?? null;
 }

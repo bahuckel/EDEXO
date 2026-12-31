@@ -1035,12 +1035,23 @@ html.hud-type--title .hud-section--credit-bottom .hud-head {
   fill: none;
   opacity: 0.55;
 }
-/* The sweep lives in the static layer and is never rebuilt, so its rotation stays continuous. */
+/*
+  The sweep lives in the static layer and is never rebuilt, so its rotation stays continuous. Thirty steps a second, not
+  one for each of the screen's frames: each step has the graphics card draw the window anew, beside the game.
+*/
 .minimap-sweep {
   fill: url(#hudSweepGrad);
   opacity: 0.8;
   transform-origin: 0 0;
-  animation: hudRadarSweep 4s linear infinite;
+  animation: hudRadarSweep 4s steps(120) infinite;
+}
+/* The cockpit's page is painted thirty times a second as it is: steps of its own would miss every other one. */
+html.cockpit .minimap-sweep {
+  animation-timing-function: linear;
+}
+/* The game turns it (cockpitSweep.ts). */
+html.cockpit--sweep .minimap-sweep {
+  display: none;
 }
 /*
   Folded shut (off a surface): nothing of the radar shows, so its sweep stops instead of keeping the window drawing at
@@ -2367,8 +2378,8 @@ html.cockpit .row .k small {
 }
 /*
   Every change here is a new picture for the game, so what blinks does it in steps: about eight a second instead of
-  thirty. The radar's sweep is not among them: in steps the whole radar looked slow, and of a picture only the part that
-  changed is sent (electron/hudCockpit.cjs, changedPart).
+  thirty. The radar's sweep is not among them: the game turns it (cockpitSweep.ts), and with an older DLL such steps made
+  the whole radar look slow.
 */
 html.cockpit :is(.jump__tri, .minimap-hint, .hop__fuel--red) {
   animation-timing-function: steps(4);

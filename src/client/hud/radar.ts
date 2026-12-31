@@ -42,6 +42,9 @@ export function fmtRadarDistance(m: number): string {
 }
 
 export const MAP_R = 100;
+/** The sweep: how solid it is at the rim (times hud.css .minimap-sweep's opacity), and how long a turn takes (hud.css too). */
+export const SWEEP_ALPHA = 0.28;
+export const SWEEP_TURN_S = 4;
 /*
   The radar has two layers. The rim, rings, crosshair and the rotating sweep never change and are
   built once; only the world (marks, ticks, North) is rebuilt on each snapshot. Rebuilding the whole
@@ -54,7 +57,9 @@ function radarStatic(svg: RadarSvg): void {
   svg.innerHTML =
     '<defs><linearGradient id="hudSweepGrad" x1="0" y1="0" x2="1" y2="0">' +
     '<stop offset="0" stop-color="currentColor" stop-opacity="0"/>' +
-    '<stop offset="1" stop-color="currentColor" stop-opacity="0.28"/></linearGradient>' +
+    '<stop offset="1" stop-color="currentColor" stop-opacity="' +
+    SWEEP_ALPHA +
+    '"/></linearGradient>' +
     // The sample rings stop at the rim: a ring round a plant out of range still shows its near edge.
     '<clipPath id="' +
     svg.__clipId +
@@ -86,7 +91,7 @@ function radarStatic(svg: RadarSvg): void {
     '" x2="0" y2="' +
     MAP_R +
     '" />' +
-    '<path class="minimap-sweep" style="color:var(--hud)" d="M0,0 L' +
+    '<path class="minimap-sweep" d="M0,0 L' +
     MAP_R +
     ",0 A" +
     MAP_R +

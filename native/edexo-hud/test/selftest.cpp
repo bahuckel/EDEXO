@@ -256,6 +256,7 @@ struct SlotPipe {
   HANDLE done = nullptr;
   HANDLE away = nullptr, back = nullptr;
   HANDLE size = nullptr;  // then: the panels at 1.33 times their size, and as set again
+  HANDLE sweep = nullptr;  // then: a radar's sweep over slot 1 (version 6), and none
   HANDLE part = nullptr;  // then: slot 1's left quarter red and its right one blue (version 5); a part of another picture
   UINT hello[2] = {};
   bool gotHello = false;
@@ -289,6 +290,16 @@ DWORD WINAPI SlotPipeServer(void* arg) {
     if (WaitForMultipleObjects(2, next, FALSE, 8 * kWaitMs) != WAIT_OBJECT_0 + 1) break;
     const UINT say[6] = {0x48584445u, 4, thousandths, 0, 0, 0};
     WriteFile(sp->pipe, say, sizeof(say), &wrote, nullptr);
+  }
+  for (const bool on : {true, false}) {
+    const HANDLE next[2] = {sp->done, sp->sweep};
+    if (WaitForMultipleObjects(2, next, FALSE, 8 * kWaitMs) != WAIT_OBJECT_0 + 1) break;
+    // Its middle that of the picture (8 x 4: half a width across, a quarter down), its rim a quarter of the width away;
+    // white, solid at the rim; a turn in 2 s, 2 steps a second.
+    const UINT say[6] = {0x48584445u, 6, 0, 0, 0xFFFFFF, on ? 48u : 0u};
+    const float where[12] = {4, 0, -2, 0, 4, -1, 0, 0, 1, 2, 2, 1};
+    WriteFile(sp->pipe, say, sizeof(say), &wrote, nullptr);
+    if (on) WriteFile(sp->pipe, where, sizeof(where), &wrote, nullptr);
   }
   for (const UINT wide : {8u, 9u}) {
     const HANDLE next[2] = {sp->done, sp->part};
@@ -559,6 +570,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     sp.away = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.back = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.size = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    sp.sweep = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.part = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     sp.pipe = CreateNamedPipeW(pipeName, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 1 << 20, 1 << 16, 0, nullptr);
     HANDLE th = CreateThread(nullptr, 0, &SlotPipeServer, &sp, 0, nullptr);
@@ -583,7 +595,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     };
     std::printf("slots: slot 1 %08X, slot 2 %08X, slot 2's edge %08X (dash) %08X (gap), slot 1's edge %08X\n", s1, s2, dash,
                 gapOfDash, slot1Edge);
-    Check(sp.gotHello && sp.hello[0] == 0x43584445u && sp.hello[1] == 5, "slots: the DLL says hello (EDXC, version 5)");
+    Check(sp.gotHello && sp.hello[0] == 0x43584445u && sp.hello[1] == 6, "slots: the DLL says hello (EDXC, version 6)");
     Check(Near(s1, 0xFF00FF00), "slots: slot 1's picture where its rect puts it");
     Check(Near(s2, 0xFF0000FF), "slots: slot 2's picture (a version-2 frame) where its own rect puts it");
     Check(outline(dash) && Near(gapOfDash, 0xFF0000FF), "slots: the slot being edited has a green dotted outline");
@@ -713,6 +725,50 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
                 Near(past, 0xFF000000),
             large ? "size: a panel grows from the middle of its top edge when EDEXO says so" : "size: and is as set again");
     }
+    // EDEXO says where the radar's sweep is, once: it turns here with no further picture, in the steps it was told, a
+    // quarter of the radar each. The picture's middle is at (108.8, 102.4), the rim 6.4 px away.
+    {
+      SetEvent(sp.sweep);
+      auto lit = [&] {  // the quarters with the sweep in them: right of the top, then clockwise
+        UINT q = 0;
+        const UINT at[4][2] = {{111, 100}, {111, 104}, {106, 104}, {106, 100}};
+        for (int i = 0; i < 4; ++i)
+          if ((Pixel(dev, ctx, rt, at[i][0], at[i][1]) & 0xFF) > 60) q |= 1u << i;
+        return q;
+      };
+      UINT was = 0;
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !was; Sleep(5)) {
+        frameDraw();
+        was = lit();
+      }
+      const UINT corner = Pixel(dev, ctx, rt, 98, 98), farOff = Pixel(dev, ctx, rt, 119, 102);
+      int steps = 0, wrong = 0, frames = 0;
+      ULONGLONG first = 0, last = 0;
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < 3300; Sleep(5)) {
+        frameDraw();
+        const UINT q = lit();
+        ++frames;
+        if (q == was) continue;
+        if (q != (was == 8 ? 1u : was << 1)) ++wrong;
+        was = q;
+        last = GetTickCount64();
+        if (!first) first = last;
+        ++steps;
+      }
+      const double each = steps > 1 ? static_cast<double>(last - first) / (steps - 1) : 0;
+      std::printf("sweep: %d steps in %d frames, one each %.0f ms, %d not to the next quarter; past the rim %08X %08X\n", steps,
+                  frames, each, wrong, corner, farOff);
+      Check(steps >= 6 && steps <= 7 && !wrong, "sweep: the radar's sweep turns clockwise, a quarter each time, with no new picture");
+      Check(each > 450 && each < 550, "sweep: in as many steps a second as it was told, evenly");
+      Check(Near(corner, 0xFF00FF00) && Near(farOff, 0xFF00FF00), "sweep: nothing past the radar's rim");
+      SetEvent(sp.sweep);
+      UINT still = 15;
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && still; Sleep(20)) {
+        frameDraw();
+        still = lit();
+      }
+      Check(!still && Near(Pixel(dev, ctx, rt, 111, 100), 0xFF00FF00), "sweep: gone when it is told of none");
+    }
     // Two parts of slot 1's picture (8 x 4, x 96..121.6) come between two of the game's frames: both are drawn, and what
     // did not change stays.
     SetEvent(sp.part);
@@ -737,6 +793,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     }
     CloseHandle(sp.pipe);
     CloseHandle(sp.size);
+    CloseHandle(sp.sweep);
     CloseHandle(sp.part);
     CloseHandle(sp.done);
     CloseHandle(sp.away);

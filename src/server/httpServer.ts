@@ -55,7 +55,7 @@ export function createHttpServer(opts: HttpServerOptions): {
   /** The radar's own frame, straight to the HUD sockets. See {@link ExoLiveDTO}. */
   broadcastExoLive: (live: ExoLiveDTO) => void;
   /** A command for the app pages (key binds: previous / next body tab), to every app-channel socket. */
-  broadcastUiCommand: (cmd: UiCommand) => void;
+  broadcastUiCommand: (cmd: UiCommand) => number;
   listening: Promise<void>;
   /** Routes registered without a row in routeReach.ts (served to this PC only); tests require none. */
   unclassifiedRoutes: () => string[];

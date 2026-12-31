@@ -36,7 +36,7 @@ export interface WsHub {
   /** The radar's own frame, straight to the HUD sockets. See {@link ExoLiveDTO}. */
   broadcastExoLive: (live: ExoLiveDTO) => void;
   /** A command for the app pages (key binds: previous / next body tab), to every app-channel socket. */
-  broadcastUiCommand: (cmd: UiCommand) => void;
+  broadcastUiCommand: (cmd: UiCommand) => number;
   /** Drops every socket (the quit; httpServer.ts closes the keep-alive HTTP connections). */
   closeConnections: () => void;
 }
@@ -514,17 +514,20 @@ export function createWsHub(deps: {
     switch bodies"). Electron catches the global key and the server tells every app page — the app
     window and any browser tab — so whichever one he is looking at moves.
   */
-  const broadcastUiCommand = (cmd: UiCommand) => {
+  const broadcastUiCommand = (cmd: UiCommand): number => {
     const msg = JSON.stringify({ type: "uiCommand", payload: cmd });
+    let told = 0;
     for (const ws of clients) {
       if (ws.readyState !== ws.OPEN) continue;
       if ((channelOf.get(ws) ?? "app") !== "app") continue;
       try {
         sendFrame(ws, msg);
+        told++;
       } catch {
         clients.delete(ws);
       }
     }
+    return told;
   };
 
   const closeConnections = () => {

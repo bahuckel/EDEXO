@@ -87,6 +87,16 @@ SRWLOCK g_lock = SRWLOCK_INIT;
 Settings g_set;
 /** Bumped with every new g_set: the render thread copies it only then (review 2026-12-18: a heap copy per draw). */
 volatile LONG g_setVersion = 0;
+/*
+  The radar's sweep in a live picture (version 6): EDEXO leaves it out and says where it is, and it is turned here, by the
+  game's own frames. Turned in the picture it stuttered: with the game in front, EDEXO's pictures come unevenly.
+*/
+struct Sweep {
+  float to[9] = {};  // rows: from the picture (x, y in its widths, 1) to the radar's own x, y and w, its rim at 1
+  float turn = 0.0f, steps = 0.0f;  // seconds a turn takes; steps a second
+  float alpha = 0.0f;               // at the rim, on its leading edge; 0: no sweep
+  float colour[3] = {};             // screen colour
+};
 struct Picture {
   std::vector<uint8_t> px;
   UINT w = 0, h = 0;
@@ -94,6 +104,7 @@ struct Picture {
   bool bgra = false;    // the pixels are B,G,R,A (the live feed) rather than R,G,B,A (a file)
   bool premul = false;  // colour already multiplied by alpha (the live feed: Chromium's frames, through MultiplyAsLight)
   bool live = false;    // EDEXO's own frame: a part of it that changed may be written into it (version 5)
+  Sweep sweep;          // drawn over a live one
   // What the render thread has not uploaded yet, in pixels, right and bottom past the end.
   UINT left = 0, top = 0, right = 0, bottom = 0;
 
@@ -261,7 +272,8 @@ bool Decode(IWICImagingFactory* wic, const std::wstring& path, std::vector<uint8
 // write to (an EDEXO that only sends) is read as before: slot 1 only. This end says 3: it also knows the version 3
 // header, no picture: the HUD goes (width 1) or comes back (0), fading over `height` milliseconds. And 4: the panels
 // are drawn `width` thousandths of their size. And 5: the part of a slot's picture that changed (after the byte count the
-// slot, x, y, width and height), written into the picture there is: a turning radar sends a tenth of the pixels.
+// slot, x, y, width and height), written into the picture there is. And 6: a slot's radar sweep (the slot as the width,
+// its colour 0xRRGGBB as the flags, then the floats of Sweep up to `alpha`; no bytes: none), drawn here.
 constexpr UINT kFrameMagic = 0x48584445;
 constexpr UINT kHelloMagic = 0x43584445;
 constexpr UINT kFlagPremul = 1, kFlagBgra = 2;
@@ -283,9 +295,28 @@ void DropPicture() {
     pic.px.clear();
     pic.w = pic.h = 0;
     pic.live = false;
+    pic.sweep = Sweep{};
     ++pic.version;
   }
   ReleaseSRWLockExclusive(&g_lock);
+}
+
+constexpr UINT kSweepFloats = 12;
+bool SetSweep(UINT slot, UINT colour, const float* f) {
+  Sweep s;
+  if (f) {
+    for (UINT i = 0; i < kSweepFloats; ++i)
+      if (!isfinite(f[i])) return false;
+    memcpy(s.to, f, sizeof(s.to));
+    s.turn = f[9], s.steps = f[10], s.alpha = f[11];
+    if (s.turn < 0.1f || s.turn > 600 || s.steps < 1 || s.steps > 1000 || s.alpha < 0 || s.alpha > 1) return false;
+    for (int i = 0; i < 3; ++i) s.colour[i] = static_cast<float>(colour >> (16 - i * 8) & 255) / 255.0f;
+  }
+  AcquireSRWLockExclusive(&g_lock);
+  g_pic[slot].sweep = s;
+  ++g_pic[slot].version;
+  ReleaseSRWLockExclusive(&g_lock);
+  return true;
 }
 
 void SetGrow(LONG thousandths) {
@@ -319,13 +350,13 @@ DWORD WINAPI PipeReader(void*) {
     }
     waitLogged = false;
     if (slots) {
-      const UINT hello[2] = {kHelloMagic, 5};
+      const UINT hello[2] = {kHelloMagic, 6};
       DWORD wrote = 0;
       slots = WriteFile(h, hello, sizeof(hello), &wrote, nullptr) && wrote == sizeof(hello);
     }
     Log("overlay: live HUD: connected to EDEXO%s", slots ? " (HUD slots)" : " (slot 1 only)");
     uint64_t frames = 0;
-    bool firstOf[kMaxSlots] = {}, awayLogged = false;
+    bool firstOf[kMaxSlots] = {}, awayLogged = false, sweepLogged = false;
     std::vector<uint8_t> px;
     for (;;) {
       UINT hdr[6];
@@ -341,6 +372,18 @@ DWORD WINAPI PipeReader(void*) {
       }
       if (hdr[0] == kFrameMagic && hdr[1] == 4 && w >= 250 && w <= 4000 && !hh && !bytes) {
         SetGrow(static_cast<LONG>(w));
+        continue;
+      }
+      if (hdr[0] == kFrameMagic && hdr[1] == 6 && w < static_cast<UINT>(kMaxSlots) && !hh &&
+          (!bytes || bytes == kSweepFloats * sizeof(float))) {
+        float f[kSweepFloats];
+        if (bytes && !ReadAll(h, f, bytes)) break;
+        if (!SetSweep(w, flags, bytes ? f : nullptr)) {
+          Log("overlay: live HUD: a radar sweep not understood; disconnecting");
+          break;
+        }
+        if (bytes && !sweepLogged) Log("overlay: live HUD: the radar's sweep is turned here, %.0f steps a second", static_cast<double>(f[10]));
+        sweepLogged = sweepLogged || bytes;
         continue;
       }
       const bool part = hdr[0] == kFrameMagic && hdr[1] == 5;
@@ -585,7 +628,7 @@ constexpr ULONGLONG kMeasureMs = 500;
 ID3D11GeometryShader* r_cornersGs = nullptr;  // the panel's vertex shader's own output, as it is (MeasureCorners)
 bool r_cornersFailed = false;
 ID3D11Buffer* r_look = nullptr;  // the pixel shader's own constants (kLook floats)
-constexpr UINT kLook = 12;
+constexpr UINT kLook = 28, kLookOwn = 12;
 // Each slot's picture on the GPU.
 struct SlotTex {
   ID3D11Texture2D* tex = nullptr;
@@ -598,6 +641,7 @@ struct SlotTex {
   bool mips = false;
   UINT w = 0, h = 0;
   uint64_t version = 0;
+  Sweep sweep;
 };
 SlotTex r_tex[kMaxSlots];
 ID3D11RasterizerState* r_rs = nullptr;
@@ -726,8 +770,11 @@ bool EnsureImage(ID3D11Device* dev, ID3D11DeviceContext* ctx, int k) {
   // _SRGB: its levels are averaged, and it is read, as light (light.h).
   const DXGI_FORMAT fmt = pic.bgra ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
   t.premul = pic.premul;
+  t.sweep = pic.live ? pic.sweep : Sweep{};
   bool ok = false;
-  if (t.tex && t.mips && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {
+  if (t.tex && pic.right <= pic.left) {
+    ok = true;  // the sweep alone is another one
+  } else if (t.tex && t.mips && t.desc.Width == pic.w && t.desc.Height == pic.h && t.desc.Format == fmt) {
     const D3D11_BOX box{pic.left, pic.top, 0, pic.right, pic.bottom, 1};
     ctx->UpdateSubresource(t.tex, 0, &box, pic.px.data() + (static_cast<size_t>(pic.top) * pic.w + pic.left) * 4, pic.w * 4, 0);
     ctx->GenerateMips(t.srv);
@@ -1500,6 +1547,36 @@ bool AlphaShows(ID3D11BlendState* panel) {
   return rt.BlendEnable && rt.SrcBlendAlpha == D3D11_BLEND_ZERO && (rt.RenderTargetWriteMask & D3D11_COLOR_WRITE_ENABLE_ALPHA);
 }
 
+double Seconds() {
+  static LARGE_INTEGER freq{};
+  if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+  LARGE_INTEGER now;
+  QueryPerformanceCounter(&now);
+  return static_cast<double>(now.QuadPart) / static_cast<double>(freq.QuadPart);
+}
+
+// The pixel shader's constants (overlay.hlsl Look): `own`, then the picture's radar sweep where it has come to by now.
+void PutLook(ID3D11DeviceContext* c, const float (&own)[kLookOwn], const SlotTex& tex) {
+  D3D11_MAPPED_SUBRESOURCE m{};
+  if (FAILED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return;
+  float all[kLook] = {};
+  memcpy(all, own, sizeof(own));
+  const Sweep& s = tex.sweep;
+  if (s.alpha > 0) {
+    const double turns = floor(Seconds() * s.steps) / s.steps / s.turn;
+    const double angle = (turns - floor(turns)) * 6.283185307179586;
+    float* const to = all + kLookOwn;
+    for (int row = 0; row < 3; ++row) memcpy(to + row * 4, s.to + row * 3, 3 * sizeof(float));
+    to[3] = static_cast<float>(cos(angle));
+    to[7] = static_cast<float>(sin(angle));
+    to[11] = s.alpha;
+    memcpy(to + 12, s.colour, sizeof(s.colour));
+    to[15] = static_cast<float>(tex.h) / static_cast<float>(tex.w);
+  }
+  memcpy(m.pData, all, sizeof(all));
+  c->Unmap(r_look, 0);
+}
+
 void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   const SlotTex& tex = r_tex[p.slot];
   if (!tex.srv) return;
@@ -1528,12 +1605,8 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
     memcpy(m.pData, p.corners, sizeof(p.corners));
     c->Unmap(r_panelVb, 0);
   }
-  if (SUCCEEDED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-    const float look[kLook] = {p.brightness, p.opacity, tex.premul ? 1.0f : 0.0f, linear ? 1.0f : 0.0f,
-                               p.outline ? 1.0f : 0.0f, p.vcut, p.shadow, hud ? 1.0f : 0.0f, p.gameLight ? 1.0f : 0.0f};
-    memcpy(m.pData, look, sizeof(look));
-    c->Unmap(r_look, 0);
-  }
+  PutLook(c, {p.brightness, p.opacity, tex.premul ? 1.0f : 0.0f, linear ? 1.0f : 0.0f, p.outline ? 1.0f : 0.0f, p.vcut,
+              p.shadow, hud ? 1.0f : 0.0f, p.gameLight ? 1.0f : 0.0f}, tex);
   const UINT stride = 20, off = 0;
   c->IASetInputLayout(r_panelIl);
   c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
@@ -1565,12 +1638,7 @@ void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTU
   Saved s;
   Save(c, s);
   const SlotTex& tex = r_tex[0];
-  D3D11_MAPPED_SUBRESOURCE m{};
-  if (SUCCEEDED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-    const float look[kLook] = {brightness, opacity, tex.premul ? 1.0f : 0.0f, 0.0f, 0.0f, 1.0f, shadow};
-    memcpy(m.pData, look, sizeof(look));
-    c->Unmap(r_look, 0);
-  }
+  PutLook(c, {brightness, opacity, tex.premul ? 1.0f : 0.0f, 0.0f, 0.0f, 1.0f, shadow}, tex);
   // The rect's width; the height follows the picture's shape (the live HUD's height changes with what it shows).
   const float w = rect[2] * d.Width;
   const float h = tex.w ? w * static_cast<float>(tex.h) / static_cast<float>(tex.w) : rect[3] * d.Height;
@@ -1613,14 +1681,9 @@ float r_shown = 1.0f;  // how much of the HUD shows, 0 .. 1
 */
 constexpr double kMostMs = 50.0;
 void StepShown() {
-  static LARGE_INTEGER freq{}, last{};
-  LARGE_INTEGER now;
-  QueryPerformanceCounter(&now);
-  if (!freq.QuadPart) {
-    QueryPerformanceFrequency(&freq);
-    last = now;
-  }
-  double ms = static_cast<double>(now.QuadPart - last.QuadPart) * 1000.0 / static_cast<double>(freq.QuadPart);
+  const double now = Seconds();
+  static double last = now;
+  double ms = (now - last) * 1000.0;
   last = now;
   const bool away = g_away != 0;
   if (away ? r_shown <= 0.0f : r_shown >= 1.0f) return;

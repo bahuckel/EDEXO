@@ -354,8 +354,38 @@ describe("HUD tracker", () => {
     expect(endless.length).toBeGreaterThan(6);
     const told = [...css.matchAll(/html\.cockpit ([^{}]+)\{\s*(?:content: none|animation-timing-function: steps\(\d+\));/g)].map((m) => m[1]!).join(" ");
     const last = (s: string) => s.split(" ").pop()!.replace(/^\.shell\.shell--ok/, ".shell--ok");
-    // The sweep turns as smoothly there as in a window: only the radar's part of the picture is sent (hudCockpit.cjs).
+    // The sweep is the game's to turn (cockpitSweep.ts); with an older DLL the page's own goes on, once for each picture.
     expect(endless.map(last).filter((s) => s !== ".fss-jump__tri" && !told.includes(s))).toEqual([".minimap-sweep"]);
+  });
+
+  it("turns the radar's sweep thirty times a second in a window, and as often as it is painted in the cockpit's page", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { SWEEP_TURN_S } = await import("../src/client/hud/radar");
+    const css = readFileSync("public/hud.css", "utf8");
+    const [, turn, steps] = /\n\.minimap-sweep \{[^}]*animation: hudRadarSweep (\d+)s steps\((\d+)\) infinite;/.exec(css)!;
+    expect([Number(turn), Number(steps) / Number(turn)]).toEqual([SWEEP_TURN_S, 30]);
+    expect(css).toMatch(/html\.cockpit \.minimap-sweep \{\s*animation-timing-function: linear;/);
+    expect(css).toMatch(/html\.cockpit--sweep \.minimap-sweep \{\s*display: none;/);
+  });
+
+  it("finds the way from the cockpit's page back to the radar, on a panel turned in depth too", async () => {
+    const { pageToRadar } = await import("../src/client/hud/cockpitSweep");
+    /** Where a point of the radar is seen: `depth` is how much farther away its right side is, `slant` how much it runs down. */
+    const seen = (x: number, y: number, depth: number, slant: number): [number, number] => {
+      const w = 1 + depth * x;
+      return [(0.3 + 0.2 * x) / w, (0.4 + 0.2 * y + slant * x) / w];
+    };
+    for (const [depth, slant] of [[0, 0], [0.3, 0], [-0.2, 0.1]] as const) {
+      const at = (x: number, y: number) => seen(x, y, depth, slant);
+      const to = pageToRadar(at(0, 0), at(1, 0), at(-1, 0), at(0, 1), at(0, -1))!;
+      for (const [x, y] of [[0, 0], [0.6, -0.8], [-0.5, 0.25]] as const) {
+        const [px, py] = at(x, y);
+        const [u, v, w] = [0, 3, 6].map((r) => to[r]! * px + to[r + 1]! * py + to[r + 2]!) as [number, number, number];
+        expect(u / w).toBeCloseTo(x, 4);
+        expect(v / w).toBeCloseTo(y, 4);
+      }
+    }
+    expect(pageToRadar([0, 0], [0, 0], [0, 0], [0, 0], [0, 0])).toBeNull();
   });
 
   it("counts the completion banner down from its end time (the frame no longer changes every second)", () => {

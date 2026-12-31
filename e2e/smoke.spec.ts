@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { bmpBytes } from "../src/client/screenshotEncode";
+import type { AppSnapshot } from "../src/shared/types";
 
 /**
  * The main views, each loaded once against the fixture journal, screenshotted, and checked for
@@ -785,6 +786,87 @@ test("hud: the merged overlay shows every section", async ({ page }) => {
   });
   await page.screenshot({ path: `${OUT}/hud-merged.png`, fullPage: true });
   expect(errors).toEqual([]);
+});
+
+/* With only the launcher running the HUD's list stayed empty until Compare was opened (src/server/bodyFocus.ts). */
+test("hud: the candidates have a body with no Compare page open to choose one", async ({ page, request }) => {
+  await page.goto("/hud-overlay.html?s=candidates");
+  const list = page.locator('[data-section="candidates"]');
+  await expect(list).toContainText("Bacterium", { timeout: 30_000 });
+  // Nothing open any more, as after a jump: the server opens the body itself.
+  const nothing = await request.post("/api/ui/selected-body", { data: { bodyKey: null } });
+  expect(nothing.ok()).toBe(true);
+  const { uiSelectedBodyKey, bodies } = (await (await request.get("/api/state")).json()) as AppSnapshot;
+  expect(uiSelectedBodyKey).toBe(bodies[0]!.state.key);
+  await page.reload();
+  await expect(list).toContainText("Bacterium");
+});
+
+/*
+  The cockpit HUD's radar: the game's DLL turns the sweep, so the page has to say where the radar is, tilted or not, and
+  leaves its own out (src/client/hud/cockpitSweep.ts).
+*/
+test("hud: the cockpit's page says where its radar is for the game to turn the sweep", async ({ page }) => {
+  await page.setViewportSize({ width: 404, height: 700 });
+  await page.goto("/hud-overlay.html?s=jump,distance&cockpit=1");
+  type Cockpit = { __edexoCockpitLook: (o: unknown) => void; HUD: { render: (d: unknown) => void } };
+  const look = (o: unknown) => page.evaluate((v) => (window as unknown as Cockpit).__edexoCockpitLook(v), o);
+  const onSurface = (on: boolean) =>
+    page.evaluate((v) => {
+      const marks = [{ kind: "ship", northM: 120, eastM: 40, distanceM: 130, label: "Ship" }];
+      (window as unknown as Cockpit).HUD.render({
+        exoOrganicOverlay: null,
+        exoMinimap: v ? { radiusM: 500, headingDeg: 10, minSampleDistanceM: 150, near: false, marks } : null,
+      });
+    }, on);
+  const said = () => page.evaluate(() => document.documentElement.dataset.sweep ?? null);
+  const own = page.locator(".minimap-sweep");
+  await expect(page.locator(".trk")).toHaveCount(1);
+  await onSurface(true);
+  // Without a DLL that turns it, the page's own turns, and nothing is said.
+  await look({ sweep: false });
+  await expect(own).toBeVisible();
+  expect(await said()).toBeNull();
+  const flat = { hudType: "elite", tiltMode: "turn", tilt: 0, slant: 0 };
+  for (const angle of [flat, { ...flat, tilt: -25 }, { ...flat, tiltMode: "slant", slant: -10 }]) {
+    await look({ sweep: true, ...angle });
+    await expect(own).toBeHidden();
+    // Marks put on the radar by hand are where the page says its places are.
+    const off = () =>
+      page.evaluate(() => {
+        const sweep = JSON.parse(document.documentElement.dataset.sweep ?? "null") as { to: number[] } | null;
+        if (!sweep) return 9;
+        const svg = document.querySelector<SVGSVGElement>(".trk__radar")!;
+        return Math.max(
+          ...[[0, 0], [60, -30], [-70, 55], [0, 100]].map(([x, y]) => {
+            const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            for (const [k, v] of Object.entries({ cx: x, cy: y, r: 0.01 })) dot.setAttribute(k, String(v));
+            svg.append(dot);
+            const b = dot.getBoundingClientRect();
+            dot.remove();
+            const at = [(b.left + b.width / 2) / innerWidth, (b.top + b.height / 2) / innerWidth, 1];
+            const [px, py, pw] = [0, 3, 6].map((r) => at.reduce((n, v, i) => n + v * sweep.to[r + i]!, 0)) as [number, number, number];
+            return Math.hypot(px / pw - x! / 100, py / pw - y! / 100);
+          }),
+        );
+      });
+    // Turned, one side of it is farther away; slanted, across is not across any more. The panel swings there.
+    await expect
+      .poll(async () => {
+        const { to } = JSON.parse((await said()) ?? '{"to":[]}') as { to: number[] };
+        return [Math.abs(to[6]!) > 0.1, Math.abs(to[3]!) > 0.1];
+      })
+      .toEqual([angle.tilt !== 0, angle.slant !== 0]);
+    await expect.poll(off).toBeLessThan(0.005);
+  }
+  expect(JSON.parse((await said())!)).toMatchObject({ turn: 4, colour: [expect.any(Number), expect.any(Number), expect.any(Number)] });
+  expect(JSON.parse((await said())!).alpha).toBeCloseTo(0.224, 3);
+  // Folded, there is none; open again, not before the radar is all there.
+  await onSurface(false);
+  await expect.poll(said).toBeNull();
+  await onSurface(true);
+  await expect.poll(said).not.toBeNull();
+  expect(await page.evaluate(() => document.querySelector(".trk")!.getAnimations().length)).toBe(0);
 });
 
 /*

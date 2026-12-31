@@ -296,8 +296,10 @@ export class GameStateSessionFields extends GameStateJournalFields {
   /** …he asked for that body himself (targeted it, or a notice's Show): opened even when his filter leaves it out. */
   pendingUiAutoSelectByHand = false;
 
-  /** Web client POST — which planetary body tab is active (for Exo-Candidates overlay). */
+  /** The body the HUD's list is about: the tab open in the app, or the server's own pick (server/bodyFocus.ts). */
   uiSelectedBodyKey: string | null = null;
+  /** …picked by the commander (a tab, a key, a target): his exobiology filter does not close it. */
+  uiSelectedByHand = false;
 
   /**
    * Targeting a body was his last choice, over the tab picked before it (owner, 2026-12-23: "targeting a body is a

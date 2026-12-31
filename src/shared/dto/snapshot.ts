@@ -384,16 +384,15 @@ export interface AppSnapshot {
   uiAutoSelectByHand?: boolean;
 
   /**
-   * Web UI body tab focus (`systemAddress:bodyId`), mirrored from the client for HUD overlays.
-   * May be null until the user opens the app or changes tabs.
+   * The body that is open (`systemAddress:bodyId`): the tab in the app, or the server's own pick while the app is
+   * closed (server/bodyFocus.ts). Null while the system has no body with life.
    */
   uiSelectedBodyKey: string | null;
   /** The body tabs in their order, for the HUD's body line (server/bodyOrder.ts). */
   uiBodyOrder?: string[];
 
   /**
-   * Resolved focus for the Exo-Candidates overlay: same body as foot-distance tracking when that session is
-   * active (after first `ScanOrganic`), otherwise {@link uiSelectedBodyKey}, else last touchdown.
+   * The body the HUD's species list is about: {@link uiSelectedBodyKey}, else the one landed on.
    */
   exoOverlayFocusBodyKey: string | null;
 

@@ -26,7 +26,10 @@ SamplerState linearClamp : register(s0);
 // unreadable ... a semi-transparent shadow behind the panel ... it's how the game does it"): black under the whole
 // quad at that alpha, soft over its last kShadowPx pixels, the picture drawn over it. w = 1: behind the game's HUD.
 // light.x: 1 = as bright as the game's own HUD, whatever look.x says.
-cbuffer Look : register(b0) { float4 look; float4 edge; float4 light; };
+// The radar's sweep (overlay.cpp Sweep), none with sweepW.w 0: the xyz are the rows from the picture (x, y in its widths,
+// 1) to the radar's own x, y and w; sweepX.w and sweepY.w the cosine and sine of its turn; sweepW.w how solid it is at the
+// rim; sweepColour its screen colour, w the picture's height by its width.
+cbuffer Look : register(b0) { float4 look; float4 edge; float4 light; float4 sweepX; float4 sweepY; float4 sweepW; float4 sweepColour; };
 
 // What the game's draw of this panel left bound: the constants all its shaders share, and the panel's own.
 cbuffer Shared : register(b1) { float4 shared_[91]; };
@@ -37,6 +40,23 @@ static const float kDashPx = 8.0;     // dashes and gaps
 static const float kShadowPx = 10.0;  // the shadow's soft edge, in screen pixels
 
 float3 ScreenOf(float3 light) { return light <= 0.0031308 ? light * 12.92 : 1.055 * pow(abs(light), 1 / 2.4) - 0.055; }
+
+float3 LightOf(float3 s) { return s <= 0.04045 ? s / 12.92 : pow(abs(s + 0.055) / 1.055, 2.4); }
+
+// The picture's colour (light, multiplied by its alpha) with the sweep over it, as the page draws it (hud.css
+// .minimap-sweep): the quarter right of the top, clear on its upright edge, turned clockwise. Mixed as screen colours,
+// as a browser does: as light it would be far brighter.
+float4 WithSweep(float4 c, float2 uv) {
+  const float3 at = float3(uv.x, uv.y * sweepColour.w, 1);
+  const float2 p = float2(dot(sweepX.xyz, at), dot(sweepY.xyz, at)) / dot(sweepW.xyz, at);
+  const float2 q = float2(p.x * sweepX.w + p.y * sweepY.w, p.y * sweepX.w - p.x * sweepY.w);
+  const float px = max(max(length(ddx(p)), length(ddy(p))), 1e-6);  // a screen pixel here: its edges are soft over one
+  const float a = sweepW.w * saturate(q.x) * saturate(0.5 - q.y / px) * saturate(0.5 + (1 - length(q)) / px);
+  if (a <= 0) return c;
+  const float3 under = c.a > 0 ? ScreenOf(saturate(c.rgb / c.a)) : 0;
+  const float all = a + c.a * (1 - a);
+  return float4(LightOf((sweepColour.rgb * a + under * c.a * (1 - a)) / all) * all, all);
+}
 
 // How bright the panel's own shader draws white, in the light of the scene: the panel's gain and tint, the brightness set
 // in the game (row 84), and what it makes up for its exposure with (61, 90), which it applies to the finished frame, this
@@ -65,6 +85,7 @@ float4 PsMain(VsOut i) : SV_Target {
     }
   }
   float4 c = picture.Sample(linearClamp, i.uv);
+  if (sweepW.w > 0) c = WithSweep(c, i.uv);
   if (look.w < 0.5) {
     if (look.z > 0.5) c.rgb = c.a > 0.0 ? ScreenOf(saturate(c.rgb / c.a)) * c.a : 0.0;
     else c.rgb = ScreenOf(saturate(c.rgb));

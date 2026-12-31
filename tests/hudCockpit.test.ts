@@ -86,6 +86,7 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
   FRAME_VERSION_AWAY: number;
   FRAME_VERSION_SIZE: number;
   FRAME_VERSION_PART: number;
+  FRAME_VERSION_SWEEP: number;
   changedPart: (was: Buffer, px: Buffer, width: number, height: number) => { x: number; y: number; width: number; height: number } | null;
   RHINO_SIZE: number;
   AWAY_FADE_MS: number;
@@ -116,6 +117,7 @@ const {
   FRAME_VERSION_AWAY,
   FRAME_VERSION_SIZE,
   FRAME_VERSION_PART,
+  FRAME_VERSION_SWEEP,
   changedPart,
   RHINO_SIZE,
   AWAY_FADE_MS,
@@ -413,6 +415,8 @@ function fakeElectron() {
     paints: boolean;
     loaded: (() => void) | null;
     gone: ((e: null, d: { reason: string }) => void) | null;
+    /** What its preload passes on. */
+    says: ((e: null, what: string, said: unknown) => void) | null;
   };
   const made: Made[] = [];
   class FakeWindow {
@@ -420,7 +424,7 @@ function fakeElectron() {
     webContents: Record<string, unknown>;
     constructor(options: Made["options"]) {
       const first = made[0]?.first ?? Number((options.webPreferences.additionalArguments as string[])[0]!.split("=")[1]);
-      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], first, size: [options.width, options.height], repaints: 0, paints: false, loaded: null, gone: null };
+      this.rec = { options, url: "", destroyed: false, paint: null, rate: 0, scripts: [], page: null, zooms: [], first, size: [options.width, options.height], repaints: 0, paints: false, loaded: null, gone: null, says: null };
       made.push(this.rec);
       const rec = this.rec;
       this.webContents = {
@@ -428,6 +432,7 @@ function fakeElectron() {
         on: (ev: string, fn: Painter) => {
           if (ev === "paint") rec.paint = fn;
           if (ev === "did-finish-load") rec.loaded = fn as unknown as () => void;
+          if (ev === "ipc-message") rec.says = fn as unknown as Made["says"];
           if (ev === "render-process-gone") rec.gone = fn as unknown as Made["gone"];
         },
         invalidate: () => {
@@ -596,7 +601,7 @@ describe("the cockpit feed", () => {
     stops.push(() => sock.destroy());
     await until(() => cockpit.state().clients === had + 1);
     await rest(); // the hello is read
-    return { got, bytes: () => bytes };
+    return { sock, got, bytes: () => bytes };
   }
   /** A picture of `side` x `side` pixels, all of its bytes `n`; `copied` counts how often its pixels were asked for. */
   function picture(n: number, side = 1) {
@@ -621,7 +626,7 @@ describe("the cockpit feed", () => {
     expect(readFileSync(ini, "utf8")).toBe(before);
     const w = only(fake.made);
     // with the slot's own angle (flat until set); the Look's tilt key is not taken from the Look
-    await until(() => w.scripts.some((c) => c.includes(JSON.stringify({ ...want, scale: 1, tiltMode: "turn", tilt: 0, slant: 0 }))));
+    await until(() => w.scripts.some((c) => c.includes(JSON.stringify({ ...want, scale: 1, sweep: true, tiltMode: "turn", tilt: 0, slant: 0 }))));
   });
 
   it("gives each slot the Electron HUD's swing / slant of its own, in place of the DLL's turn (owner 2026-12-15)", async () => {
@@ -1158,6 +1163,84 @@ describe("the cockpit feed", () => {
     expect(await step(() => cockpit.check())).toEqual(back);
     expect(await step(() => cockpit.setGuiFocus(9))).toEqual(gone); // and the scanner is as any other screen again
     expect(cockpit.setSettings({ screen: 0 })).toEqual({ ok: true }); // no setting: the file is not looked at
+  });
+
+  it("has the game turn the radar's sweep where every DLL can, and tells it where that is with the picture it fits", async () => {
+    const { pipe, cockpit, fake, drawn } = setup();
+    cockpit.setSettings({ enabled: true });
+    const [w] = fake.made;
+    const pageLeavesItOut = () => /"sweep":(true|false)/.exec(w!.scripts.filter((c) => c.includes("__edexoCockpitLook")).at(-1) ?? "")?.[1];
+    await drawn();
+    const sock = net.connect(pipe);
+    let bytes = Buffer.alloc(0);
+    sock.on("error", () => {});
+    sock.on("data", (d) => (bytes = Buffer.concat([bytes, d])));
+    const hello = Buffer.alloc(8);
+    hello.writeUInt32LE(HELLO_MAGIC, 0);
+    hello.writeUInt32LE(6, 4);
+    sock.write(hello);
+    stops.push(() => sock.destroy());
+    await until(() => cockpit.state().clients === 1);
+    await rest();
+    /** What came since: a picture's first byte, or a sweep's slot, colour and floats. */
+    const got = () => {
+      const out: unknown[] = [];
+      for (let at = 0; at + 24 <= bytes.length; ) {
+        const [v, a, , flags, size] = [4, 8, 12, 16, 20].map((o) => bytes.readUInt32LE(at + o)) as [number, number, number, number, number];
+        const body = bytes.subarray(at + 24, at + 24 + size);
+        if (v !== FRAME_VERSION_SWEEP) out.push(body[0]);
+        else out.push([a, flags.toString(16), ...Array.from({ length: size / 4 }, (_, i) => Number(body.readFloatLE(i * 4).toFixed(3)))]);
+        at += 24 + size;
+      }
+      bytes = Buffer.alloc(0);
+      return out;
+    };
+    got();
+    expect(pageLeavesItOut()).toBe("true");
+    const said = (x: number) => JSON.stringify({ to: [10, 0, x, 0, 10, -4, 0, 0, 1], turn: 4, alpha: 0.224, colour: [255, 138, 31] });
+    const sweep = (x: number) => [0, "ff8a1f", 10, 0, x, 0, 10, -4, 0, 0, 1, 4, 30, 0.224];
+    w!.says!(null, "cockpit-sweep", said(-5));
+    await rest();
+    expect(got()).toEqual([]); // the picture it belongs to is on its way
+    w!.paint!(null, null, picture(9));
+    await rest();
+    expect(got()).toEqual([9, sweep(-5)]);
+    // The same again is not news; a new place with no picture after it goes out by itself.
+    w!.says!(null, "cockpit-sweep", said(-5));
+    await settled();
+    expect(got()).toEqual([]);
+    w!.says!(null, "cockpit-sweep", said(-6));
+    await settled();
+    expect(got()).toEqual([sweep(-6)]);
+    // One that connects later is told at once; one that cannot turn it has the page do it, for all.
+    const newer = await listener(pipe, cockpit, 6);
+    expect(newer.bytes()).toBe(24 + 4 + 24 + 48);
+    const older = await dll(pipe, cockpit, 5);
+    expect(pageLeavesItOut()).toBe("false"); // at once, not with the next look at the page's size
+    const olderToo = await listener(pipe, cockpit, 5);
+    const had = olderToo.bytes();
+    w!.says!(null, "cockpit-sweep", null);
+    await settled();
+    expect(got()).toEqual([[0, "0"]]);
+    expect(olderToo.bytes()).toBe(had);
+    older.sock.destroy();
+    olderToo.sock.destroy();
+    await until(() => cockpit.state().clients === 2);
+    // Nothing a page says is passed on unread.
+    let shade = 20;
+    for (const bad of ["{", "[]", 7, said(NaN), said(-7).replace('"turn":4', '"turn":"4"'), '{"to":[1],"colour":[1,2,3]}']) {
+      w!.says!(null, "cockpit-sweep", bad);
+      w!.paint!(null, null, picture(++shade));
+      await rest();
+      expect(got()).toEqual([shade]);
+    }
+    w!.says!(null, "something else", said(-7));
+    await settled();
+    expect(got()).toEqual([]);
+    // Off: its sweep goes with the page.
+    w!.says!(null, "cockpit-sweep", said(-8));
+    await settled();
+    expect(got()).toEqual([sweep(-8)]);
   });
 
   it("draws the panels a third larger while the commander drives a Rhino, on a DLL that can", async () => {

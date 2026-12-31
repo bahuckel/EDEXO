@@ -111,7 +111,10 @@ export function applyStatusDestination(s: GameStateStore, dest: StatusDestinatio
     s.requestUiAutoSelectBody(dest.systemAddress, dest.bodyId, true);
     // At once, not after the app's round trip: the HUD's list and its pill change together.
     const bk = bodyKey(dest.systemAddress, dest.bodyId);
-    if (s.pendingUiAutoSelectBodyKey === bk) s.uiSelectedBodyKey = bk;
+    if (s.pendingUiAutoSelectBodyKey === bk) {
+      s.uiSelectedBodyKey = bk;
+      s.uiSelectedByHand = true;
+    }
   }
   return true;
 }
@@ -143,6 +146,8 @@ export function setUiSelectedBodyKeyFromClient(s: GameStateStore, key: string | 
   // Another body than the target: his choice from here on, also when the app had that tab open already.
   const tookOver = !auto && key !== null && s.targetLeads && !(dest && key === bodyKey(dest.systemAddress, dest.bodyId));
   if (tookOver) s.targetLeads = false;
+  // The page says once more, as its own pick, what a click or a target has just opened: that stays his.
+  s.uiSelectedByHand = key !== null && (!auto || (s.uiSelectedByHand && s.uiSelectedBodyKey === key));
   if (s.uiSelectedBodyKey === key) return tookOver;
   s.uiSelectedBodyKey = key;
   return true;

@@ -19,7 +19,9 @@
   said version 4 is told how large to draw the panels too: a header of version 4, its width the size in thousandths.
   One that said version 5 gets, of a picture it has, only the part that changed: a 44-byte header of version 5 (the
   whole picture's width and height; after the byte count the slot, then x, y, width and height of the part), then its
-  pixels. A whole picture is 5 to 10 MB, the turning radar in it one.
+  pixels. A whole picture is 5 to 10 MB. One that said version 6 turns the radar's sweep itself, in the game's own frames
+  (with the game in front these pictures come unevenly, and the sweep in them jumped and crept): a header of version 6,
+  its width the slot, its flags the colour (0xRRGGBB), then twelve floats, or none for no sweep (sweepMessage).
 */
 const fs = require("fs");
 const net = require("net");
@@ -34,6 +36,7 @@ const FRAME_VERSION_SLOTS = 2;
 const FRAME_VERSION_AWAY = 3;
 const FRAME_VERSION_SIZE = 4;
 const FRAME_VERSION_PART = 5;
+const FRAME_VERSION_SWEEP = 6;
 /** In a Rhino the panels come out smaller than in a ship: a third larger there (its drivers' reports). */
 const RHINO_SIZE = 1.33;
 /** How long the HUD takes to fade out and in (owner, 2026-12-23: "hidden with a short animation (200ms)"). */
@@ -54,6 +57,10 @@ const CSS_WIDTH = 404;
 const CSS_HEIGHT = 667;
 const ZOOM = 1.5;
 const FRAME_RATE = 30;
+/** How often a second the DLL moves the radar's sweep on: however fast the game runs, never more. */
+const SWEEP_RATE = 30;
+/** Where the sweep is goes out with the picture of the same moment, or after this where none comes. */
+const SWEEP_WAIT_MS = 150;
 /*
   Every slot's page runs in one renderer process (each of its own took about 45 MB, a further page in a shared one a few).
   Chromium starts a page in a process of its own unless told "one process per site"; it is told so only while a cockpit
@@ -401,6 +408,28 @@ function sizeMessage(size) {
   h.writeUInt32LE(FRAME_MAGIC, 0);
   h.writeUInt32LE(FRAME_VERSION_SIZE, 4);
   h.writeUInt32LE(Math.round(size * 1000), 8);
+  return h;
+}
+
+/**
+ * The radar's sweep of a slot for the DLL (see the top of the file), from what its page says (cockpitSweep.ts): the matrix
+ * from the picture to the radar, the seconds a turn takes, the steps a second, how solid it is, and its colour.
+ * @param {number} slot @param {unknown} said the page's JSON; anything else is no sweep
+ */
+function sweepMessage(slot, said) {
+  let s = null;
+  try {
+    s = typeof said === "string" ? JSON.parse(said) : null;
+  } catch {
+    /* not ours */
+  }
+  const numbers = (/** @type {any} */ v, /** @type {number} */ n) => Array.isArray(v) && v.length === n && v.every(Number.isFinite);
+  const floats = s && numbers(s.to, 9) && numbers(s.colour, 3) ? [...s.to, s.turn, SWEEP_RATE, s.alpha] : [];
+  const some = numbers(floats, 12);
+  const h = Buffer.alloc(HEADER_BYTES + (some ? 48 : 0));
+  const colour = some ? s.colour.reduce((/** @type {number} */ a, /** @type {number} */ c) => a * 256 + Math.min(255, Math.max(0, Math.round(c))), 0) : 0;
+  [FRAME_MAGIC, FRAME_VERSION_SWEEP, slot, 0, colour, h.length - HEADER_BYTES].forEach((v, i) => h.writeUInt32LE(v, i * 4));
+  if (some) floats.forEach((v, i) => h.writeFloatLE(v, HEADER_BYTES + i * 4));
   return h;
 }
 
@@ -817,7 +846,7 @@ function createHudCockpit(deps) {
 
   /**
    * One off-screen page per slot shown (0-based slot).
-   * @typedef {{ win: any, page: string, fitTimer: ReturnType<typeof setInterval> | null, frames: number, slot: number, zoom: number, start: number, lookSent: string, steady: { seen: { t: number, w: number }[], zoom: number | null, grow: number }, tall: { seen: { t: number, r: number }[], use: number | null }, place: string, ready: boolean, fresh: boolean, fits: number, cap: any }} SlotPage
+   * @typedef {{ win: any, page: string, fitTimer: ReturnType<typeof setInterval> | null, frames: number, slot: number, zoom: number, start: number, lookSent: string, steady: { seen: { t: number, w: number }[], zoom: number | null, grow: number }, tall: { seen: { t: number, r: number }[], use: number | null }, place: string, ready: boolean, fresh: boolean, fits: number, cap: any, sweep: (() => void) | null }} SlotPage
    *   `start`: its zoom until it is measured; `place`: where its measurements are from (placeOf); `ready`: its pictures go
    *   out; `fresh`: the HUD waits for it; `fits`: how often in a row it was as asked for.
    * @type {Map<number, SlotPage>}
@@ -832,14 +861,26 @@ function createHudCockpit(deps) {
   /**
    * The DLLs connected; `slots`: it said hello (version 2), so it takes the other slots' frames too; `away`: version 3,
    * so it fades; `size`: version 4, so it draws larger when told; `parts`: version 5, so of a picture it has only what
-   * changed goes to it. `pending`: slots whose frame was skipped while the
+   * changed goes to it; `sweep`: version 6, so it turns the radar's sweep. `pending`: slots whose frame was skipped while the
    * pipe was full, sent again once it drains (a page paints only when it changes); `back`: to be told after them that the
    * HUD is there again.
-   * @type {Map<net.Socket, { slots: boolean, away: boolean, size: boolean, parts: boolean, busy: boolean, back: boolean, pending: Set<number>, hello: Buffer }>}
+   * @type {Map<net.Socket, { slots: boolean, away: boolean, size: boolean, parts: boolean, sweep: boolean, busy: boolean, back: boolean, pending: Set<number>, hello: Buffer }>}
    */
   const clients = new Map();
   /** Each slot's last picture, its header apart from it: put together they would be one more copy of 10 MB. @type {Map<number, [Buffer, Buffer]>} */
   const lastFrames = new Map();
+  /** Where each slot's radar has its sweep, as last told to the DLLs (sweepMessage). @type {Map<number, Buffer>} */
+  const sweeps = new Map();
+  /** Every DLL here turns it. With none connected too: then nobody sees a page's own. */
+  const gameSweeps = () => [...clients.values()].every((i) => i.sweep);
+  /** @param {number} slot @param {unknown} said */
+  function putSweep(slot, said) {
+    const m = sweepMessage(slot, said);
+    if (sweeps.get(slot)?.equals(m) || (m.length === HEADER_BYTES && !sweeps.has(slot))) return;
+    if (m.length === HEADER_BYTES) sweeps.delete(slot);
+    else sweeps.set(slot, m);
+    for (const [c, info] of clients) if (info.sweep && !c.destroyed) c.write(m);
+  }
   let iniStamp = "";
   /** The game's HUD brightness that the file was last written for (`gameLight`). @type {number | null} */
   let lightWritten = null;
@@ -1056,7 +1097,7 @@ function createHudCockpit(deps) {
   function startPipe() {
     if (server) return;
     server = net.createServer((sock) => {
-      const info = { slots: false, away: false, size: false, parts: false, busy: false, back: false, pending: new Set(), hello: Buffer.alloc(0) };
+      const info = { slots: false, away: false, size: false, parts: false, sweep: false, busy: false, back: false, pending: new Set(), hello: Buffer.alloc(0) };
       clients.set(sock, info);
       log(`cockpit: the game's DLL connected (${clients.size})`);
       repaintAll();
@@ -1076,10 +1117,13 @@ function createHudCockpit(deps) {
           info.away = info.hello.readUInt32LE(4) >= FRAME_VERSION_AWAY;
           info.size = info.hello.readUInt32LE(4) >= FRAME_VERSION_SIZE;
           info.parts = info.hello.readUInt32LE(4) >= FRAME_VERSION_PART;
+          info.sweep = info.hello.readUInt32LE(4) >= FRAME_VERSION_SWEEP;
           log("cockpit: the DLL draws HUD slots");
           if (info.away && away) sock.write(awayMessage(true, 0));
           if (info.size && size !== 1) sock.write(sizeMessage(size));
           for (const s of lastFrames.keys()) if (s > 0) writeTo(sock, s);
+          for (const m of sweeps.values()) if (info.sweep) sock.write(m);
+          for (const sp of pages.values()) void sendLook(sp); // who turns the sweep
         }
       });
       writeTo(sock, 0);
@@ -1117,7 +1161,7 @@ function createHudCockpit(deps) {
   function lookFor(slot) {
     const s = settings.slots[slot] ?? SLOT_DEFAULTS;
     const tall = pages.get(slot)?.tall.use;
-    const place = { ...(look ?? {}), scale: 1, ...(tall ? { maxHeight: pageMaxHeight(tall) } : {}) };
+    const place = { ...(look ?? {}), scale: 1, sweep: gameSweeps(), ...(tall ? { maxHeight: pageMaxHeight(tall) } : {}) };
     // HUD size 1: in the cockpit the slot's Width sizes it, and the page's size only moved the zoom (MEASURE_PAGE).
     // 3D rotate: the DLL turns the picture, so the page is drawn flat
     if (s.tiltMode === "rotate") return { ...place, tiltMode: "turn", tilt: 0, slant: 0 };
@@ -1239,12 +1283,23 @@ function createHudCockpit(deps) {
       fresh: false,
       fits: 0,
       cap: null,
+      sweep: null,
     };
     // A page that has loaded has no Look yet, and the zoom every page starts with: handed over now, or on the next fit.
     win.webContents.on("did-finish-load", () => {
       sp.lookSent = "";
       if (sp.zoom !== ZOOM) win.webContents.send("cockpit-zoom", sp.zoom);
       void sendLook(sp);
+    });
+    win.webContents.on("ipc-message", (/** @type {any} */ _e, /** @type {string} */ what, /** @type {unknown} */ said) => {
+      if (what !== "cockpit-sweep" || pages.get(slot) !== sp) return;
+      const put = () => {
+        if (sp.sweep !== put) return; // something newer was said, or it is out already
+        sp.sweep = null;
+        putSweep(slot, said);
+      };
+      sp.sweep = put;
+      later(put, SWEEP_WAIT_MS);
     });
     // The other slots' pages went with it: each is made anew (check).
     win.webContents.on("render-process-gone", (/** @type {any} */ _e, /** @type {any} */ d) => {
@@ -1272,6 +1327,7 @@ function createHudCockpit(deps) {
         if (!width || !height || px.length !== width * height * 4) return;
         if (width > MAX_SIDE || height > MAX_SIDE) return;
         send(slot, px, width, height);
+        sp.sweep?.();
         if (++sp.frames === 1) log(`cockpit: slot ${slot + 1} first frame ${width}x${height}`);
         settled(sp);
       },
@@ -1340,6 +1396,8 @@ function createHudCockpit(deps) {
     if (sp.win && !sp.win.isDestroyed()) sp.win.destroy();
     pages.delete(slot);
     lastFrames.delete(slot);
+    sp.sweep = null;
+    putSweep(slot, null);
   }
 
   function stopPages() {
@@ -1543,6 +1601,7 @@ module.exports = {
   FRAME_VERSION_AWAY,
   FRAME_VERSION_SIZE,
   FRAME_VERSION_PART,
+  FRAME_VERSION_SWEEP,
   RHINO_SIZE,
   AWAY_FADE_MS,
 };

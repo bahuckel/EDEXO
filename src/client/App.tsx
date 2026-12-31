@@ -20,7 +20,8 @@ import { keptRouteSettings, onRouteSettings } from "./scanRoute/routeAsk";
 import { isLoopback } from "./uiMirror";
 import { buildBodyOrbitGroups } from "@shared/bodyTabGroups";
 import { bodyTabSections, type BodySortMode } from "@shared/bodySort";
-import { keptBodySort, pickBodyTab, stepBodyTab } from "./bodySort";
+import { pickBodyTab, stepBodyTab } from "@shared/bodyPick";
+import { keptBodySort } from "./bodySort";
 import { BodyTabStrip } from "./BodyTabStrip";
 import { BodyJumpPalette, bodyJumpItems } from "./BodyJumpPalette";
 import { BodyPane } from "./BodyPane";
@@ -316,6 +317,8 @@ export function App() {
   /** The target is his last choice: no tab or body key was used since. */
   const targetLeads = snapshot?.targetLeads === true;
   const routeWaiting = snapshot?.bodyRoute?.waiting === true;
+  /** The body the HUD is about: a page just opened shows that one, not one of its own that the HUD would jump to. */
+  const hudBodyKey = snapshot?.uiSelectedBodyKey ?? null;
   useEffect(() => {
     if (!orderedBodies.length) {
       setSelectedBodyKey((k) => (k === null ? k : null));
@@ -325,12 +328,12 @@ export function App() {
     if (routeWaiting) return;
     const keys = orderedBodies.map((b) => b.state.key);
     setSelectedBodyKey((k) =>
-      pickBodyTab(keys, k, shipBodyKey, destBodyKey, {
+      pickBodyTab(keys, k ?? hudBodyKey, shipBodyKey, destBodyKey, {
         matching: matchingKeys,
         byHand: byHand.current ?? (targetLeads ? destBodyKey : null),
       }),
     );
-  }, [orderedBodies, matchingKeys, shipBodyKey, destBodyKey, targetLeads, routeWaiting]);
+  }, [orderedBodies, matchingKeys, shipBodyKey, destBodyKey, targetLeads, routeWaiting, hudBodyKey]);
 
   // What a panel snapshot stamps beside the EDEXO mark (Options > Snapshot images).
   const stampPrefs = snapshot?.photoStamp;

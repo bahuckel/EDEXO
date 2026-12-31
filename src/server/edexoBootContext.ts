@@ -4,6 +4,7 @@
   closure that ran later read a local defined further down, so the same closures read `ctx.<name>` when they run,
   never earlier. `journalDir`, `broadcast` and `warmUpTimer` are the ones that change after they are set.
 */
+import type { BodyKeys } from "./bodyFocus.js";
 import type { LanLink } from "../shared/lanLinks.js";
 import type { AppSnapshot, ExoLiveDTO } from "../shared/types.js";
 import type { CliOptions } from "./cliOptions.js";
@@ -123,6 +124,7 @@ export type BootContext = {
   mainStarTypeOf: NoticesWiring["mainStarTypeOf"];
   noticesContext: NoticesWiring["noticesContext"];
   getSnapshot: () => AppSnapshot;
+  bodyKeys: BodyKeys;
   importDump: ReturnType<typeof createImportDumpJob>;
   ensureRemoteSystem: RemoteSystemView["ensureRemoteSystem"];
   /** A no-op until the HTTP server exists (edexoBootServer.ts). */

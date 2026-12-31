@@ -237,7 +237,10 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
       return () => ctx.rhinoListeners.delete(cb);
     },
     flushNow: () => flushFootScannedCatalog(),
-    uiCommand: (cmd) => ctx.broadcastUiCommand(cmd),
+    uiCommand: (cmd) => {
+      const pages = ctx.broadcastUiCommand(cmd);
+      if (cmd.cmd === "bodyTab") ctx.bodyKeys.pressed(cmd.dir, pages);
+    },
     clearNotices: () => {
       const n = notices.markRead("all") + notices.clearRead();
       if (n) push();

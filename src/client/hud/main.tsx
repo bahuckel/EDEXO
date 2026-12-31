@@ -27,6 +27,7 @@ import { HUD, api, setPort } from "./core";
 import { audioOn, cueFromOverlay } from "./audio";
 import { COCKPIT, PHONE, applyTheme, onThemeApplied, pref, readOpacity, readScale, currentScreenPlace } from "./theme";
 import { hudStore } from "./store";
+import { tellSweep } from "./cockpitSweep";
 import { fitRows } from "./fitRows";
 import { Panel, RELEVANT_HOLD_MS, relevantOn, sectionTicks } from "./Panel";
 import type { HudSection } from "./parts";
@@ -437,6 +438,7 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
     (window as unknown as { __edexoCockpitLook?: (o: unknown) => void }).__edexoCockpitLook = (o) => {
       HUD.cockpitLook = o && typeof o === "object" ? (o as Record<string, unknown>) : null;
       flushSync(() => applyTheme());
+      onRendered();
     };
   }
   applyTheme();
@@ -540,8 +542,14 @@ HUD.mount = function (names: string[] | null | undefined, opts?: { noTimers?: bo
   const settle = () => {
     fitToPlace();
     reportHeight();
+    if (COCKPIT) tellSweep(HUD.cockpitLook?.sweep === true);
   };
   const onRendered = () => requestAnimationFrame(settle);
+  // The radar moves without a render too: the tracker unfolding, the page at another zoom.
+  if (COCKPIT && typeof ResizeObserver === "function") {
+    new ResizeObserver(onRendered).observe(shell);
+    shell.addEventListener("transitionend", onRendered);
+  }
 
   reactRoot?.unmount();
   reactRoot = createRoot(root);
