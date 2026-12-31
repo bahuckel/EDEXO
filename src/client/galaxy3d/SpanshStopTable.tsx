@@ -66,8 +66,9 @@ const StopRows = memo(function StopRows({
   onFocus: (p: Pt) => void;
 }) {
   const off = i > 0 && !way;
-  // Every jump before the one to the stop itself; not worked out yet: a row without a star. A carrier's jumps have none.
-  const stars = Array.from({ length: plotted ? known.length : way && !carrier ? way.jumps - 1 : 0 }, (_, n) => known[n] ?? null);
+  // Every jump before the one to the stop itself; not worked out yet: a row without a star. A carrier's jumps have none,
+  // also when the game has the ship's own way to the stop plotted.
+  const stars = Array.from({ length: carrier ? 0 : plotted ? known.length : way ? way.jumps - 1 : 0 }, (_, n) => known[n] ?? null);
   const { rows, end } = listJumps(stars, from, s);
   const h = { name: s.name, boosted: way?.boosted ? 1 : 0 };
   const lower = value != null && s.valueCr > 0 && value < s.valueCr * 0.5;

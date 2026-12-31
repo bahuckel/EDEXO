@@ -386,10 +386,13 @@ export function App() {
   }, []);
 
   // Whatever opened the tab. A click, a body key and a landing have said so themselves; the rest is the app's own pick.
+  // Nothing before the first snapshot: a page still loading would close the body open on the HUD.
+  const loaded = snapshot !== null;
   useEffect(() => {
+    if (!loaded) return;
     const t = window.setTimeout(() => tellBodyTab(selectedBodyKey, true), 160);
     return () => window.clearTimeout(t);
-  }, [selectedBodyKey]);
+  }, [selectedBodyKey, loaded]);
 
   /*
     The streamer view follows the body tab the streamer opens in Compare (owner, 2026-10-27: "I click on something,

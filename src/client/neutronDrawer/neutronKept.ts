@@ -37,9 +37,11 @@ export const kept = {
 /**
  * A route's ends handed over from the Spansh drawer (review P12, 2026-11-05: "Open in Neutron tab" instead of adding
  * them again by hand): they replace the stops and the plan shown; the start is dropped once the ship turns out to be
- * there (the plan starts from the ship).
+ * there (the plan starts from the ship). A plan still running for the stops before is stale.
  */
 export function handToNeutron(ends: Stop[]): void {
+  kept.planSeq++;
+  kept.planAbort?.abort();
   kept.stops = ends;
   kept.route = null;
   kept.routeFlown = false;

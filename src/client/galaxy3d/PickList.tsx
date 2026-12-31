@@ -95,7 +95,7 @@ export function PickList({
   const onSearchKey = (ev: KeyboardEvent<HTMLInputElement>) => {
     if (ev.key === "ArrowDown") {
       ev.preventDefault();
-      setActive((a) => Math.min(shown.length - 1, a + 1));
+      setActive((a) => Math.max(0, Math.min(shown.length - 1, a + 1)));
     } else if (ev.key === "ArrowUp") {
       ev.preventDefault();
       setActive((a) => Math.max(0, a - 1));

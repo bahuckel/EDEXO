@@ -245,6 +245,10 @@ export function journalStartFromName(name: string): number {
 
 const DAY_MS = 86_400_000;
 const LISTING_MS = 5_000;
+/** The game's line is this near a shot's write time, as long as the PC's clock is right. */
+const SAME_MS = 3_000;
+/** How long a fresh shot's own line is waited for before one further off is taken (a PC whose clock is wrong). */
+const LINE_MS = 1_500;
 
 /**
  * The journals' Screenshot events, read only from the journals that can hold a shot of that time (review 2026-12-18:
@@ -255,6 +259,9 @@ const LISTING_MS = 5_000;
 export function createShotIndex() {
   const perFile = new Map<string, { size: number; events: ShotEvent[] }>();
   let listing: { dir: string; at: number; files: Array<{ f: string; size: number; mtimeMs: number; startMs: number }> } | null = null;
+  /** Each line's file, by its write time: with the original sent to the Recycle Bin, the next shot has the same name. */
+  const given = new Map<string, number>();
+  const line = (e: ShotEvent) => `${e.atMs} ${e.name.toLowerCase()}`;
   function journals(journalDir: string) {
     const t = Date.now();
     if (listing && listing.dir === journalDir && t - listing.at < LISTING_MS) return listing.files;
@@ -316,6 +323,7 @@ export function createShotIndex() {
     let best: ShotEvent | null = null;
     for (const e of eventsNear(journalDir, mtimeMs)) {
       if (e.name.toLowerCase() !== name.toLowerCase()) continue;
+      if (Math.abs((given.get(line(e)) ?? mtimeMs) - mtimeMs) > 1_000) continue;
       const d = Math.abs(e.atMs - mtimeMs);
       if (d <= MATCH_MS && (!best || d < Math.abs(best.atMs - mtimeMs))) best = e;
     }
@@ -324,11 +332,17 @@ export function createShotIndex() {
   return {
     /** The event for a file: same name, closest in time within two minutes of its write time; null when none. */
     find(journalDir: string, name: string, mtimeMs: number): ShotEvent | null {
-      const hit = closest(journalDir, name, mtimeMs);
-      if (hit || Date.now() - mtimeMs > MATCH_MS) return hit;
-      // Just taken: its line is newer than the listing kept from the shot before it.
-      listing = null;
-      return closest(journalDir, name, mtimeMs);
+      const age = Date.now() - mtimeMs;
+      const its = (e: ShotEvent | null) => !!e && Math.abs(e.atMs - mtimeMs) <= SAME_MS;
+      let hit = closest(journalDir, name, mtimeMs);
+      if (!its(hit) && age <= MATCH_MS) {
+        // Just taken: its line is newer than the listing kept from the shot before it, or not written yet.
+        listing = null;
+        hit = closest(journalDir, name, mtimeMs);
+        if (!its(hit) && age < LINE_MS) return null;
+      }
+      if (hit) given.set(line(hit), mtimeMs);
+      return hit;
     },
   };
 }

@@ -156,9 +156,14 @@ function tellDll(on: boolean, m: HudColourMatrix): void {
   }
 }
 
-/** EDHM's game folder when EDHM is the active d3d11 mod there, of several the one EDHM-UI is set to; null otherwise. */
+/**
+ * EDHM's game folder when EDHM is the active d3d11 mod there, of several the one EDHM-UI is set to; null otherwise, also
+ * where EDHM is set aside in the folder the switch is about (edhmChoice) and still on in another one.
+ */
 export function edhmActiveFolder(folders: () => string[] = hudDllGameFolders, named: string | null = edhmGameFolder()): string | null {
-  const active = folders().filter((d) => hudDllFolderStatus(d, null).way === "edhm");
+  const dirs = folders();
+  if (edhmChoice(() => dirs, named)?.by === "edexo") return null;
+  const active = dirs.filter((d) => hudDllFolderStatus(d, null).way === "edhm");
   return active.find((d) => named && path.normalize(named) === path.normalize(d)) ?? active[0] ?? null;
 }
 

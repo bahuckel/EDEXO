@@ -4,7 +4,7 @@
  * then made shorter stretch by stretch: between two stops with a full tank, any cheaper way fits in its place.
  */
 import type { NeutronStar } from "./neutronIndex.js";
-import { dist, REFINE_EXPANSIONS, REFUEL_COST, type NeutronShip, type PartsPace, type Pt } from "./neutronRouteModel.js";
+import { dist, REFINE_EXPANSIONS, REFUEL_COST, secondStarCost, type NeutronShip, type PartsPace, type Pt } from "./neutronRouteModel.js";
 import { searchLeg, type LegLists, type Searched } from "./neutronLegSearch.js";
 import { type Leg, type LegEnd, type Node, pathTo } from "./neutronSearchParts.js";
 
@@ -101,7 +101,8 @@ export async function shorterStretches(index: Index, leg: Leg, to: LegEnd, ship:
       // Many finish early: twice an even share each, and never more than half of what is left.
       const until = now + (deadline - now) * Math.min(0.5, 2 / toGo);
       const searched: Searched = { far: null, spent: false };
-      const bound = end.g - start.g - (last ? 0 : REFUEL_COST);
+      // What the stop at its end costs beside the way there, which the search for a plain place does not count.
+      const bound = end.g - start.g - (last ? 0 : REFUEL_COST + (end.star ? secondStarCost(end.star) : 0));
       const goal: LegEnd = last ? to : { x: end.pos.x, y: end.pos.y, z: end.pos.z };
       const found = await searchLeg(index, start, goal, ship, start.fuel, weight, REFINE_EXPANSIONS, legLists(), bound, until, signal, searched);
       if (!found && searched.spent && a === 0 && last) return { nodes, fuel, g: end.g };

@@ -96,7 +96,8 @@ export function readFileText(text) {
         layout: layoutOf(e.layout),
       };
     const d = raw.d3d11;
-    if (isObject(d)) out.d3d11 = { look: cleanLook(d.look), hud: d3dHudOf(d.hud) };
+    // A file from before the game's brightness could be taken has its own.
+    if (isObject(d)) out.d3d11 = { look: cleanLook(d.look), hud: { gameLight: false, ...d3dHudOf(d.hud) } };
   }
   if (!out.electron && !out.d3d11) throw new Error("This is not an EDEXO HUD settings file.");
   return out;

@@ -12,3 +12,11 @@ export function errorText(e: unknown): string {
 export function fail(res: express.Response, e: unknown): void {
   res.status(500).json({ ok: false, error: errorText(e) });
 }
+
+/** A route that waits for something. What it throws is a 500 too: Express 4 leaves that to the process, which it ends. */
+export const answered =
+  (route: (req: express.Request, res: express.Response) => Promise<void>): express.RequestHandler =>
+  (req, res) =>
+    void route(req, res).catch((e: unknown) => {
+      if (!res.headersSent) res.status(500).json({ error: errorText(e) });
+    });

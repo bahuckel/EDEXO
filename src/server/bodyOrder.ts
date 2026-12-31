@@ -132,9 +132,12 @@ export function createBodyOrder(deps: BodyOrderDeps): BodyOrder {
       const bodies = inOrder(snap.bodies, arrived);
 
       let route: readonly string[] = NONE;
-      if (mode === "route" && focus != null && bodies.length > 1) {
-        snap.bodyRoute = routeHere(snap, focus);
-        route = snap.bodyRoute.keys;
+      // One body with life still has a place among the "+ Notable" tabs; nothing waits for that one.
+      const notable = bodies.length === 1 && snap.notableBodies.some((n) => `${n.systemAddress}:${n.bodyId}` !== bodies[0]!.state.key);
+      if (mode === "route" && focus != null && (bodies.length > 1 || notable)) {
+        const { keys, waiting } = routeHere(snap, focus);
+        snap.bodyRoute = { keys, waiting: waiting && !notable };
+        route = keys;
       } else noRoute();
 
       if (mode === "system") held = null;

@@ -802,6 +802,31 @@ test("hud: the candidates have a body with no Compare page open to choose one", 
   await expect(list).toContainText("Bacterium");
 });
 
+/* Over a slow link the page said "no body open" before it had the first state: the HUD jumped off the one he had picked. */
+test("compare: a page still loading leaves the body open on the HUD as it is", async ({ page, request }) => {
+  const state = async () => (await (await request.get("/api/state")).json()) as AppSnapshot;
+  const picked = (await state()).bodies.at(-1)!.state.key;
+  expect((await request.post("/api/ui/selected-body", { data: { bodyKey: picked } })).ok()).toBe(true);
+  const said: unknown[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/ui/selected-body")) said.push((r.postDataJSON() as { bodyKey: unknown }).bodyKey);
+  });
+  await page.route("**/api/state*", async (route) => {
+    await new Promise((done) => setTimeout(done, 1_500));
+    await route.continue();
+  });
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((m) => server.send(m));
+    server.onMessage((m) => void setTimeout(() => ws.send(m), 1_500));
+  });
+  await page.goto("/");
+  await expect(page.locator(".body-tab.active, [role=tab][aria-selected=true]").first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(400);
+  expect(said).not.toContain(null);
+  expect((await state()).uiSelectedBodyKey).toBe(picked);
+});
+
 /*
   The cockpit HUD's radar: the game's DLL turns the sweep, so the page has to say where the radar is, tilted or not, and
   leaves its own out (src/client/hud/cockpitSweep.ts).

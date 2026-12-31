@@ -253,6 +253,33 @@ describe("the server's files", () => {
     expect(idx.find(dir, second, now + 1000)).toMatchObject({ commander: "Jameson", lat: 1.5, lon: -2.5 });
   });
 
+  it("gives a shot its own line when the game takes the name of one sent to the Recycle Bin again", () => {
+    const now = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"], now });
+    const file = path.join(dir, "Journal.2026-12-17T000000.01.log");
+    const NAME = "Screenshot_0001.bmp";
+    const write = (...shots: [string, number][]) =>
+      writeFileSync(file, shots.map(([System, at]) => JSON.stringify({ timestamp: new Date(at).toISOString(), event: "Screenshot", Filename: `\\ED_Pictures\\${NAME}`, System }) + "\n").join(""));
+    const before: [string, number] = ["Before", now - 25_000];
+    write(before);
+    // Asked for before the game wrote its line: not the one before's, whether that one was asked for or not.
+    const [idx, fresh] = [createShotIndex(), createShotIndex()];
+    expect(idx.find(dir, NAME, now - 25_000)?.system).toBe("Before");
+    for (const i of [idx, fresh]) expect(i.find(dir, NAME, now)).toBeNull();
+    write(before, ["Now", now]);
+    for (const i of [idx, fresh]) expect([i.find(dir, NAME, now)?.system, i.find(dir, NAME, now)?.system]).toEqual(["Now", "Now"]);
+    expect(idx.find(dir, NAME, now - 25_000)?.system).toBe("Before");
+    // The PC's clock 20 s behind the game's: the line before is nearer, but it is that shot's.
+    write(["Before", now - 5_000], ["Now", now + 20_000]);
+    const late = createShotIndex();
+    vi.setSystemTime(now - 25_000 + 2_100);
+    expect(late.find(dir, NAME, now - 25_000)?.system).toBe("Before");
+    vi.setSystemTime(now + 500);
+    expect(late.find(dir, NAME, now)).toBeNull();
+    vi.setSystemTime(now + 2_100);
+    expect(late.find(dir, NAME, now)?.system).toBe("Now");
+  });
+
   it("knows the last plant scanned on this body, on foot or with the composition scanner", () => {
     let n = 0;
     const line = (event: string, more = {}) =>

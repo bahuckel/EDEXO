@@ -3,10 +3,11 @@
  * block, the commander's own block kept and put back, EDHM first, and the readers told which colour the game shows; and
  * the DLL's file, by which a running game changes it at once.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EDHM_ASIDE } from "../src/server/gameFolderDlls";
 import { edhmActiveFolder, effectiveHudMatrix, forgetGameColour, gameColourNow, gameHudColourStatus, previewGameHudColour, setGameHudColour } from "../src/server/gameHudColour";
 import { GAME_HUD_PRESETS, matrixForColour } from "../src/shared/gameHudColour";
 import { parseHudColourMatrix } from "../src/shared/hudColourMatrix";
@@ -201,6 +202,11 @@ describe("gameColourNow (what EDEXO's own colours follow)", () => {
     expect(edhmActiveFolder(() => [a, b], b)).toBe(b);
     expect(edhmActiveFolder(() => [a, b], null)).toBe(a);
     expect(edhmActiveFolder(() => [], b)).toBeNull();
+    // Set aside in the one the switch is about: EDEXO colours the HUD, whatever lies in the other.
+    renameSync(path.join(a, "d3d11.dll"), path.join(a, EDHM_ASIDE));
+    expect(edhmActiveFolder(() => [a, b], a)).toBeNull();
+    expect(edhmActiveFolder(() => [a, b], null)).toBeNull();
+    expect(edhmActiveFolder(() => [a, b], b)).toBe(b);
   });
 });
 

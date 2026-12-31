@@ -241,9 +241,9 @@ export class ZipWriter {
         compressed += piece.length;
         return this.write(piece);
       });
-    } catch (err) {
+    } catch {
       if (this.failure) throw this.failure;
-      throw err;
+      return false; // the earlier backup cannot be read there: the file itself goes in
     }
     if (this.offset > MAX_32) this.fail("more than 4 GB, too large for one zip");
     if (compressed !== e.compressed || (e.packedCrc !== null && packedCrc !== e.packedCrc)) return false;

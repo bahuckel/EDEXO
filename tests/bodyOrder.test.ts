@@ -21,7 +21,7 @@ function body(id: number, label: string, price = 5, more: object = {}): BodyComp
 const snap = (bodies: BodyComputed[], more: object = {}) =>
   ({
     currentSystemAddress: 1, currentSystem: "Sol", viewingSystemAddress: null, viewingSystemName: null, journalBoot: null,
-    shipProximity: null, systemMap: null, exoFilter: EMPTY_EXO_FILTER, bodies, ...more,
+    shipProximity: null, systemMap: null, notableBodies: [], exoFilter: EMPTY_EXO_FILTER, bodies, ...more,
   }) as unknown as AppSnapshot;
 
 /** The order of `mode` put to a run of snapshots, as the app's tabs and the HUD's line show each. */
@@ -149,6 +149,7 @@ describe("the Scan route's order", () => {
       push,
       wait: (ms: number) => vi.advanceTimersByTimeAsync(ms),
       at: () => ({ tabs: now.bodies.map((b) => b.tabLabel).join(" "), hud: now.uiBodyOrder!.map((k) => k.slice(2)).join(" "), waiting: now.bodyRoute?.waiting }),
+      route: () => now.bodyRoute?.keys,
     };
   }
 
@@ -251,6 +252,18 @@ describe("the Scan route's order", () => {
     come([2]);
     await m.wait(0);
     expect(moved).toBe(5);
+  });
+
+  it("with one body with life and notable ones is planned for their tabs, and nothing waits for it", async () => {
+    answer = async () => [7, 1, 8];
+    const alone = (ids: number[]) => snap([body(1, "1")], { notableBodies: ids.map((bodyId) => ({ systemAddress: 1, bodyId })) });
+    const m = run(alone([7, 8]));
+    expect(m.at().waiting).toBe(false);
+    await m.wait(0);
+    expect(m.route()).toEqual(["1:7", "1:1", "1:8"]);
+    expect(asked).toHaveLength(1);
+    m.push(alone([1])); // the one with life is itself notable: one tab
+    expect(m.route()).toBeUndefined();
   });
 
   it("plans nothing in another order or for a single body, and drops a plan that is out", async () => {

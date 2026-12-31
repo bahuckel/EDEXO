@@ -210,3 +210,22 @@ describe("the server", () => {
     }
   });
 });
+
+describe("the pace of the requests", () => {
+  it("is one for all lists that are loading, however many", async () => {
+    vi.useFakeTimers();
+    try {
+      const { api, getJson } = service(DENSE);
+      const at: number[] = [];
+      getJson.mockImplementation(async () => (at.push(performance.now()), { systems: [] }));
+      const all = Promise.all([1, 2, 3].map(() => betweenStops(ask(), { api, allowed: () => true })));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect((await all).map((r) => r.stops.length)).toEqual([9, 9, 9]);
+      expect(at).toHaveLength(27);
+      expect(Math.min(...at.slice(1).map((t, i) => t - at[i]!))).toBeGreaterThanOrEqual(119);
+      expect(at.at(-1)! - at[0]!).toBeLessThan(3_500);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

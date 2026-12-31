@@ -271,6 +271,7 @@ describe("the HUD settings file", () => {
       open: ["/jump-overlay.html"],
       layout: { corner: "tl" },
     });
-    expect(read.d3d11).toEqual({ look: { hudType: "elite" }, hud: { enabled: true } });
+    // The game's brightness, which a file of an earlier version does not know, is off and not as it is now.
+    expect(read.d3d11).toEqual({ look: { hudType: "elite" }, hud: { enabled: true, gameLight: false } });
   });
 });

@@ -23,9 +23,10 @@ export const MAX_BETWEEN_JUMPS = 2_000;
 /** Systems asked for round each place, and how far round it (ly): under 100 systems cost the service the least. */
 const NEAR_LIMIT = 60;
 const NEAR_LY = { least: 8, most: 40 } as const;
-/** Two requests at a time, this far apart (ms): the service lets 10 a second through. */
+/** Two requests at a time, this far apart (ms), whoever asks: the service lets 10 a second through. */
 const AT_ONCE = 2;
 const APART_MS = 120;
+let nextAt = 0;
 /** A jump without a system weighs more than any way round it; a star that cannot be scooped, where one is needed. */
 const COST_UNKNOWN = 100;
 const COST_NO_SCOOP = 1;
@@ -93,6 +94,13 @@ function wayThrough(ask: BetweenAskDTO, layers: Place[][], jumps: Jump[]): Place
 }
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** The next free place for a request, shared by every list that is loading: another window, the route flown and a plan. */
+function myTurn(apartMs: number): Promise<void> {
+  const now = performance.now();
+  const at = Math.max(now, nextAt);
+  nextAt = at + apartMs;
+  return pause(at - now);
+}
 
 /** The stops between two stops of a plan, BETWEEN_PART at most; `more` asks for the ones after them. */
 export async function betweenStops(
@@ -117,22 +125,19 @@ export async function betweenStops(
   const layers: Place[][] = onLine.map((p) => [p]);
   let next = 0;
   let asked = true;
-  const worker = async (first: number) => {
-    await pause(first * (opts.apartMs ?? APART_MS));
+  const worker = async () => {
     while (next < n && asked) {
       const k = next++;
       const p = onLine[k]!;
+      if (!opts.signal?.aborted && allowed() && api.usable) await myTurn(opts.apartMs ?? APART_MS);
       if (opts.signal?.aborted || !allowed() || !api.usable) return void (asked = false);
-      const [answer] = await Promise.all([
-        api.getJson(`/v1/near?x=${p.x.toFixed(2)}&y=${p.y.toFixed(2)}&z=${p.z.toFixed(2)}&r=${near.toFixed(1)}&limit=${NEAR_LIMIT}`),
-        pause(AT_ONCE * (opts.apartMs ?? APART_MS)),
-      ]);
+      const answer = await api.getJson(`/v1/near?x=${p.x.toFixed(2)}&y=${p.y.toFixed(2)}&z=${p.z.toFixed(2)}&r=${near.toFixed(1)}&limit=${NEAR_LIMIT}`);
       if (answer === undefined) return void (asked = false);
       // The stop itself is no star on the way to it; the place on the line stays last, for want of a system.
       layers[k] = [...placesOf(answer).filter((s) => s.name !== ask.to.name), p];
     }
   };
-  await Promise.all(Array.from({ length: AT_ONCE }, (_, i) => worker(i)));
+  await Promise.all(Array.from({ length: AT_ONCE }, worker));
 
   const way = wayThrough(ask, layers, jumps);
   let at: Pt = ask.from;

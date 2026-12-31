@@ -90,6 +90,19 @@ describe("the pages", () => {
   });
 });
 
+describe("Keep it readable", () => {
+  it("is on until switched off", async () => {
+    rememberSection("look");
+    await options();
+    await s.click([...document.querySelectorAll<HTMLElement>(".opt-more__toggle")].find((b) => b.textContent?.startsWith("Your own colour")));
+    const box = () => [...document.querySelectorAll("label")].find((l) => l.textContent?.startsWith("Keep it readable"))!.querySelector("input")!;
+    expect(box().checked).toBe(true);
+    await s.click(box());
+    expect(box().checked).toBe(false);
+    expect(JSON.parse(localStorage.getItem("edexo.appContrast")!)).toEqual({ readable: false, text: null });
+  });
+});
+
 describe("the way in from elsewhere", () => {
   it("a named place opens Options on its page", async () => {
     let opened = 0;

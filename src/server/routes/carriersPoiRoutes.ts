@@ -27,7 +27,7 @@ import { lookFor, type LookingForQuery } from "../lookingFor.js";
 import { GOODS_AT_ONCE, isKnownName, type LookingForKind } from "../../shared/lookingFor.js";
 import { SHIPS } from "../../shared/lookingForCatalog.gen.js";
 import { listOldCopies, removeOldCopies } from "../oldCopies.js";
-import { errorText, fail } from "../errorText.js";
+import { answered, errorText, fail } from "../errorText.js";
 import { NO_POSITION, pointFromQuery } from "./httpHelpers.js";
 
 const KINDS: readonly LookingForKind[] = ["goods", "ships", "modules"];
@@ -85,10 +85,10 @@ export function registerCarriersPoiRoutes(
     Stations: the nearest with a service live from EDEXO-API (liveStations.ts); by name, along a route and on the map
     from an optional download beside the galaxy index (Spansh's station dump, scripts/build-stations-index.py).
   */
-  app.get("/api/stations/status", async (_req, res) => {
+  app.get("/api/stations/status", answered(async (_req, res) => {
     await probeStationsRelease();
     res.json({ ...stationsStatus(), live: edexoApiFirst("markets") });
-  });
+  }));
   app.post("/api/stations/download", localOnly, (_req, res) => {
     void downloadStations(() => opts.scheduleBroadcast?.());
     res.json({ ok: true, status: stationsStatus() });
@@ -105,7 +105,7 @@ export function registerCarriersPoiRoutes(
   };
 
   /** Stations by name (or name and system), nearest to the ship first: `?q=`. */
-  app.get("/api/stations/search", async (req, res) => {
+  app.get("/api/stations/search", answered(async (req, res) => {
     touchGalaxyMemory("stations");
     let index;
     try {
@@ -116,9 +116,9 @@ export function registerCarriersPoiRoutes(
     if (!index) return void res.status(404).json({ error: "No station data yet." });
     const from = pointFromQuery(req.query, opts.getCommanderPosition?.());
     res.json({ from, stations: markOwn(await markDeploying(index.search(String(req.query.q ?? "").slice(0, 80), 50, from))) });
-  });
+  }));
   /** The stations of the system at a point (the galaxy map's Stations dot): `?x&y&z`. */
-  app.get("/api/stations/at", async (req, res) => {
+  app.get("/api/stations/at", answered(async (req, res) => {
     touchGalaxyMemory("stations");
     const p = { x: Number(req.query.x), y: Number(req.query.y), z: Number(req.query.z) };
     if (![p.x, p.y, p.z].every(Number.isFinite)) return void res.status(400).json({ error: "x, y, z" });
@@ -131,8 +131,8 @@ export function registerCarriersPoiRoutes(
     if (!index) return void res.status(404).json({ error: "No station data yet." });
     // Layer points are rounded to 0.1 ly; a system's own position is exact.
     res.json({ stations: markOwn(await markDeploying(index.stationsNear(p, 0.5))) });
-  });
-  app.get("/api/stations/nearest", async (req, res) => {
+  }));
+  app.get("/api/stations/nearest", answered(async (req, res) => {
     touchGalaxyMemory("stations");
     const q = req.query;
     const from = pointFromQuery(q, opts.getCommanderPosition?.());
@@ -148,7 +148,7 @@ export function registerCarriersPoiRoutes(
     if (found) return void res.json({ from, stations: markOwn(await markDeploying(found.rows)), live: found.live, services: index?.meta.services ?? null, dump: index?.meta.dump ?? null });
     if (broken) return void res.status(500).json({ error: broken });
     res.status(404).json({ error: edexoApiFirst("markets") ? "EDEXO-API did not answer just now: try again, or download the station file." : "No station data yet: download it first." });
-  });
+  }));
 
   /*
     The stations along a route (GitHub issue #2, 2026-12-02): `?route=game` the route plotted in the game
@@ -159,7 +159,7 @@ export function registerCarriersPoiRoutes(
   const noRoute = (code: "no-route" | "route-end", error: string) => ({ code, error, stations: [], total: 0 });
   // The index weakly: this answer must not keep the whole file once its memory was let go (galaxyMemory.ts).
   let alongCache: { index: WeakRef<StationsIndex>; key: string; found: ReturnType<StationsIndex["alongRoute"]> } | null = null;
-  app.get("/api/stations/along", async (req, res) => {
+  app.get("/api/stations/along", answered(async (req, res) => {
     touchGalaxyMemory("stations");
     let index;
     try {
@@ -213,7 +213,7 @@ export function registerCarriersPoiRoutes(
       stations: markOwn(await markDeploying(found.rows)),
       dump: index.meta.dump ?? null,
     });
-  });
+  }));
 
   app.post("/api/carriers/fetch", localOnly, async (req, res) => {
     const force = req.body?.force === true;

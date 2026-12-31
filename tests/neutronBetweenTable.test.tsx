@@ -12,7 +12,7 @@ import { NeutronHopTable, NeutronLiveStops, type LiveStop } from "../src/client/
 let host: HTMLDivElement;
 let root: Root;
 let asks: BetweenAskDTO[];
-let answer: (a: BetweenAskDTO) => BetweenAnswerDTO | null;
+let answer: (a: BetweenAskDTO) => BetweenAnswerDTO | "refused" | null;
 /** Stars at even places, those of `unnamed` without a name. */
 const evenly = (a: BetweenAskDTO, o: { unnamed?: number[]; n?: number } = {}): BetweenStopDTO[] =>
   Array.from({ length: o.n ?? a.jumps - 1 }, (_, i) => {
@@ -30,7 +30,7 @@ beforeEach(() => {
       const a = JSON.parse(o.body) as BetweenAskDTO;
       asks.push(a);
       const said = answer(a);
-      return { ok: said != null, json: async () => said };
+      return said === "refused" ? { ok: false, status: 400 } : { ok: said != null, json: async () => said };
     }),
   );
   host = document.createElement("div");
@@ -150,6 +150,25 @@ describe("the jumps between two stops", () => {
     await show(null);
     await show(<NeutronHopTable hops={hops} onFocus={onFocus} />);
     expect([asks.length, rows().length]).toEqual([2, 7]);
+  });
+
+  it("has each star once where two lists ask for the same stretch at the same time", async () => {
+    answer = (a) => {
+      const stops = evenly(a, { n: Math.min(3, a.jumps - 1) }).map((s) => ({ name: `at ${Math.round(s.x)}`, x: s.x, y: 0, z: 0, ly: s.ly }));
+      return { stops, more: a.jumps > 4 ? { ...a, from: { x: stops.at(-1)!.x, y: 0, z: 0 }, jumps: a.jumps - 3 } : null, asked: true };
+    };
+    const hops = [stop("S20", 0, { jumps: 0, boosted: 0 }), stop("E20", 700, { jumps: 8, boosted: 0, distanceLy: 700 })];
+    const list = <NeutronHopTable hops={hops} onFocus={onFocus} />;
+    await show(<>{list}{list}</>);
+    const once = ["S20", "at 88", "at 175", "at 263", "at 350", "at 438", "at 525", "at 613", "E20"];
+    expect(rows().map((r) => r[1])).toEqual([...once, ...once]);
+  });
+
+  it("goes on with the next stretch after one that is turned down", async () => {
+    answer = (a) => (a.jumps > 2000 ? "refused" : { stops: evenly(a), more: null, asked: true });
+    await show(<NeutronHopTable hops={[stop("S21", 0, { jumps: 0, boosted: 0 }), stop("E21", 22_000, { jumps: 2300, boosted: 0, distanceLy: 22_000 }), stop("F21", 22_140, { jumps: 2, boosted: 0, distanceLy: 140 })]} onFocus={onFocus} />);
+    expect(asks.map((a) => a.to.name)).toEqual(["E21", "F21"]);
+    expect(rows().at(-2)![1]).toContain("F21 way 1");
   });
 
   it("asks again the next time when EDEXO-API could not be asked", async () => {

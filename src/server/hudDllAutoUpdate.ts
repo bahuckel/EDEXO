@@ -69,10 +69,17 @@ export function hudDllMemory(file = path.join(path.dirname(resolveUserSettingsJs
   };
 }
 
+const statOf = (file: string) => {
+  try {
+    return statSync(file, { throwIfNoEntry: false });
+  } catch {
+    return undefined; // a drive that does not answer just now
+  }
+};
 /** The times and sizes of the files that decide what the game loads; reads none of them. */
 const filesMark = (dirs: string[]): string =>
   dirs
-    .flatMap((dir) => ["d3d11.dll", "d3dx.ini", HUD_DLL].map((n) => statSync(path.join(dir, n), { throwIfNoEntry: false })))
+    .flatMap((dir) => ["d3d11.dll", "d3dx.ini", HUD_DLL].map((n) => statOf(path.join(dir, n))))
     .map((s) => (s ? `${s.mtimeMs}/${s.size}` : "-"))
     .join("|");
 

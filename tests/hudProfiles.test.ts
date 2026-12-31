@@ -131,6 +131,31 @@ afterEach(() => {
   Reflect.deleteProperty(window, "edexoElectron");
 });
 
+describe("All capitals, the HUD's easier reading", () => {
+  const ticks = () => ["hudCaps", "ckLookCaps"].map((id) => el<HTMLInputElement>(id).checked);
+  const hudPage = async () => {
+    (await import("../src/client/hud/theme.js")).applyTheme({ quiet: true });
+    return document.documentElement.classList.contains("hud-caps");
+  };
+
+  it("is on for a new installation, over the game and in the cockpit", async () => {
+    await openLauncher();
+    expect(ticks()).toEqual([true, true]);
+    expect(await hudPage()).toBe(true);
+  });
+
+  it("is on too where a cockpit look was kept before there was the tick, and off only where it was switched off", async () => {
+    localStorage.setItem("edexoCockpitLook", JSON.stringify({ hudType: "elite", opacity: 0.3 }));
+    await openLauncher();
+    expect(ticks()).toEqual([true, true]);
+    localStorage.setItem("edexoCockpitLook", JSON.stringify({ hudType: "elite", caps: false }));
+    localStorage.setItem("edexoHudCaps", "0");
+    await openLauncher();
+    expect(ticks()).toEqual([false, false]);
+    expect(await hudPage()).toBe(false);
+  });
+});
+
 describe("a HUD profile for each ship and vehicle", () => {
   it("brings each its own sizes, cards, places and cockpit slots, and leaves hidden HUDs hidden", async () => {
     await openLauncher();
@@ -229,21 +254,24 @@ describe("a HUD profile for each ship and vehicle", () => {
     await enter("explorer_nx");
     await create();
     await enter("lander01"); // Default, and the Caspian's is kept
-    const kept = JSON.parse(localStorage.getItem("edexoHudProfiles")!) as { profiles: { settings: { electron: { prefs: { caps?: boolean } }; d3d11: { look: { caps?: boolean } } } | null }[] };
+    const kept = JSON.parse(localStorage.getItem("edexoHudProfiles")!) as { profiles: { settings: { electron: { prefs: { caps?: boolean } }; d3d11: { look: { caps?: boolean }; hud: { gameLight?: boolean } } } | null }[] };
     for (const { settings } of kept.profiles) {
       delete settings?.electron.prefs.caps;
       delete settings?.d3d11.look.caps;
+      delete settings?.d3d11.hud.gameLight;
     }
     localStorage.setItem("edexoHudProfiles", JSON.stringify(kept));
     await openLauncher();
     await enter("lander01");
     tick("hudCaps", false);
     tick("ckLookCaps", false);
+    tick("ckGameLight", true);
+    await settle();
     await enter("explorer_nx");
     expect(profile()).toBe("Caspian Explorer");
-    expect(caps()).toEqual([true, true]);
+    expect([...caps(), tick("ckGameLight")]).toEqual([true, true, false]);
     await enter("lander01");
-    expect(caps()).toEqual([false, false]);
+    expect([...caps(), tick("ckGameLight")]).toEqual([false, false, true]);
   });
 
   it("changes nothing where nothing differs, so that no HUD blinks", async () => {

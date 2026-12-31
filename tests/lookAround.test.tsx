@@ -87,6 +87,29 @@ describe("Carriers & Stations, looking around", () => {
     expect(at(nearest().at(-1)!)).toEqual([null, null, null]);
   });
 
+  it("Enter never takes a system of the search before, and the first one is marked when they come", async () => {
+    await open();
+    const quick = (text: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box(), text);
+        box().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await type("far");
+    quick("far o"); // the ones that hold it stay
+    expect(hits().map((h) => h.textContent)).toEqual(["Far Off"]);
+    quick("farther");
+    expect(hits()).toEqual([]);
+    key("Enter");
+    key("ArrowDown");
+    expect(box().value).toBe("farther");
+    await wait();
+    expect(at(nearest().at(-1)!)).toEqual([null, null, null]);
+    expect(hits().map((h) => h.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+    key("Enter");
+    await wait();
+    expect(at(nearest().at(-1)!)).toEqual(["10.0", "20.0", "30.0"]);
+  });
+
   it("keeps the system while text not picked is left again, and Escape closes the list, not the window", async () => {
     const onClose = vi.fn();
     await open(onClose);

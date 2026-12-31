@@ -36,7 +36,7 @@ export function LookAround({ place, setPlace }: { place: Place | null; setPlace:
     setPlace({ name: s.name, x: s.x, y: s.y, z: s.z });
   };
   const onKey = (ev: KeyboardEvent<HTMLInputElement>) => {
-    if (ev.key === "ArrowDown") setActive((a) => Math.min(rows.length - 1, a + 1));
+    if (ev.key === "ArrowDown") setActive((a) => Math.max(0, Math.min(rows.length - 1, a + 1)));
     else if (ev.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
     else if (ev.key === "Enter" && open) pick(rows[active]);
     // The list closes first; the window with the next one.

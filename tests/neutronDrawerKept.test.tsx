@@ -288,4 +288,24 @@ describe("Neutron drawer", () => {
     await settle();
     expect(host.querySelector(".g3d-neutron-stops")!.textContent).toMatch(/Colonia.*Beagle Point/);
   });
+
+  it("keeps the ends handed over when a plan asked for before them comes in late", async () => {
+    planAnswer = route;
+    const { handToNeutron } = await import("../src/client/NeutronDrawer");
+    handToNeutron([{ name: "Colonia", x: 900, y: 0, z: 0 }]);
+    await mount();
+    held = { release: () => {} };
+    act(() => button("Plan").click());
+    await settle();
+    unmount();
+    handToNeutron([{ name: "Beagle Point", x: -1111, y: -134, z: 65269 }]);
+    await mount();
+    held.release();
+    held = null;
+    await settle(10);
+    expect(host.querySelector(".g3d-neutron-stops")!.textContent).toMatch(/Beagle Point/);
+    expect(host.querySelector(".g3d-neutron-stops")!.textContent).not.toMatch(/Colonia/);
+    expect(host.querySelector(".g3d-neutron-table")).toBeNull();
+    expect(button("Plan").disabled).toBe(false);
+  });
 });

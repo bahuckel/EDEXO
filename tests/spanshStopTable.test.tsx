@@ -147,6 +147,9 @@ describe("a Spansh route's table", () => {
     expect(rows().map((x) => [x[1], x[2]])).toEqual([["Z0", ""], ["Z1 restock tritium", "480 ly"], ["Z2", "480 ly"]]);
     await show(r, { dropped: [1] });
     expect(rows().at(-1)!.slice(1)).toEqual(["Z2", "2 jumps"]);
+    // The ship's own way there, plotted in the game, is not the carrier's.
+    await show(r, { next: { stop: 1, stars: [star("P1", 200, 200), star("P2", 400, 200)] } });
+    expect(rows().map((x) => x[1])).toEqual(["Z0", "Z1 · next restock tritium", "Z2"]);
     expect(asks).toEqual([]);
   });
 
