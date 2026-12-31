@@ -15,6 +15,7 @@ import { cheapestStarts } from "../src/server/neutronLegCandidates.js";
 import { createNeutronLive, parseLiveHops } from "../src/server/neutronLive.js";
 import { inTonnes, planNeutronRoute } from "../src/server/neutronRoute.js";
 import { secondStarCost } from "../src/server/neutronRouteModel.js";
+import { countsWith } from "../src/server/neutronDensity.js";
 import { readSecondNeutrons, secondNeutronsPath, SECOND_FROM, withSecond } from "../src/server/secondNeutrons.js";
 import { plannerIndex, PREDICTED_FROM } from "../src/server/predictedNeutrons.js";
 import { jumpsForLy } from "../src/shared/jumpRange.js";
@@ -127,6 +128,16 @@ describe("the list of them", () => {
     const idx = withSecond({ ...known, eachToward: (_p, _r, _to, visit) => visit(star(5, 1), 1, 1) }, ROOT, list);
     idx.eachToward!({ x: 0, y: 0, z: 0 }, 300, { x: 2000, y: 0, z: 0 }, (n) => seen.push(n.i), () => 0);
     expect(seen).toEqual([5, SECOND_FROM]);
+  });
+
+  it("leaves the count of the known ones as it is, where there is one", async () => {
+    const counts = countsWith(null, [star(5, 1)]);
+    expect(withSecond(known, ROOT, list).starCounts).toBeUndefined();
+    const { signal } = new AbortController();
+    const asked: unknown[] = [];
+    const idx = withSecond({ ...known, starCounts: async (s) => (asked.push(s), counts) }, ROOT, list);
+    expect(await idx.starCounts!(signal)).toBe(counts);
+    expect(asked).toEqual([signal]);
   });
 
   it("ships with the app: every star near arrival, none twice, between the known and the predicted ones", async () => {

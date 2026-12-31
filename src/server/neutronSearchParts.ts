@@ -72,6 +72,13 @@ export interface Node {
   onWay: boolean;
 }
 
+/** From the first state to this one. */
+export function pathTo(end: Node): Node[] {
+  const path: Node[] = [];
+  for (let n: Node | null = end; n; n = n.prev) path.push(n);
+  return path.reverse();
+}
+
 /** Before in the heap: lower f, and with `deeper` at equal f the state with more g, which reaches a goal sooner. */
 const before = (x: Node, y: Node, deeper: boolean) =>
   x.f < y.f - 1e-9 || (deeper && x.f <= y.f + 1e-9 && x.g > y.g);
@@ -164,6 +171,19 @@ export type Leg = { nodes: Node[]; fuel: number; g: number };
  */
 export type LegEnd = Pt & { arriveWith?: number };
 
+/** A search hands the server's event loop back this often (ms): the HUD and status keep flowing during a plan. */
+const YIELD_MS = 15;
+/** When a search last did. One clock for all of them: a plan is many short searches, each over before its own would be up. */
+let handedBack = 0;
+/** Whether it is time to ({@link handBack}): asked every few steps. */
+export const handBackDue = (now = Date.now()): boolean => now - handedBack >= YIELD_MS;
+/** Lets the event loop run once. An aborted plan rejects here: that is when a closed request's abort can have arrived. */
+export async function handBack(signal?: AbortSignal): Promise<void> {
+  await new Promise((r) => setImmediate(r));
+  handedBack = Date.now();
+  signal?.throwIfAborted();
+}
+
 /** The (jumps so far, fuel) pairs a leg's search has reached per star, and the test a new state must pass. */
 export function reachedPairs(ship: NeutronShip, rangeWith: (fuel: number) => number) {
   /*
@@ -186,7 +206,10 @@ export function reachedPairs(ship: NeutronShip, rangeWith: (fuel: number) => num
     list.push({ g, fuel: f });
     reached.set(key, list);
   };
-  return { reached, near, dominated, remember };
+  /** A state from the open list that a cheaper one at its star, with its fuel at least, has overtaken since. */
+  const overtaken = (u: Node) =>
+    u.key !== "start" && (reached.get(u.key) ?? []).some((p) => p.g < u.g - 1e-9 && p.fuel >= u.fuel && near(p.fuel, u.fuel));
+  return { dominated, remember, overtaken };
 }
 
 /** Puts a leg's first states on the open list: the start as it is, and scooped there where it can be. */

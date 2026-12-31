@@ -24,6 +24,7 @@ import { createNeutronLive, parseLiveHops, parseLivePlan, type LiveHop } from ".
 import { onPredictedStarLine, flagPredictedStop, notNeutronWhy, predictedVerdict } from "../src/server/neutronPredictedCheck.js";
 import { boxelFrame } from "../src/shared/stellarPlacement.js";
 import { SECTOR_ORIGIN } from "../src/shared/sectorName.js";
+import { countsWith } from "../src/server/neutronDensity.js";
 import type { ArrivalStarScan } from "../src/shared/stellarClass.js";
 
 const root = path.join(__dirname, "..");
@@ -221,6 +222,14 @@ describe("the planner's index of known and predicted neutron stars", () => {
     const seen: number[] = [];
     idx.eachToward({ x: 0, y: 0, z: 0 }, 400, { x: 1000, y: 0, z: 0 }, (n) => seen.push(n.i), () => 0);
     expect(seen.sort()).toEqual([0, PREDICTED_FROM]);
+  });
+
+  it("counts the predicted ones in with the known, also without a known one", async () => {
+    const counted = { ...known, starCounts: async () => countsWith(null, [...known.stars, { x: 400, y: 0, z: 0 }]) };
+    const both = await withPredicted(counted, predicted, root).starCounts();
+    expect([...both.n]).toEqual([3]);
+    expect([...(await counted.starCounts()).n]).toEqual([2]);
+    expect([...(await withPredicted(null, predicted, root).starCounts()).n]).toEqual([1]);
   });
 
   it("takes a surer star over a likelier miss, and says the chance on the hop", async () => {

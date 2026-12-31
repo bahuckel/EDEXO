@@ -5,8 +5,9 @@
 import { closeSync, mkdtempSync, openSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { NeutronIndex } from "../src/server/neutronIndex.js";
+import { CUBE_LY } from "../src/server/neutronDensity.js";
 import { getProjectRoot } from "../src/server/paths.js";
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../src/shared/sectorName.js";
 
@@ -105,6 +106,37 @@ describe("neutron index", () => {
       }, () => (kept.length < 10 ? -Infinity : kept[9]!));
       const best = want.map((n) => left - d(n, to)).sort((a, b) => b - a).slice(0, 10);
       expect(kept.map((g) => g.toFixed(6))).toEqual(best.map((g) => g.toFixed(6)));
+    }
+  });
+
+  it("counts them in cubes over all its sectors, once", async () => {
+    const c = await index.starCounts();
+    const cubes = new Map<number, number>();
+    for (const n of stars) {
+      const [x, y, z] = [n.x - c.x0, n.y - c.y0, n.z - c.z0].map((v) => Math.floor(v / CUBE_LY)) as [number, number, number];
+      const i = (x * c.ny + y) * c.nz + z;
+      cubes.set(i, (cubes.get(i) ?? 0) + 1);
+    }
+    expect([c.x0, c.y0, c.z0].map((v, i) => (v - [SECTOR_ORIGIN.x, SECTOR_ORIGIN.y, SECTOR_ORIGIN.z][i]!) % SECTOR_SIZE_LY)).toEqual([0, 0, 0]);
+    expect(c.n.length).toBe(c.nx * c.ny * c.nz);
+    c.n.forEach((n, i) => expect(n).toBe(cubes.get(i) ?? 0));
+    expect(await index.starCounts()).toBe(c);
+  });
+
+  it("stops counting when the plan is called off, and counts for the next one", async () => {
+    const fd2 = openSync(file, "r");
+    const fresh = new NeutronIndex(fd2, getProjectRoot());
+    const gone = new AbortController();
+    gone.abort();
+    // A clock of its own: every look at it is a turn for the others.
+    let clock = Date.now();
+    const now = vi.spyOn(Date, "now").mockImplementation(() => (clock += 100));
+    try {
+      await expect(fresh.starCounts(gone.signal)).rejects.toMatchObject({ name: "AbortError" });
+      expect([...(await fresh.starCounts()).n]).toEqual([...(await index.starCounts()).n]);
+    } finally {
+      now.mockRestore();
+      closeSync(fd2);
     }
   });
 

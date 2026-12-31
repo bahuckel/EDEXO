@@ -57,13 +57,13 @@ function load(root: string): Second | null {
   return second;
 }
 
-type Known = Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf">>;
+type Known = Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf" | "starCounts">>;
 
 /** The known neutron stars with these beside them; as it was where the file is missing. */
 export function withSecond(known: Known, root = getProjectRoot(), second = load(root)): Known {
   if (!second) return known;
   const { rows, grid } = second;
-  const { eachToward, addressOf } = known;
+  const { eachToward, addressOf, starCounts } = known;
   const sectors = loadSectorNames(root);
   return {
     within(p, r) {
@@ -80,6 +80,8 @@ export function withSecond(known: Known, root = getProjectRoot(), second = load(
           },
         }
       : {}),
+    // The main stars alone: these are a hundredth of them.
+    ...(starCounts ? { starCounts: (signal) => starCounts.call(known, signal) } : {}),
     nameOf(i) {
       if (i < SECOND_FROM) return known.nameOf(i);
       const [id64, , , , , , , name] = rows[i - SECOND_FROM]!;

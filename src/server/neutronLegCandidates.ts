@@ -12,6 +12,8 @@ import { TopByGain, type Cand, type Kept, type LegEnd, type Node } from "./neutr
 export interface CandidateEnv {
   index: Pick<NeutronIndex, "within"> & Partial<Pick<NeutronIndex, "eachToward">>;
   to: LegEnd;
+  /** Where to make for from a point, when that is not the leg's end itself (neutronDensity.ts, a long leg's sweep). */
+  aim?: (p: Pt) => Pt;
   /** The refining passes' kept lists, per star, shared by every pass of the leg. */
   lists: Map<string, Kept>;
   /**
@@ -74,7 +76,7 @@ export function cheapestStarts(index: CandidateEnv["index"], at: Pt, to: Pt, r: 
 
 /** The candidate picker of one leg's search: from a state, the neutron stars to try next. */
 export function legCandidates(env: CandidateEnv) {
-  const { index, to, lists, boost, maxR, minR, bound, firstLists } = env;
+  const { index, to: end, aim, lists, boost, maxR, minR, bound, firstLists } = env;
   /*
     With predicted neutron stars in the index (server/predictedNeutrons.ts, `predicted`), the best 32 by gain fill
     with them, and none is a refuel stop (their scoopable stars are not known): a part tank then found no fuel-safe
@@ -87,16 +89,18 @@ export function legCandidates(env: CandidateEnv) {
     bubble has 2 within 240 ly of Sol), the extra distance in normal jumps. Kept per star and range: a star is
     expanded again with other fuel, and building the list (thousands of stars near the core) was most of a plan's time.
   */
-  const candidates = (u: Node, left: number, r: number, reach: number, isNeutron: boolean): Picked => {
+  const candidates = (u: Node, leftToEnd: number, r: number, reach: number, isNeutron: boolean): Picked => {
+    const to = aim ? aim(u.pos) : end;
+    const left = to === end ? leftToEnd : dist(u.pos, to);
     if (bound === Infinity && firstLists && isNeutron && u.key !== "start") {
       const k = firstPickKey(u.key, r);
       const hit = firstLists.get(k);
       if (hit) return hit;
-      const got = picked(firstCandidates(u, left, r, reach, isNeutron));
+      const got = picked(firstCandidates(u, to, left, r, reach, isNeutron));
       firstLists.set(k, got);
       return got;
     }
-    const got = bound === Infinity ? firstCandidates(u, left, r, reach, isNeutron) : keptCandidates(u, left, r, reach, isNeutron);
+    const got = bound === Infinity ? firstCandidates(u, to, left, r, reach, isNeutron) : keptCandidates(u, to, left, r, reach, isNeutron);
     if (isNeutron && u.key !== "start") return picked(got);
     /*
       Where no supercharge starts (a leg's start off a neutron star), the neutron stars a normal jump away go on
@@ -127,7 +131,7 @@ export function legCandidates(env: CandidateEnv) {
     The first passes pick neighbours as plans always did, from the stars in reach at this fuel, so their route is the
     one a plan had before the refining passes, which can then only improve on it.
   */
-  const firstCandidates = (u: Node, left: number, r: number, reach: number, isNeutron: boolean) => {
+  const firstCandidates = (u: Node, to: Pt, left: number, r: number, reach: number, isNeutron: boolean) => {
     const hop = isNeutron ? reach : r;
     if (index.eachToward) {
       /*
@@ -173,7 +177,7 @@ export function legCandidates(env: CandidateEnv) {
     all.sort((a, b) => b.gain - a.gain);
     return pick(all, r, hop);
   };
-  const keptCandidates = (u: Node, left: number, r: number, reach: number, isNeutron: boolean) => {
+  const keptCandidates = (u: Node, to: Pt, left: number, r: number, reach: number, isNeutron: boolean) => {
     let all = lists.get(u.key);
     if (!all) {
       /*

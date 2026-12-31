@@ -19,12 +19,14 @@ import {
   type NeutronShip,
   type Pt,
   MAX_SCOOP_LS,
+  SWEEP,
   WHOLE_LEG,
 } from "./neutronRouteModel.js";
 import { FSD_WARN } from "../shared/fsdWear.js";
 import { jumpsForLy } from "../shared/jumpRange.js";
 import { type Leg, type LegEnd, type Node, tankModel } from "./neutronSearchParts.js";
 import { searchLeg } from "./neutronLegSearch.js";
+import { beamLeg } from "./neutronLegBeam.js";
 import { legInParts, legLists, shorterStretches } from "./neutronLegParts.js";
 
 /**
@@ -47,9 +49,14 @@ export function replayOnLaw(nodes: Node[], ship: NeutronShip): number {
   return nodes[nodes.length - 1]!.fuel;
 }
 
-/** One leg, from a point (a neutron star or not) to a point, with `fuel` jumps in the tank. Null when no safe way. */
+/**
+ * One leg, from a point (a neutron star or not) to a point, with `fuel` jumps in the tank. Null when no safe way. The
+ * whole leg in one sweep first (neutronLegBeam.ts), made shorter stretch by stretch; the searches in parts where the
+ * sweep gets nowhere, and beside it on a leg short enough to leave the time: near a lone way in or out they find now
+ * and then what the sweep passed by.
+ */
 export async function planLeg(
-  index: Pick<NeutronIndex, "within"> & Partial<Pick<NeutronIndex, "eachToward">>,
+  index: Parameters<typeof beamLeg>[0],
   from: { pos: Pt; star: NeutronStar | null },
   to: LegEnd,
   ship: NeutronShip,
@@ -59,8 +66,31 @@ export async function planLeg(
   signal?: AbortSignal,
 ): Promise<{ nodes: Node[]; fuel: number } | null> {
   const began = Date.now();
-  // The first route scoops to a full tank; half a tank only where a stretch gets cheaper by it (shorterStretches).
-  const first = ship.halfTank ? { ...ship, halfTank: false } : ship;
+  const swept = budgetMs > 0 ? await beamLeg(index, from, to, withoutHalf(ship), fuel, began + budgetMs * SWEEP.share, signal) : null;
+  if (!swept) return legByParts(index, from, to, ship, fuel, budgetMs, signal);
+  const short = Date.now() - began < budgetMs * SWEEP.short;
+  const until = short ? began + budgetMs / 2 : Math.max(began + budgetMs, Date.now() + budgetMs / 3);
+  const best = await shorterStretches(index, swept, to, ship, until, signal);
+  if (!short) return best;
+  const other = await legByParts(index, from, to, ship, fuel, Math.max(1, began + budgetMs - Date.now()), signal);
+  return other && other.g < best.g - 1e-9 ? other : best;
+}
+
+/** The first route scoops to a full tank; half a tank only where a stretch gets cheaper by it (shorterStretches). */
+const withoutHalf = (ship: NeutronShip): NeutronShip => (ship.halfTank ? { ...ship, halfTank: false } : ship);
+
+/** One leg by the searches in parts: a quick route, looks for a cheaper one, and the best made shorter in the time left. */
+async function legByParts(
+  index: Parameters<typeof searchLeg>[0],
+  from: { pos: Pt; star: NeutronStar | null },
+  to: LegEnd,
+  ship: NeutronShip,
+  fuel: number,
+  budgetMs: number,
+  signal?: AbortSignal,
+): Promise<Leg | null> {
+  const began = Date.now();
+  const first = withoutHalf(ship);
   const law = ship.law;
   /*
     On the drive's law a supercharge burns what its distance takes, so every hop leaves a slightly different tank and a
@@ -109,7 +139,7 @@ async function legInOne(
 
 /** The whole route through the waypoints in order (the first is where the ship starts). */
 export async function planNeutronRoute(
-  index: Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf">>,
+  index: Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf" | "starCounts">>,
   waypoints: { name: string; x: number; y: number; z: number; address?: number }[],
   ship: NeutronShip,
   /** Time for the refining passes (ms): a re-plot in flight wants the next stop soon more than a jump less. */

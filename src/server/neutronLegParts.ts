@@ -6,19 +6,12 @@
 import type { NeutronStar } from "./neutronIndex.js";
 import { dist, REFINE_EXPANSIONS, REFUEL_COST, type NeutronShip, type PartsPace, type Pt } from "./neutronRouteModel.js";
 import { searchLeg, type LegLists, type Searched } from "./neutronLegSearch.js";
-import type { Leg, LegEnd, Node } from "./neutronSearchParts.js";
+import { type Leg, type LegEnd, type Node, pathTo } from "./neutronSearchParts.js";
 
 type Index = Parameters<typeof searchLeg>[0];
 type From = { pos: Pt; star: NeutronStar | null };
 
 export const legLists = (): LegLists => ({ kept: new Map(), first: new Map() });
-
-/** From the first state to this one. */
-function pathTo(end: Node): Node[] {
-  const path: Node[] = [];
-  for (let n: Node | null = end; n; n = n.prev) path.push(n);
-  return path.reverse();
-}
 
 /**
  * One leg, in parts: a part that runs out of steps keeps the first half of its way to the state nearest the end (the

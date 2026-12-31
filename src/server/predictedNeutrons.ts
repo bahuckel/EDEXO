@@ -45,6 +45,7 @@ import { checkMagic, ReleaseFile, userGalaxyDir, type DownloadProgress } from ".
 import { distToSegment } from "./neutronRouteModel.js";
 import { withSecond } from "./secondNeutrons.js";
 import { predictedGrid } from "./starGrid.js";
+import { countsWith } from "./neutronDensity.js";
 
 /** The least chance a predicted neutron star needs to be planned with, unless the drawer says otherwise (owner, 2026-11-29: "80%"). */
 export const PREDICTED_MIN_CHANCE = 0.8;
@@ -439,7 +440,7 @@ export async function predictNeutronsAlong(
 export const PREDICTED_FROM = 1 << 30;
 /** A neutron star the planner may use, with its chance when it is a predicted one. */
 export type PlannerStar = NeutronStar & { chance?: number };
-type PlannerIndex = Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf">>;
+type PlannerIndex = Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf" | "starCounts">>;
 
 /**
  * The planner's index: the known neutron stars (when the index is downloaded) and the predicted ones, the
@@ -492,6 +493,7 @@ export function withPredicted(
       }
       grid.eachToward(p, r, to, visit, floor);
     },
+    starCounts: async (signal) => countsWith((await known?.starCounts?.(signal)) ?? null, predicted),
     nameOf(i) {
       if (i < PREDICTED_FROM) return known!.nameOf(i);
       const p = predicted[i - PREDICTED_FROM]!;

@@ -157,6 +157,8 @@ export const EXACT_PARTS: PartsPace = { weight: 1.2, steps: 1000 };
 export const WHOLE_LEG = { weight: 1.2, share: 0.2 };
 /** The share of the leg's time after which the exact parts stop; the rest makes the route found shorter. */
 export const EXACT_SHARE = 0.6;
+/** The sweep over the whole leg aims to be done in this share of the time; done within `short` of it, the leg is a short one. */
+export const SWEEP = { share: 0.6, short: 0.25 };
 /**
  * The whole leg at once, where a part could not get on: closer to the best first; where that runs out in sparse space,
  * greedier, with many more steps (a range that follows the fuel makes every fuel level a state of its own).

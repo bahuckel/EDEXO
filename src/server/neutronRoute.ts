@@ -23,9 +23,10 @@
  * - A neutron star that is a second star near arrival counts too (secondNeutrons.ts), at the cost of the flight to it.
  *
  * Search: weighted A* over (neutron star, jumps of fuel left), with neighbours cut to the ones that make progress
- * towards the leg's end (the best 32 by distance gained). A leg is planned in parts, then made shorter stretch by
- * stretch in the time left (neutronLegParts.ts); it hands the event loop back as it goes, so a plan across sparse space
- * (3 s) never stalls the app.
+ * towards the leg's end (the best 32 by distance gained). A leg goes in one sweep with several ways side by side
+ * (neutronLegBeam.ts), led by a map of where neutron stars are many or few (neutronDensity.ts), then is made shorter
+ * stretch by stretch in the time left (neutronLegParts.ts); it hands the event loop back as it goes, so a plan across
+ * sparse space (3 s) never stalls the app.
  */
 
 export {

@@ -18,6 +18,8 @@ import { loadSectorNames } from "./expedition.js";
 import { proceduralSystemName } from "../shared/id64.js";
 import { SECTOR_ORIGIN, SECTOR_SIZE_LY } from "../shared/sectorName.js";
 import { readCellFile, type FileCell } from "./cellFile.js";
+import { countStar, emptyCounts, type StarCounts } from "./neutronDensity.js";
+import { handBack, handBackDue } from "./neutronSearchParts.js";
 import { checkMagic, ReleaseFile, userGalaxyDir, type DownloadProgress } from "./releaseFile.js";
 
 const MAGIC = "EDEXONEU";
@@ -52,6 +54,13 @@ const subOf = (d: number) => Math.min(SUB - 1, Math.max(0, Math.floor((d * SUB) 
 const cellKey = (x: number, y: number, z: number) =>
   x < 0 || y < 0 || z < 0 || x > 0xffff || y > 0xffff || z > 0xffff ? -1 : (x * 0x10000 + y) * 0x10000 + z;
 
+/** A sector cell's low corner (ly). */
+const cornerOf = (c: FileCell) => ({
+  x: SECTOR_ORIGIN.x + c.sx * SECTOR_SIZE_LY,
+  y: SECTOR_ORIGIN.y + c.sy * SECTOR_SIZE_LY,
+  z: SECTOR_ORIGIN.z + c.sz * SECTOR_SIZE_LY,
+});
+
 /** A sector cell's stars, by sub-cube, with the cell's corner. */
 interface LoadedCell {
   x: number;
@@ -73,6 +82,7 @@ export class NeutronIndex {
   private readonly named: Map<number, number>;
   private readonly str: (off: number) => string;
   private readonly cache = new Map<number, LoadedCell>();
+  private counts: StarCounts | null = null;
   private readonly sectorOf: (x: number, y: number, z: number) => string | null;
 
   constructor(
@@ -97,9 +107,7 @@ export class NeutronIndex {
     const cell = this.cells[c]!;
     const buf = Buffer.alloc(cell.count * REC_B);
     readSync(this.fd, buf, 0, buf.length, this.recAt + cell.first * REC_B);
-    const cx = SECTOR_ORIGIN.x + cell.sx * SECTOR_SIZE_LY;
-    const cy = SECTOR_ORIGIN.y + cell.sy * SECTOR_SIZE_LY;
-    const cz = SECTOR_ORIGIN.z + cell.sz * SECTOR_SIZE_LY;
+    const { x: cx, y: cy, z: cz } = cornerOf(cell);
     const out: NeutronStar[] = [];
     for (let k = 0; k < cell.count; k++) {
       const o = k * REC_B;
@@ -126,6 +134,27 @@ export class NeutronIndex {
     if (this.cache.size >= CELL_CACHE) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(c, loaded);
     return loaded;
+  }
+
+  /** The stars counted in cubes (neutronDensity.ts): the file read through once, then kept with the index (6 MB). */
+  async starCounts(signal?: AbortSignal): Promise<StarCounts> {
+    if (this.counts) return this.counts;
+    const far = SECTOR_SIZE_LY - 1;
+    const counts = emptyCounts(this.cells.map(cornerOf).flatMap((c) => [c, { x: c.x + far, y: c.y + far, z: c.z + far }]));
+    const buf = Buffer.alloc(REC_B * 0x10000);
+    for (const cell of this.cells) {
+      const { x: cx, y: cy, z: cz } = cornerOf(cell);
+      for (let k = 0; k < cell.count; ) {
+        const want = Math.min(buf.length, (cell.count - k) * REC_B);
+        const got = Math.floor(readSync(this.fd, buf, 0, want, this.recAt + (cell.first + k) * REC_B) / REC_B);
+        if (!got) break;
+        for (let o = 0; o < got * REC_B; o += REC_B)
+          countStar(counts, { x: cx + buf.readUInt16LE(o) / 32, y: cy + buf.readUInt16LE(o + 2) / 32, z: cz + buf.readUInt16LE(o + 4) / 32 });
+        k += got;
+      }
+      if (handBackDue()) await handBack(signal);
+    }
+    return (this.counts = counts);
   }
 
   /** Neutron stars within `r` ly of a point. */
