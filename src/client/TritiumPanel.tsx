@@ -83,14 +83,14 @@ export function TritiumPanel({
 }: {
   compact?: boolean;
   closePopup?: () => void;
-  from?: Point | null;
+  from?: (Point & { name?: string }) | null;
   onPick?: (at: Point) => void;
 } = {}) {
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Where the lists were measured from, so a later pick on the map says they are from elsewhere.
-  const [askedFrom, setAskedFrom] = useState<Point | null>(null);
+  const [askedFrom, setAskedFrom] = useState<(Point & { name?: string }) | null>(null);
 
   const find = async () => {
     setBusy(true);
@@ -133,9 +133,9 @@ export function TritiumPanel({
         </button>
         <span className="dim">
           {moved
-            ? `These are from ${askedFrom ? "the system picked before" : "your ship"}: search again for ${from ? "the picked system" : "your ship"}.`
-            : `The nearest rings with Tritium hotspots and the nearest stations and carriers selling it, ${
-                from ? "from the system picked on the map" : "from your ship"
+            ? `These are from ${askedFrom ? (askedFrom.name ?? "the system picked before") : "your ship"}: search again for ${from ? (from.name ?? "the picked system") : "your ship"}.`
+            : `The nearest rings with Tritium hotspots and the nearest stations and carriers selling it, from ${
+                from ? (from.name ?? "the system picked on the map") : "your ship"
               }. ${result?.askedFirst === "edexo-api" ? "Asked EDEXO-API and Spansh, the nearest of both lists" : "Asked EDEXO-API (with Spansh) while it is online, else Spansh"}; markets seen in the last 30 days.`}
         </span>
       </div>

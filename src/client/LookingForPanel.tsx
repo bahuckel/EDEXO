@@ -208,8 +208,8 @@ export function LookingForPanel({
 }: {
   compact?: boolean;
   closePopup?: () => void;
-  /** The point to measure from (the map's picked system), else the ship. */
-  from?: Point | null;
+  /** The point to measure from (the map's picked system, or the one looked around), else the ship. */
+  from?: (Point & { name?: string }) | null;
   onPick?: (at: Point) => void;
 }) {
   const [kind, setKind] = usePersistedState<LookingForKind>("lookfor.kind", "goods", isKind);
@@ -428,7 +428,7 @@ export function LookingForPanel({
                   <table className="fdb-table carriers-table">
                     <caption className="lookfor__caption dim">
                       The nearest {rows.length}
-                      {withinLy ? ` within ${n0(withinLy)} ly` : ""}, {fromKey ? "from the system picked on the map" : "from your ship"} · {answer!.dto.sources.join(" + ")}
+                      {withinLy ? ` within ${n0(withinLy)} ly` : ""}, from {from ? (from.name ?? "the system picked on the map") : "your ship"} · {answer!.dto.sources.join(" + ")}
                     </caption>
                     <thead>
                       <tr>

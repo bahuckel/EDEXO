@@ -258,14 +258,16 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   Teal ...) and by colour rarity, galaxy-wide and per region, with Bronze, Silver and Gold steps and a notice when
   you reach one; the sets **closest to the next medal** come first; track one on the HUD.
 - **Carriers & Stations** and **Points of interest**: EDAstro's lists, downloaded when you ask, searchable by
-  distance and service; carriers can refresh themselves every 12 hours and stations every 24 (or 6, 48, off). The
+  distance and service; carriers can refresh themselves every 12 hours and stations every 24 (or 6, 48, off). Carriers
+  & Stations looks around your ship, or around any system you type in. The
   **Stations** tab finds the nearest station with the services you pick (refuel, repair, Universal Cartographics,
   Vista Genomics, Interstellar Factors, material traders, technology brokers and more), by pad size and distance
   from arrival — near you, or **along your route** (the one plotted in the game or the neutron route being flown,
   within a corridor of 10 to 500 ly, with each station's distance along the route, off it, and the detour).
   The nearest come live from EDEXO-API, as the last commander to dock there found them, with how long ago that was;
   the downloaded station file adds the rest, and answers along a route. A new station is marked "in deployment" until
-  the game's weekly restart: some of the services it lists may still be closed. Each links to its page on Inara.
+  the game's weekly restart: some of the services it lists may still be closed. Each has a link to its page
+  on Inara; nothing in the list comes from there.
   **Looking for** lists the nearest stations that sell a commodity, a ship or a module: pick it, or type "7A power
   distributor"; with price, stock, pad and how old that news is (commodities from EDEXO-API and Spansh, ships and
   modules from Spansh). **Find Tritium** asks EDEXO-API and Spansh for the nearest rings with Tritium hotspots and
@@ -349,10 +351,10 @@ there named it (✓).
   sure ("≈ neutron 72 %"), checked when you target one and dropped from the route when the game shows otherwise
   (or when you mark it ✗). A neutron star that is a **second star** near where you arrive (up to 500 ls) counts too
   where it saves jumps, and the stop and the HUD say which star to fly to. No route asks for a jump out of reach:
-  checked before it is shown, and planned again when the ship's range falls under the plan's. **Every jump is
-  listed**, with the fuel it takes and leaves in tonnes: between two stops with a system EDEXO-API
-  knows within your range, and where it knows none the game picks the star; once you plot the next stop in the game,
-  the list shows the game's own way there. **Fly this route** puts the next stop on the clipboard after
+  checked before it is shown, and planned again when the ship's range falls under the plan's. **The jumps between
+  two stops are listed too**, with the fuel they take and leave in tonnes, by systems EDEXO-API knows within your
+  range; where it knows none, the next row says how many jumps it is ("2 jumps, 156 ly"). Once you plot the
+  next stop in the game, the list shows the game's own way there. **Fly this route** puts the next stop on the clipboard after
   each jump and plots again from your ship if you leave the route; **Stop** clears it everywhere. The route
   you fly has one banner in both route tabs, its stops ahead listed, progress as "jump 37 of 112 ·
   destination 1 of 2".
@@ -460,7 +462,7 @@ moves it, one turns it. Their arrows go by 0.01 (an angle by a degree); drag the
 you hold it, faster the nearer to the edge. The panels fade out while one of the game's own panels, a map, the station
 menu or a scanner without a profile of its own is open, and back in when you look ahead again (a box, on by default); a long list stops above the
 edge of the screen and says how many rows are left. If you like, they are **as bright as the game's own HUD**: turned
-down in the game, they go down with it. In a Rhino, whose cockpit shows them smaller, the panels are drawn a
+down in the game, they go down with it at once. In a Rhino, whose cockpit shows them smaller, the panels are drawn a
 third larger by themselves. At the end of both tabs, **Save or load these settings** keeps the
 settings of the HUD windows and the cockpit HUD in one file. The tab finds the game folders and installs the DLL with
 a backup first: beside EDHM (one block in its `d3dx.ini`), behind ED-UP, the ED Unofficial Patch (as

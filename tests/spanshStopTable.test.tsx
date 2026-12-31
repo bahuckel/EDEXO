@@ -1,7 +1,7 @@
 /**
  * @vitest-environment jsdom
  *
- * A Spansh route's table with a row for every jump (galaxy3d/SpanshStopTable.tsx).
+ * A Spansh route's table with the stars between its stops (galaxy3d/SpanshStopTable.tsx).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -81,6 +81,7 @@ describe("a Spansh route's table", () => {
     expect(charged()).toEqual([0, 0, 0, 0, 1, 0, 1]);
     expect(asks).toEqual([]);
     expect(note()).toContain("the systems Spansh planned");
+    expect(note()).not.toContain("the next row says");
     expect(host.querySelectorAll("tr.is-between .sys-copy")).toHaveLength(3);
     act(() => host.querySelector<HTMLButtonElement>("tr.is-between .g3d-linkbtn")!.click());
     expect(onFocus).toHaveBeenCalledWith(expect.objectContaining({ name: "W1", x: 55 }));
@@ -149,16 +150,21 @@ describe("a Spansh route's table", () => {
     expect(asks).toEqual([]);
   });
 
-  it("with EDEXO-API switched off every stretch still has its rows and lengths, and is asked for again next time", async () => {
+  it("with EDEXO-API switched off every stop says how many jumps it is, and they are asked for again next time", async () => {
     named = false;
     const r = route([stop("Q0", 0, { jumps: 0 }), stop("Q1", 110, { jumps: 2 }), stop("Q2", 220, { jumps: 2 })]);
     await show(r);
-    expect(rows().map((x) => [x[1], x[2]])).toEqual([["Q0", ""], ["the game picks the star", "55.0 ly"], ["Q1", "55.0 ly"], ["the game picks the star", "55.0 ly"], ["Q2", "55.0 ly"]]);
+    expect(rows().map((x) => [x[1], x[2]])).toEqual([["Q0", ""], ["Q1", "2 jumps 110 ly"], ["Q2", "2 jumps 110 ly"]]);
+    expect(note()).toContain("the next row says how many jumps it is");
+    // From a neutron star: the supercharge is the first of them.
+    await show(route([stop("N0", 0, { jumps: 0, neutron: true }), stop("N1", 300, { jumps: 2 })]));
+    expect([rows().map((x) => x[2]), charged()]).toEqual([["", "2 jumps 300 ly"], [0, 1]]);
+    asks = [];
     await act(async () => root.render(null));
     named = true;
     await show(r);
     expect(rows().map((x) => x[1])).toEqual(["Q0", "Q1 way 1", "Q1", "Q2 way 1", "Q2"]);
-    expect(asks).toHaveLength(4);
+    expect(asks).toHaveLength(2);
   });
 });
 

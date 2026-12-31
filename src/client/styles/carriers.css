@@ -290,6 +290,46 @@
   text-shadow: 0 0 6px rgba(255, 190, 70, 0.35);
 }
 
+/* Where the four tabs look: the ship, or a system typed in; its hits lie over what is below. */
+.look-around {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+.look-around > .stations-filters__label {
+  flex: 0 0 auto;
+}
+.look-around__box {
+  position: relative;
+  flex: 0 1 24rem;
+  min-width: 0;
+}
+.look-around__list {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% - 0.3rem) 0 auto;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--accent-a35);
+  border-radius: 0.5rem;
+  background: var(--bg);
+  font-size: var(--fs-sm);
+}
+.look-around__list > li {
+  padding: 0.35rem 0.55rem;
+  border-radius: 0.35rem;
+}
+.look-around__list > [role="option"] {
+  cursor: pointer;
+}
+.look-around__list > .is-active {
+  background: var(--accent-a20);
+}
+
 /* The station's page on Inara, behind its name: quiet until pointed at, like the icons behind a system's. */
 .stations-inara {
   margin-left: 0.5em;

@@ -602,9 +602,10 @@ function readCockpitSettings(text) {
 }
 
 /*
-  `gameLight`: how bright the HUD has to be drawn to look as bright as the game's own at full interface brightness (its
-  bars and lines beside this HUD's in one picture: 0.72 of full light against 0.78 at 0.5), and never darker than
-  DARKEST: a HUD that is on has to be seen.
+  `gameLight`: the DLL takes the brightness of the game's own HUD from the game itself, in every frame (overlay.hlsl,
+  Brightness). These stand in where it cannot: how bright the HUD has to be drawn to look as bright as the game's at full
+  interface brightness (its bars and lines beside this HUD's in one picture: 0.72 of full light against 0.78 at 0.5),
+  times the brightness the game saved last, and never darker than DARKEST: a HUD that is on has to be seen.
 */
 const AS_THE_GAME = 0.46;
 const DARKEST = 0.1;
@@ -615,7 +616,7 @@ const num = (n) => String(Math.round(n * 1000) / 1000);
 /**
  * The DLL's settings file for these settings (the whole file, with its explanations; CRLF, as the DLL writes its own).
  * @param {CockpitSettings} s
- * @param {number | null} [light]  the game's own HUD brightness (gameHudLight.cjs), for `gameLight`; null: not known
+ * @param {number | null} [light]  the game's HUD brightness as saved last (gameHudLight.cjs), for `gameLight`; null: not known
  */
 function cockpitIniText(s, light = null) {
   /** The game's own, for every slot; null: each slot's own. */
@@ -661,8 +662,8 @@ function cockpitIniText(s, light = null) {
     ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
     "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv beside this file, for EDEXO.",
     "; hidefocus: 1 fades the HUD out while the game shows a panel, a map or a menu (EDEXO's; the DLL skips it).",
-    "; gamelight: 1 makes brightness that of the game's own HUD; ownbrightness is the slot's own meanwhile (EDEXO's; the",
-    ";   DLL reads brightness only).",
+    "; gamelight: 1 draws every slot as bright as the game's own HUD is at the moment, brightness where that cannot be",
+    ";   told; ownbrightness is the slot's own meanwhile (EDEXO's; the DLL skips it).",
     "; ownorder: 1 shows each slot's sections in the order they are listed (EDEXO's; the DLL skips it).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,

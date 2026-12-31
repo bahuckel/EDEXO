@@ -39,8 +39,11 @@ describe("the Stations tab", () => {
     expect(view.host.textContent).toContain("Live from EDEXO-API");
     expect(view.host.textContent).toContain("12 min ago");
     expect(asked()).toBe(1);
-    // Its page on Inara, in the form Inara documents for links.
-    expect(view.host.querySelector<HTMLAnchorElement>("a.stations-inara")!.href).toBe("https://inara.cz/elite/station/?search=Live%20Port%20%5BSys%5D");
+    // Its page on Inara, in the form Inara documents for links; the words say it is a way there, not where the row is from.
+    const link = view.host.querySelector<HTMLAnchorElement>("a.stations-inara")!;
+    expect(link.href).toBe("https://inara.cz/elite/station/?search=Live%20Port%20%5BSys%5D");
+    expect(link.textContent).toBe("View on Inara");
+    expect(link.title).toContain("Nothing in this list comes from Inara.");
     // By name only the file is searched.
     expect(view.host.querySelector("input")).toBeNull();
   });

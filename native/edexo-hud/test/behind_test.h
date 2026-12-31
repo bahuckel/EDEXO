@@ -248,7 +248,8 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   const float half = powf((128 / 255.f + 0.055f) / 1.055f, 2.4f), alpha = 128 / 255.f;
   const Rgba s0{sceneColour[0], sceneColour[1], sceneColour[2], 1}, first{picture[0], picture[1], picture[2], picture[3]},
       comm{half, half, half, alpha}, lamp{light[0] * light[3], light[1] * light[3], light[2] * light[3], 0}, blue{0, 0, half, alpha},
-      red{0.5f, 0, 0, 0.5f};
+      full_{0.5f, 0, 0, 0.5f};
+  Rgba red = full_;  // the slot's picture, as bright as it should be
   enum { kScene, kPanel, kScenePicture, kPanelPicture };
   bool shadowOnly = false;  // the clear picture with a full shadow: black, soft over the 10 pixels at the slot's edge
   auto want = [&](int at, bool behind) {
@@ -360,6 +361,69 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir) {
   Check(stateKept, "another mod's layer: its target, depth, blending and textures are as they were");
   into = sceneRtv;
   Check(settle("", false), "the game's own target again: as before");
+
+  // As bright as the game's own HUD: from the constants its draw of the panel left bound (overlay.hlsl, Brightness).
+  {
+    float shared[335][4] = {}, panel[12][4] = {};
+    shared[82][3] = -1;
+    shared[88][3] = 1;
+    shared[84][2] = 0.5f;
+    shared[61][1] = 2;
+    shared[90][1] = 0.3f;
+    panel[0][0] = 4;
+    panel[8][0] = 0.25f;
+    panel[8][1] = 1;
+    panel[8][2] = 0.5f;
+    ID3D11Buffer* bound[2] = {};
+    auto hand = [&] {  // the game hands them over anew
+      ID3D11Buffer* const next[2] = {MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, shared, sizeof(shared)),
+                                     MakeBuffer(dev, D3D11_BIND_CONSTANT_BUFFER, panel, sizeof(panel))};
+      ctx->PSSetConstantBuffers(1, 2, next);
+      for (int i = 0; i < 2; ++i) {
+        if (bound[i]) bound[i]->Release();
+        bound[i] = next[i];
+      }
+    };
+    auto bright = [&](float b) { red = {full_.r * b, 0, 0, full_.a}; };
+    const std::string same = "gamelight = 1\r\nbrightness = 0.25\r\n";
+    hand();
+    bright(1.2f);
+    Check(settle(same, false), "the game's brightness: the panel's gain and tint, the one set, both for the exposure");
+    Check(settle(same + "behind = 1\r\n", true), "the game's brightness: behind its HUD too");
+    Check(settle(same, false), "the game's brightness: in front again");
+    auto next = [&](float b) {  // in the very next frame
+      hand();
+      bright(b);
+      frame(sceneRtv, true);
+      return matches(false, true);
+    };
+    shared[84][2] = 0.1f;
+    Check(next(0.24f), "the game's brightness: turned down, in the same frame");
+    shared[84][2] = 0.5f;
+    shared[61][1] = 1.5f;
+    Check(next(0.9f), "the game's brightness: another exposure, in the same frame");
+    shared[90][1] = 0.6f;
+    Check(next(1.8f), "the game's brightness: the other part of the exposure, in the same frame");
+    shared[61][1] = 0;
+    Check(next(0.25f), "the game's brightness: none there is no brightness: the one of the settings");
+    shared[61][1] = 1.5f;
+    shared[82][3] = 0;
+    Check(next(0.25f), "the game's brightness: constants that are not the known ones: the one of the settings");
+    shared[82][3] = -1;
+    Check(next(1.8f), "the game's brightness: known again");
+    ID3D11Buffer* const nothing[2] = {};
+    ctx->PSSetConstantBuffers(1, 2, nothing);
+    bright(0.25f);
+    frame(sceneRtv, true);
+    Check(matches(false, true), "the game's brightness: nothing bound: the one of the settings");
+    hand();
+    Check(settle("brightness = 0.25\r\n", false), "gamelight = 0: the brightness of the settings, whatever the game's is");
+    Check(settle(same + "colour = screen\r\n", false), "the game's brightness: not in a target taken for screen colours");
+    ctx->PSSetConstantBuffers(1, 2, nothing);
+    for (auto* b : bound) b->Release();
+    red = full_;
+  }
+  Check(settle("", false), "without the game's brightness: as before");
 
   ID3D11ShaderResourceView* none = nullptr;
   ID3D11Buffer* noCb = nullptr;

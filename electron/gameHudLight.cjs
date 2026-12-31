@@ -2,9 +2,9 @@
 "use strict";
 
 /*
-  How bright the commander has the game's own HUD (the interface brightness in the ship's right-hand panel), for the
-  cockpit HUD to follow (hudCockpit.cjs `gameLight`). The game keeps it in Options/Player/<preset>.4.5.misc and writes
-  that file while it runs. Only this one value is read, nothing is written.
+  How bright the commander has the game's own HUD (the interface brightness in the ship's right-hand panel), as the game
+  saved it last, in Options/Player/<preset>.4.5.misc: not at once when it is changed. So it only stands in where the DLL
+  cannot take the brightness from the game itself (hudCockpit.cjs `gameLight`). This one value is read, nothing written.
 */
 
 const fs = require("node:fs");

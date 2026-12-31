@@ -4,8 +4,8 @@
  * once it is flown; a route started elsewhere (the Spansh drawer, a restart, a re-plot in flight) lists the stops ahead
  * (owner, 2026-11-05: a guild mate's route was on the map and the clipboard, and the drawer listed none of its jumps),
  * with the fuel and the FSD's health the plan expects where it has them (EDEXO's plans; Spansh's routes have neither).
- * Every jump is a row of its own: the stars between two stops too, by name where a known system fits (useBetween.ts), or
- * the ones Spansh planned.
+ * The stars between two stops have rows of their own, the known systems that fit (useBetween.ts) or the ones Spansh
+ * planned; jumps where nobody has reported one are counted on the next row (JumpRows.tsx listJumps).
  */
 import { Fragment, type ReactNode } from "react";
 import { Check, Fuel, X, Zap } from "lucide-react";
@@ -13,7 +13,7 @@ import type { BetweenAskDTO, BetweenStopDTO } from "@shared/dto/neutron";
 import { fsdPercent } from "@shared/fsdWear";
 import { CopySystemButton } from "../CopySystemButton";
 import { betweenKey, useBetween } from "../neutronDrawer/useBetween";
-import { BetweenRow, Boosted, Injected, Length } from "./JumpRows";
+import { BetweenRow, Boosted, injectionOf, Injected, Length, listJumps, type Listed } from "./JumpRows";
 import type { NeutronMark } from "./neutronMarks";
 
 /** A hop of a plan or of the live route (server/neutronLive.ts LiveHop). */
@@ -63,7 +63,7 @@ function stretchOf(prev: LiveStop | undefined, h: LiveStop, boost: number, range
   };
 }
 
-/** `most`: a normal jump, counted at the most one takes (the game picks its star). */
+/** `most`: a normal jump, counted at the most one takes. */
 type JumpFuel = { left: number; used: number; most: boolean };
 
 /** A stretch's fuel, jump by jump as the plan counts it: every normal jump the most one spends, the supercharged one the rest. */
@@ -80,6 +80,12 @@ function jumpFuel(h: LiveStop, rows: number): JumpFuel[] | null {
     left -= used;
     return { left: Math.max(0, left), used, most };
   });
+}
+
+/** The fuel of the jumps of one row: what the last of them leaves, and what they take together. */
+function rowFuel(burnt: JumpFuel[] | null, { first, last }: Listed): JumpFuel | null {
+  const of = burnt?.slice(first, last + 1) ?? [];
+  return of.length ? { left: of[of.length - 1]!.left, used: of.reduce((sum, f) => sum + f.used, 0), most: of.some((f) => f.most) } : null;
 }
 
 function FuelCell({ f }: { f: JumpFuel | null }) {
@@ -153,11 +159,10 @@ export function NeutronHopTable<H extends LiveStop>({
           const known = own ? plotted.stops : (h.way ?? (ask ? between(betweenKey(ask)) : []));
           // Every jump before the one to the stop itself; not worked out yet: a row without a star.
           const stars = Array.from({ length: own ? known.length : Math.max(0, h.jumps - 1) }, (_, n) => known[n] ?? null);
-          const before = stars.length ? stars[stars.length - 1] : prev;
-          const ly = !stars.length ? (h.distanceLy ?? (prev ? apart(prev, h) : 0)) : before ? apart(before, h) : 0;
-          // The last of the stretch is supercharged or injected when the ones before it do not take that.
-          const boosted = h.boosted > 0 && !stars.length;
-          const injected = !own && h.inject && h.inject.count >= h.jumps - (h.boosted > 0 ? 1 : 0) ? h.inject.tier : null;
+          const { rows: way, end } = listJumps(stars, prev, h);
+          if (!stars.length) end.ly = h.distanceLy ?? end.ly;
+          const boosted = h.boosted > 0 && end.first === 0;
+          const injected = own ? null : injectionOf(h, end);
           const burnt = jumpFuel(h, stars.length + 1);
           const isNext = i === next;
           const cls = [h.kind === "waypoint" ? "is-waypoint" : "", isNext ? "is-next" : ""].filter(Boolean).join(" ");
@@ -169,9 +174,9 @@ export function NeutronHopTable<H extends LiveStop>({
           const found = asked ? verdict.state(h) : null;
           return (
             <Fragment key={`${h.name}-${i}`}>
-            {stars.map((s, n) => (
-              <BetweenRow key={n} s={s} k={n} h={h} plotted={own} more={more} onFocus={onFocus}>
-                {fuel ? <FuelCell f={burnt?.[n] ?? null} /> : null}
+            {way.map((w) => (
+              <BetweenRow key={w.last} s={w.star} jump={w} h={h} plotted={own} more={more} onFocus={onFocus}>
+                {fuel ? <FuelCell f={rowFuel(burnt, w)} /> : null}
                 {fsd ? <td /> : null}
               </BetweenRow>
             ))}
@@ -247,10 +252,10 @@ export function NeutronHopTable<H extends LiveStop>({
               <td>
                 {boosted ? <Boosted title={`One supercharged jump.${more}`} /> : null}
                 {injected ? <Injected tier={injected} /> : null}
-                <Length ly={ly} h={h} />
+                <Length jump={end} h={h} />
               </td>
               {!fuel ? null : h.fuelT ? (
-                <FuelCell f={burnt?.[stars.length] ?? { left: h.fuelT.left, used: 0, most: false }} />
+                <FuelCell f={rowFuel(burnt, end) ?? { left: h.fuelT.left, used: 0, most: false }} />
               ) : (
                 <td className="g3d-neutron-tonnes">{h.jumpsLeft != null ? `${h.jumpsLeft} ${h.jumpsLeft === 1 ? "jump" : "jumps"}` : ""}</td>
               )}

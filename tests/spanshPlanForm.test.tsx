@@ -191,6 +191,55 @@ describe("a route planned on Spansh from the drawer", () => {
     expect(host.textContent).toContain("No route found");
   });
 
+  it("says how long it has been, and gives up after a minute without an answer", async () => {
+    await open();
+    await pick("To");
+    await click(button("Plan on Spansh"));
+    const waiting = () => host.querySelector('[data-testid="spansh-waiting"]')?.textContent ?? null;
+    expect(waiting()).toContain("(0 s)");
+    await wait(65_000);
+    expect(waiting()).toContain("(1 min 5 s)");
+    result = { state: "error", error: "Spansh answered 502.", passing: true };
+    await wait(50_000);
+    expect(waiting()).not.toBeNull();
+    // An answer in between: the minute starts anew.
+    result = { state: "pending", job: JOB };
+    await wait(13_000);
+    result = { state: "error", error: "Spansh answered 502.", passing: true };
+    await wait(50_000);
+    expect(waiting()).not.toBeNull();
+    await wait(25_000);
+    expect(waiting()).toBeNull();
+    expect(host.textContent).toContain("Spansh answered 502. Read from Spansh looks again.");
+  });
+
+  it("looks at once when the window comes back to the front, one look at a time", async () => {
+    await open();
+    await pick("To");
+    await click(button("Plan on Spansh"));
+    await wait(100);
+    expect(looks).toBe(0);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await wait(0);
+    expect(looks).toBe(1);
+    // The next one is due three seconds after it, not after the first timer too.
+    await wait(2_950);
+    expect(looks).toBe(1);
+    await wait(100);
+    expect(looks).toBe(2);
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(looks).toBe(3);
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(looks).toBe(4);
+    await click(button("Stop waiting"));
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await wait(5_000);
+    expect(looks).toBe(4);
+  });
+
   it("the start can be the ship again after another system was picked, and after a search given up", async () => {
     await open();
     const from = () => [...host.querySelectorAll(".g3d-row")].find((r) => r.querySelector(".g3d-row__label")?.textContent === "From")!.querySelector("button")!;

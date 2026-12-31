@@ -116,6 +116,8 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(
       // A panel opened from inside the dialog (ui/Popover) handles its own keys: Escape closes it, not
       // the dialog, and Tab moves within it. It is drawn outside the dialog, at the end of <body>.
       if ((ev.target as Element | null)?.closest?.("[data-radix-popper-content-wrapper]")) return;
+      // A search with its list of hits open: Escape closes the list first (LookAround.tsx).
+      if (ev.key === "Escape" && (ev.target as Element | null)?.closest?.('[role="combobox"][aria-expanded="true"]')) return;
       if (ev.key === "Escape") {
         ev.stopPropagation();
         // Fades out like every other close (motion.ts).

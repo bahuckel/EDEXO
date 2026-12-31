@@ -63,7 +63,7 @@ export interface NeutronLiveDTO {
 
 /** A star between two stops of a route: one jump. */
 export interface BetweenStopDTO {
-  /** Null: no known system fits there, the game picks the star (its place is the one on the straight line). */
+  /** Null: nobody has reported a system there that fits (its place is the one on the straight line): not listed, its jump counts with the next. */
   name: string | null;
   x: number;
   y: number;

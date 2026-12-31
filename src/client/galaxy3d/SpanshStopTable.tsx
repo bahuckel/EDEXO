@@ -1,6 +1,7 @@
 /**
- * A Spansh route's stops (SpanshRouteDrawer.tsx), a row for every jump: the stars between two stops too. Spansh's own
- * where it names them (its neutron plotter does), else systems EDEXO-API knows within the route's range (useBetween.ts).
+ * A Spansh route's stops (SpanshRouteDrawer.tsx), with the stars between two of them. Spansh's own where it names them
+ * (its neutron plotter does), else systems EDEXO-API knows within the route's range (useBetween.ts); jumps where it knows
+ * none are counted on the next row (JumpRows.tsx listJumps).
  * A stop left out has no jump, and the way to the next one is counted from the last one flown to (shared/spanshWays.ts).
  */
 import { memo, useMemo } from "react";
@@ -11,7 +12,7 @@ import { fmtCrShort } from "@shared/format";
 import { spanshDrive, spanshWays, type SpanshWay } from "@shared/spanshWays";
 import { CopySystemButton } from "../CopySystemButton";
 import { betweenKey, useBetween } from "../neutronDrawer/useBetween";
-import { BetweenRow, Boosted, Length } from "./JumpRows";
+import { BetweenRow, Boosted, Length, listJumps } from "./JumpRows";
 
 type Pt = { x: number; y: number; z: number };
 
@@ -34,7 +35,6 @@ function SpeciesLine({ stop }: { stop: SpanshRouteStopDTO }) {
 }
 
 const NO_STARS: readonly BetweenStopDTO[] = [];
-const apart = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /** A stop with the stars before it. Drawn again only when its own way changes: a long route's stars come in one stretch at a time. */
 const StopRows = memo(function StopRows({
@@ -68,14 +68,14 @@ const StopRows = memo(function StopRows({
   const off = i > 0 && !way;
   // Every jump before the one to the stop itself; not worked out yet: a row without a star. A carrier's jumps have none.
   const stars = Array.from({ length: plotted ? known.length : way && !carrier ? way.jumps - 1 : 0 }, (_, n) => known[n] ?? null);
-  const before = stars.length ? stars[stars.length - 1] : from;
+  const { rows, end } = listJumps(stars, from, s);
   const h = { name: s.name, boosted: way?.boosted ? 1 : 0 };
   const lower = value != null && s.valueCr > 0 && value < s.valueCr * 0.5;
   const cls = [off ? "is-dropped" : "", next ? "is-next" : ""].filter(Boolean).join(" ");
   return (
     <>
-      {stars.map((star, k) => (
-        <BetweenRow key={k} s={star} k={k} h={h} plotted={plotted} onFocus={onFocus}>
+      {rows.map((r) => (
+        <BetweenRow key={r.last} s={r.star} jump={r} h={h} plotted={plotted} onFocus={onFocus}>
           {value !== undefined ? (
             <>
               <td />
@@ -97,13 +97,13 @@ const StopRows = memo(function StopRows({
           {value !== undefined && s.bodies.length ? <SpeciesLine stop={s} /> : null}
         </td>
         <td>
-          {way?.boosted && !stars.length ? <Boosted title="One supercharged jump." /> : null}
+          {way?.boosted && end.first === 0 ? <Boosted title="One supercharged jump." /> : null}
           {way?.inject ? (
             <span className="g3d-neutron-inject" title="Spansh counts on an FSD injection for this jump">
               <FlaskConical className="g3d-neutron-ico" aria-label="FSD injection" />{" "}
             </span>
           ) : null}
-          {carrier && way && way.jumps > 1 ? `${way.jumps} jumps` : <Length ly={way && before ? apart(before, s) : null} />}
+          {carrier && way && way.jumps > 1 ? `${way.jumps} jumps` : way ? <Length jump={end} h={h} /> : null}
         </td>
         {value !== undefined ? (
           <>
@@ -122,7 +122,8 @@ function rowsNote(asked: boolean, named: boolean): string | null {
   const whose = !asked
     ? "Between the stops these are the systems Spansh planned"
     : `Between the stops these are ${named ? "Spansh's own systems, and where it names none, ones" : "systems"} EDEXO-API knows within the route's range`;
-  return `Every jump has its row. ${whose}: plot the stop itself in the galaxy map, and the game may take other stars on the way.`;
+  const none = asked ? " Where it knows none, the next row says how many jumps it is." : "";
+  return `${whose}.${none} Plot the stop itself in the galaxy map: the game may take other stars on the way.`;
 }
 
 export function SpanshStopTable({

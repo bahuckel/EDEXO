@@ -27,6 +27,7 @@
 #include "ext.h"
 #include "fileout.h"
 #include "texfix.h"
+#include "gamelight.h"
 #include "geometry.h"
 #include "giants.h"
 #include "grow.h"
@@ -72,6 +73,7 @@ struct Settings {
   bool slotMode = false;  // every slot drawn (always as panels of their own), not slot 1 alone
   int edit = 0;           // the slot with the green dotted outline, 1-based; 0 none
   bool giants = false;    // the gas giant scanner (giants.h); with or without the overlay
+  bool gameLight = false;  // every slot as bright as the game's own HUD; `brightness` where that cannot be told
   SlotSet slot[kMaxSlots];
 };
 
@@ -133,6 +135,7 @@ const char kDefaultIni[] =
     ";   rect height: the picture keeps its shape (from the width) and is cut at the height.\r\n"
     ";   A file named `dump` here saves every panel surface as a PNG (and the panels' geometry to the log).\r\n"
     "; brightness: the picture's colour times this (0..2); opacity: 0..1; shadow: a dark backing behind it, 0 (none)..1.\r\n"
+    "; gamelight: 1 draws it as bright as the game's own HUD is at the moment, whatever brightness says.\r\n"
     "; place: texture (into the panel's own picture) or panel (a panel of ours, placed through the nearest game panel:\r\n"
     ";   the rect may go past 0..1, e.g. x = -0.3 is left of the panel, in its plane).\r\n"
     "; colour (place = panel): auto (from the game's target), linear or screen.\r\n"
@@ -201,6 +204,7 @@ bool ReadIni(const std::wstring& path, Settings* out) {
     else if (k == L"colour") s.colour = v == L"linear" ? 1 : v == L"screen" ? 2 : 0;
     else if (k == L"slotmode") s.slotMode = v == L"1";
     else if (k == L"giants") s.giants = v == L"1";
+    else if (k == L"gamelight") s.gameLight = v == L"1";
     else if (k == L"edit") {
       int e = 0;
       if (swscanf_s(v.c_str(), L"%d", &e) == 1) s.edit = e < 0 ? 0 : e > kMaxSlots ? 0 : e;
@@ -368,10 +372,10 @@ void LogSettings(const Settings& s) {
   const SlotSet& one = s.slot[0];
   int count = 0;
   while (count < kMaxSlots && s.slot[count].present) ++count;
-  Log("overlay: settings %s, surface %ux%u, rect %.3f %.3f %.3f %.3f, image %ls, brightness %.2f, opacity %.2f, "
+  Log("overlay: settings %s, surface %ux%u, rect %.3f %.3f %.3f %.3f, image %ls, brightness %.2f%s, opacity %.2f, "
       "shadow %.2f, place %s, colour %s, turn %.1f, slots %d (%s), edit %d%s",
       s.on ? "on" : "off", one.shapeW, one.shapeH, one.rect[0], one.rect[1], one.rect[2], one.rect[3],
-      s.image.c_str(), one.brightness, one.opacity, one.shadow, s.panel ? "panel" : "texture",
+      s.image.c_str(), one.brightness, s.gameLight ? " (the game's)" : "", one.opacity, one.shadow, s.panel ? "panel" : "texture",
       s.colour == 1 ? "linear" : s.colour == 2 ? "screen" : "auto", one.turn, count, s.slotMode ? "on" : "off",
       s.edit, one.behind ? ", behind the game's HUD" : "");
   for (int k = 1; k < count; ++k) {
@@ -546,7 +550,8 @@ SlotMeasure r_meas[kMaxSlots];
 constexpr ULONGLONG kMeasureMs = 500;
 ID3D11GeometryShader* r_cornersGs = nullptr;  // the panel's vertex shader's own output, as it is (MeasureCorners)
 bool r_cornersFailed = false;
-ID3D11Buffer* r_look = nullptr;  // the pixel shader's Look and edge constants (32 bytes)
+ID3D11Buffer* r_look = nullptr;  // the pixel shader's own constants (kLook floats)
+constexpr UINT kLook = 12;
 // Each slot's picture on the GPU.
 struct SlotTex {
   ID3D11Texture2D* tex = nullptr;
@@ -644,7 +649,7 @@ bool Ensure(ID3D11Device* dev) {
                   SUCCEEDED(dev->CreateRasterizerState(&rd, &r_rs)) &&
                   [&] {
                     D3D11_BUFFER_DESC cb{};
-                    cb.ByteWidth = 32;
+                    cb.ByteWidth = kLook * sizeof(float);
                     cb.Usage = D3D11_USAGE_DYNAMIC;
                     cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
                     cb.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
@@ -998,6 +1003,7 @@ struct Pending {
   int colour = 0;
   bool outline = false;
   bool behind = false;
+  bool gameLight = false;
 };
 Pending r_pend[kMaxSlots];
 int r_pendCount = 0;
@@ -1462,6 +1468,7 @@ bool AlphaShows(ID3D11BlendState* panel) {
 void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   const SlotTex& tex = r_tex[p.slot];
   if (!tex.srv) return;
+  if (p.gameLight) GameLightNote(c);
   Saved s;
   Save(c, s);
   DXGI_FORMAT target = DXGI_FORMAT_UNKNOWN;
@@ -1487,8 +1494,8 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
     c->Unmap(r_panelVb, 0);
   }
   if (SUCCEEDED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-    const float look[8] = {p.brightness, p.opacity, tex.premul ? 1.0f : 0.0f, linear ? 1.0f : 0.0f,
-                           p.outline ? 1.0f : 0.0f, p.vcut, p.shadow, hud ? 1.0f : 0.0f};
+    const float look[kLook] = {p.brightness, p.opacity, tex.premul ? 1.0f : 0.0f, linear ? 1.0f : 0.0f,
+                               p.outline ? 1.0f : 0.0f, p.vcut, p.shadow, hud ? 1.0f : 0.0f, p.gameLight ? 1.0f : 0.0f};
     memcpy(m.pData, look, sizeof(look));
     c->Unmap(r_look, 0);
   }
@@ -1525,7 +1532,7 @@ void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTU
   const SlotTex& tex = r_tex[0];
   D3D11_MAPPED_SUBRESOURCE m{};
   if (SUCCEEDED(c->Map(r_look, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-    const float look[8] = {brightness, opacity, tex.premul ? 1.0f : 0.0f, 0.0f, 0.0f, 1.0f, shadow, 0.0f};
+    const float look[kLook] = {brightness, opacity, tex.premul ? 1.0f : 0.0f, 0.0f, 0.0f, 1.0f, shadow};
     memcpy(m.pData, look, sizeof(look));
     c->Unmap(r_look, 0);
   }
@@ -1705,6 +1712,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         p.colour = s.colour;
         p.outline = s.edit == k + 1;
         p.behind = t.behind;
+        p.gameLight = s.gameLight;
         ++r_pendCount;  // drawn after the game's draw of this panel (OverlayAfterPanelDraw)
         swapped = true;
       }
@@ -1717,7 +1725,8 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
     if (game) game->GetDesc(&gd);
     if (game && gd.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D && EnsureComposite(dev, d, gd.Format)) {
       ctx->CopySubresourceRegion(r_comp, 0, 0, 0, 0, surface, 0, nullptr);
-      Draw(ctx, r_compRtv, d, one.rect, one.brightness, one.opacity * r_shown, one.shadow);
+      // In the panel's own picture: the game's shader makes it as bright as the rest of the panel.
+      Draw(ctx, r_compRtv, d, one.rect, s.gameLight ? 1.0f : one.brightness, one.opacity * r_shown, one.shadow);
       ctx->PSSetShaderResources(slot, 1, &r_compSrv);
       r_gameSrv = game;  // put back after the game's draw (OverlayAfterPanelDraw)
       r_gameSlot = slot;
@@ -1766,6 +1775,7 @@ void OverlayForgetDevice() {
     r_surfaces->clear();
   }
   HudLayerForget();
+  GameLightForgetDevice();
 }
 
 void OverlayBeforeHudPicture(ID3D11DeviceContext* ctx) {

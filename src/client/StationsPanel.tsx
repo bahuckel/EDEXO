@@ -119,7 +119,7 @@ const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 
 
 /**
  * `compact`: the galaxy map's side drawer (owner, 2026-10-13: nearest with a service on the map too) — fewer
- * columns; `from`: the point to measure from (the map's picked system, R4), else the ship; `onPick`: a row clicked
+ * columns; `from`: the point to measure from (the map's picked system, or the one looked around), else the ship; `onPick`: a row clicked
  * (the map flies there and picks the station's system).
  */
 export function StationsPanel({
@@ -130,7 +130,7 @@ export function StationsPanel({
 }: {
   compact?: boolean;
   closePopup?: () => void;
-  from?: { x: number; y: number; z: number } | null;
+  from?: { x: number; y: number; z: number; name?: string } | null;
   onPick?: (r: StationRow) => void;
 } = {}) {
   // The point as a string: the map hands a new object on every render (CarriersPanel the same).
@@ -328,6 +328,7 @@ export function StationsPanel({
       !!rel.services?.some((x) => !(status.services ?? []).includes(x)));
   // The table shows the route's columns while it lists stations along a route (not a name search).
   const alongRows = along && !named;
+  const there = from?.name ?? "there";
   const fmtLy = (n: number) => `${n.toLocaleString("en-US", { maximumFractionDigits: n < 100 ? 1 : 0 })} ly`;
 
   return (
@@ -385,7 +386,7 @@ export function StationsPanel({
                 onClick={() => setWhere("near")}
                 aria-pressed={!along}
               >
-                {from ? "Near there" : "Near you"}
+                Near {from ? there : "you"}
               </button>
               {ROUTES.map((r) => (
                 <button
@@ -517,7 +518,7 @@ export function StationsPanel({
             </EmptyState>
           ) : null}
           {!named && !along && rows && rows.length === 0 ? (
-            <EmptyState>No station near {from ? "there" : "you"} has all of that.</EmptyState>
+            <EmptyState>No station near {from ? there : "you"} has all of that.</EmptyState>
           ) : null}
           {(named ?? rows)?.length ? (
             <div className="fdb-scroll">
@@ -567,13 +568,13 @@ export function StationsPanel({
                             href={inaraStationUrl(r.name, r.system)}
                             target="_blank"
                             rel="noreferrer noopener"
-                            title={`${r.name} on Inara: its market, ships and modules`}
+                            title={`Opens the page of ${r.name} on Inara's website. Nothing in this list comes from Inara.`}
                             onClick={(e) => {
                               e.stopPropagation();
                               if (openInEdexoBrowser(e.currentTarget.href)) e.preventDefault();
                             }}
                           >
-                            Inara
+                            View on Inara
                           </a>
                         )}
                       </td>

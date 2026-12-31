@@ -67,6 +67,19 @@ const LOOK_EVERY_MS = 3_000;
 /** After a look Spansh could not answer. */
 const LOOK_AGAIN_MS = 10_000;
 const LOOK_FOR_MS = 5 * 60_000;
+/** Spansh not answering at all: given up after this long. */
+const TROUBLE_FOR_MS = 60_000;
+
+/** How long Spansh has been at it, counted on so the wait is seen to go on. */
+function Waited({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(t);
+  }, []);
+  const s = Math.max(0, Math.round((now - since) / 1_000));
+  return <>{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`}</>;
+}
 
 /** EDEXO's value of a stop for this kind of route: the biology for exobiology, the scan and map for riches. */
 function edexoValue(kind: SpanshRouteDTO["kind"], v: RouteSystemValuesDTO | undefined): number | null {
@@ -236,28 +249,45 @@ export function SpanshRouteDrawer({
   useEffect(() => {
     if (!asked) return;
     let gone = false;
+    let looking = false;
     let timer = 0;
+    let troubleSince: number | null = null;
     const stop = (why: string) => {
       setAsked(null);
       setError(why);
     };
     const look = async () => {
+      if (looking) return;
+      looking = true;
+      clearTimeout(timer);
       const a = await fetch(`/api/spansh-route?q=${asked.job}`)
         .then(jsonOrNull<SpanshRouteAnswer>)
         .catch(() => null);
+      looking = false;
       if (gone) return;
+      const trouble = a?.state === "error";
+      if (!trouble) troubleSince = null;
+      else troubleSince ??= Date.now();
       if (a?.state === "ok") {
         setAsked(null);
         void show(a);
       } else if (a?.state === "error" && !a.passing) stop(a.error);
-      else if (Date.now() - asked.at > LOOK_FOR_MS)
+      else if (Date.now() - asked.at > LOOK_FOR_MS || (troubleSince != null && Date.now() - troubleSince >= TROUBLE_FOR_MS))
         stop(a?.state === "error" ? `${a.error} Read from Spansh looks again.` : "Spansh has not finished this route after five minutes: Read from Spansh looks again.");
-      else timer = window.setTimeout(() => void look(), a?.state === "error" ? LOOK_AGAIN_MS : LOOK_EVERY_MS);
+      else timer = window.setTimeout(() => void look(), trouble ? LOOK_AGAIN_MS : LOOK_EVERY_MS);
     };
     timer = window.setTimeout(() => void look(), LOOK_EVERY_MS);
+    // Behind the game this window's timers run late: back at it, look at once.
+    const back = () => {
+      if (!document.hidden) void look();
+    };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("focus", back);
     return () => {
       gone = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("focus", back);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one run per job asked
   }, [asked]);
@@ -437,7 +467,7 @@ export function SpanshRouteDrawer({
         </details>
         {asked ? (
           <p className="g3d-panel__note" role="status" data-testid="spansh-waiting">
-            Spansh is planning the route: this can take a minute or two.{" "}
+            Spansh is planning the route (<Waited since={asked.at} />). Most take a few seconds, a long one a minute or two.{" "}
             <button type="button" className="g3d-linkbtn" onClick={() => setAsked(null)}>
               Stop waiting
             </button>

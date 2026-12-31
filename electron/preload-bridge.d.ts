@@ -85,7 +85,7 @@ interface CockpitHudSettings {
   giants: boolean;
   /** Faded out while the game shows a panel, a map or a menu (Status.json GuiFocus); on by default. */
   hideFocus: boolean;
-  /** Its brightness times the game's own HUD brightness (electron/gameHudLight.cjs); off by default. */
+  /** Every slot as bright as the game's own HUD, which the DLL takes from the game as it draws it; off by default. */
   gameLight: boolean;
   /** Each slot shows its sections in the order they are listed (since 1.4.10; before, all by the one card order). */
   ownOrder: boolean;

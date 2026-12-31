@@ -16,7 +16,8 @@ import {
   type CarriersStationsTab,
 } from "./carriersStationsTab";
 
-type Point = { x: number; y: number; z: number };
+/** `name`: the system typed in (LookAround.tsx); a point picked on the galaxy map has none. */
+type Point = { x: number; y: number; z: number; name?: string };
 
 export {
   CARRIERS_STATIONS_TITLE,

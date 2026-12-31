@@ -25,13 +25,32 @@ SamplerState linearClamp : register(s0);
 // z = the shadow behind the picture, 0 (none) .. 1 (owner 2026-12-18: "Bright backgrounds make the d3d11 HUD a bit
 // unreadable ... a semi-transparent shadow behind the panel ... it's how the game does it"): black under the whole
 // quad at that alpha, soft over its last kShadowPx pixels, the picture drawn over it. w = 1: behind the game's HUD.
-cbuffer Look : register(b0) { float4 look; float4 edge; };
+// light.x: 1 = as bright as the game's own HUD, whatever look.x says.
+cbuffer Look : register(b0) { float4 look; float4 edge; float4 light; };
+
+// What the game's draw of this panel left bound: the constants all its shaders share, and the panel's own.
+cbuffer Shared : register(b1) { float4 shared_[91]; };
+cbuffer Panel : register(b2) { float4 panel[9]; };
 
 static const float kOutlinePx = 4.0;  // thickness, in screen pixels
 static const float kDashPx = 8.0;     // dashes and gaps
 static const float kShadowPx = 10.0;  // the shadow's soft edge, in screen pixels
 
 float3 ScreenOf(float3 light) { return light <= 0.0031308 ? light * 12.92 : 1.055 * pow(abs(light), 1 / 2.4) - 0.055; }
+
+// How bright the panel's own shader draws white, in the light of the scene: the panel's gain and tint, the brightness set
+// in the game (row 84), and what it makes up for its exposure with (61, 90), which it applies to the finished frame, this
+// picture with it. The shared constants are known by the rows around the HUD's colour matrix, as in guicolour.cpp; without
+// them, and in a target of screen colours, look.x.
+float Brightness() {
+  const float4 a = shared_[82], b = shared_[88], c = shared_[89];
+  if (light.x > 0.5 && look.w > 0.5 && all(a == float4(0, 0, 0, -1)) && all(b == float4(0, 0, 0, 1)) && !any(c)) {
+    const float3 tint = panel[8].rgb;
+    const float game = panel[0].x * max(tint.r, max(tint.g, tint.b)) * shared_[84].z * shared_[61].y * shared_[90].y;
+    if (game > 0 && game < 10000) return game;
+  }
+  return look.x;
+}
 
 float4 PsMain(VsOut i) : SV_Target {
   // how far this pixel is from the quad's nearest edge, in screen pixels (the picture's own size does not matter)
@@ -50,7 +69,7 @@ float4 PsMain(VsOut i) : SV_Target {
     if (look.z > 0.5) c.rgb = c.a > 0.0 ? ScreenOf(saturate(c.rgb / c.a)) * c.a : 0.0;
     else c.rgb = ScreenOf(saturate(c.rgb));
   }
-  c.rgb *= look.x;
+  c.rgb *= Brightness();
   // Premultiplied from here (the picture over the shadow: black adds no colour, only cover).
   float4 p = look.z > 0.5 ? c : float4(c.rgb * c.a, c.a);
   const float sh = edge.z * saturate(d / kShadowPx);

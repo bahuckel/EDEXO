@@ -5,7 +5,7 @@
  * - Planned (`betweenStops`): the plan's number of jumps, spread along the straight line; round each of those places
  *   EDEXO-API is asked for the systems it knows, and of these the way is taken on which every jump is within its reach
  *   and as few as possible have no system. Only systems somebody has been to or plotted through are known: where none
- *   fits, the jump stays without a name, at its place on the line.
+ *   fits, the jump stays without a name, at its place on the line, and the list counts it with the next one.
  * - Flown (`betweenFromPlot`): the game's own plot to the next stop (NavRoute.json), which is what is flown.
  */
 import type { BetweenAnswerDTO, BetweenAskDTO, BetweenStopDTO } from "../shared/dto/neutron.js";

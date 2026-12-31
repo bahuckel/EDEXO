@@ -123,7 +123,7 @@ const vs = execFileSync(vswhere, ["-latest", "-products", "*", "-property", "ins
 const vcvars = join(vs, "VC", "Auxiliary", "Build", "vcvars64.bat");
 
 const src = join(here, "src");
-const sources = ["proxy", "hooks", "aa", "log", "overlay", "hudlayer", "geometry", "texfix", "giants", "guicolour", "fileout", "readback"];
+const sources = ["proxy", "hooks", "aa", "log", "overlay", "hudlayer", "gamelight", "geometry", "texfix", "giants", "guicolour", "fileout", "readback"];
 const extFlags = ext ? ` /DEDEXO_HUD_EXT /I "${src}" /I "${ext}"` : "";
 const cmd = [
   `call "${vcvars}" >nul`,

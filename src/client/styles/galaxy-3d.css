@@ -1695,7 +1695,8 @@
 .g3d-neutron-tonnes {
   white-space: nowrap;
 }
-/* What the jump takes, under what is left. */
+/* What the jump takes, under what is left; how far several jumps go, under how many. */
+.g3d-neutron-table td:nth-child(3) small,
 .g3d-neutron-tonnes small {
   display: block;
 }

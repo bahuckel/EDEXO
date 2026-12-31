@@ -13,11 +13,11 @@ let host: HTMLDivElement;
 let root: Root;
 let asks: BetweenAskDTO[];
 let answer: (a: BetweenAskDTO) => BetweenAnswerDTO | null;
-/** Stars at even places, the last one without a name when asked for. */
-const evenly = (a: BetweenAskDTO, o: { unnamed?: number; n?: number } = {}): BetweenStopDTO[] =>
+/** Stars at even places, those of `unnamed` without a name. */
+const evenly = (a: BetweenAskDTO, o: { unnamed?: number[]; n?: number } = {}): BetweenStopDTO[] =>
   Array.from({ length: o.n ?? a.jumps - 1 }, (_, i) => {
     const f = (i + 1) / a.jumps;
-    return { name: i === o.unnamed ? null : `${a.to.name} way ${i + 1}`, x: a.from.x + (a.to.x - a.from.x) * f, y: 0, z: 0, ly: (a.to.x - a.from.x) / a.jumps, ...(i === 0 ? { star: "K", scoop: true } : {}) };
+    return { name: o.unnamed?.includes(i) ? null : `${a.to.name} way ${i + 1}`, x: a.from.x + (a.to.x - a.from.x) * f, y: 0, z: 0, ly: (a.to.x - a.from.x) / a.jumps, ...(i === 0 ? { star: "K", scoop: true } : {}) };
   });
 
 beforeEach(() => {
@@ -53,7 +53,7 @@ const stop = (name: string, x: number, o: Partial<LiveStop> = {}): LiveStop =>
   ({ name, x, y: 0, z: 0, kind: "neutron", jumps: 1, boosted: 1, refuel: false, jumpsLeft: 9, fsdHealth: 0.98, ...o }) as LiveStop;
 const onFocus = () => undefined;
 
-describe("every jump has its row", () => {
+describe("the jumps between two stops", () => {
   it("lists the stars between two stops, each with how far that jump goes", async () => {
     await show(<NeutronHopTable hops={[stop("S1", 0, { jumps: 0, boosted: 0 }), stop("E1", 782, { jumps: 10, boosted: 0, distanceLy: 782, rangeLy: 78.8 })]} onFocus={onFocus} boost={6} />);
     const r = rows();
@@ -91,11 +91,33 @@ describe("every jump has its row", () => {
     expect(host.textContent).not.toContain("300");
   });
 
-  it("says where the game picks the star, still with that jump's length", async () => {
-    answer = (a) => ({ stops: evenly(a, { unnamed: 1 }), more: null, asked: true });
-    await show(<NeutronHopTable hops={[stop("S3", 0, { jumps: 0, boosted: 0 }), stop("E3", 210, { jumps: 3, boosted: 0 })]} onFocus={onFocus} />);
-    expect(rows()[2]!.slice(1, 3)).toEqual(["the game picks the star", "70.0 ly"]);
-    expect(host.querySelectorAll("tr.is-between .sys-copy")).toHaveLength(1);
+  it("a place where no system is known is no row: its jump counts with the next one, said as two", async () => {
+    answer = (a) => ({ stops: evenly(a, { unnamed: a.to.name === "E8" ? [1, 2] : a.to.name === "F8" ? [0] : [0, 1] }), more: null, asked: true });
+    const fuel = (left: number, used: number) => ({ fuelT: { left, used, jump: 6 } });
+    await show(
+      <NeutronHopTable
+        hops={[
+          stop("S8", 0, { jumps: 0, boosted: 0, ...fuel(100, 0) }),
+          stop("E8", 350, { jumps: 5, boosted: 0, rangeLy: 80, ...fuel(75, 25) }),
+          stop("F8", 750, { jumps: 2, boosted: 1, ...fuel(64, 11) }),
+          stop("G8", 960, { jumps: 3, boosted: 0, inject: { tier: "basic", count: 1 }, ...fuel(46, 18) }),
+        ]}
+        onFocus={onFocus}
+      />,
+    );
+    expect(rows().map((r) => r.slice(0, 4))).toEqual([
+      ["0", "S8", "", "100.0 t"],
+      ["·", "E8 way 1 K · scoopable", "70.0 ly", "95.0 tmax 5.0 t"],
+      ["·", "E8 way 4", "3 jumps 210 ly", "80.0 tmax 15.0 t"],
+      ["1", "E8", "70.0 ly", "75.0 tmax 5.0 t"],
+      ["2", "F8", "2 jumps 400 ly", "64.0 tmax 11.0 t"],
+      ["3", "G8", "Basic 3 jumps 210 ly", "46.0 tmax 18.0 t"],
+    ]);
+    expect([...host.querySelectorAll("tbody tr")].map((tr) => !!tr.querySelector(".lucide-zap"))).toEqual([false, false, false, false, true, false]);
+    expect(host.querySelectorAll("tr.is-between .sys-copy")).toHaveLength(2);
+    const titles = [...host.querySelectorAll("td:nth-child(3) > .dim")].map((e) => e.getAttribute("title"));
+    expect(titles[1]).toBe("Planned with 80.0 ly for a normal jump, the range with the fuel aboard at the stop before");
+    expect(titles[2]).toContain("Pick E8 in the galaxy map, and the game plots these jumps.");
   });
 
   it("marks the supercharged jump and the injected ones where they are flown", async () => {
@@ -131,10 +153,10 @@ describe("every jump has its row", () => {
   });
 
   it("asks again the next time when EDEXO-API could not be asked", async () => {
-    answer = (a) => ({ stops: evenly(a, { unnamed: 0 }), more: null, asked: false });
+    answer = (a) => ({ stops: evenly(a, { unnamed: [0] }), more: null, asked: false });
     const hops = [stop("S6", 0, { jumps: 0, boosted: 0 }), stop("E6", 100, { jumps: 2, boosted: 0 })];
     await show(<NeutronHopTable hops={hops} onFocus={onFocus} />);
-    expect(rows()[1]![1]).toBe("the game picks the star");
+    expect(rows().map((r) => r.slice(1, 3))).toEqual([["S6", ""], ["E6", "2 jumps 100 ly"]]);
     await show(null);
     answer = (a) => ({ stops: evenly(a), more: null, asked: true });
     await show(<NeutronHopTable hops={hops} onFocus={onFocus} />);

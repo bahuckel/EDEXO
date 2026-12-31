@@ -161,8 +161,8 @@ export function NeutronRouteSection({
       ) : null}
       {route.hops.some((h) => h.jumps > 1) ? (
         <p className="g3d-panel__note">
-          Every jump has its row. Between two stops these are systems EDEXO-API knows within your range: plot the stop itself
-          in the galaxy map, and the game may take other stars on the way.
+          Between two stops these are systems EDEXO-API knows within your range; where it knows none, the next row says how
+          many jumps it is. Plot the stop itself in the galaxy map, and the game may take other stars on the way.
         </p>
       ) : null}
       <NeutronHopTable

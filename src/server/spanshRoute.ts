@@ -232,6 +232,13 @@ export function spanshRouteHops(route: SpanshRouteDTO, keep?: ReadonlySet<number
   return hops.length >= 2 ? hops : null;
 }
 
+/** Why Spansh gave a job up, in plain words. */
+function failedWords(error: string | null): string {
+  if (error && /\b(unable to find|could ?n[o']t find|no) (a )?route\b/i.test(error))
+    return "Spansh found no route there. That happens when it knows no system within one jump of the start, the end or a place on the way. Try another system close by, or plan it in the Neutron tab.";
+  return error ? `Spansh could not plan it: ${error}` : "Spansh could not plan it.";
+}
+
 /** One result from Spansh, asked once per paste; `fetchImpl` for the tests. */
 export async function fetchSpanshRoute(text: string, fetchImpl: typeof fetch = fetch): Promise<SpanshRouteAnswer> {
   const job = spanshJobFromText(text);
@@ -247,13 +254,11 @@ export async function fetchSpanshRoute(text: string, fetchImpl: typeof fetch = f
     return { state: "error", error: `Spansh did not answer (${errorText(e)}).`, passing: true };
   }
   if (res.status === 404) return { state: "error", error: "Spansh does not have that route any more (it keeps results for a few hours only). Routes read before are under Kept routes." };
+  const data = (await res.json().catch(() => null)) as { status?: unknown; error?: unknown } | null;
+  // A job it could not plan comes as a 500 too, with its reason: that one does not pass.
+  if (data?.status === "failed") return { state: "error", error: failedWords(str(data.error)) };
   if (!res.ok) return { state: "error", error: `Spansh answered ${res.status}.`, ...(res.status === 429 || res.status >= 500 ? { passing: true } : {}) };
-  let data: { status?: unknown; error?: unknown };
-  try {
-    data = (await res.json()) as typeof data;
-  } catch {
-    return { state: "error", error: "Spansh's answer was not a route." };
-  }
+  if (!data) return { state: "error", error: "Spansh's answer was not a route." };
   if (data.status === "queued" || data.status === "running") return { state: "pending", job };
   if (data.status !== "ok") return { state: "error", error: str(data.error) ?? `Spansh: ${String(data.status ?? "no route")}.` };
   const route = parseSpanshResult(job, data);

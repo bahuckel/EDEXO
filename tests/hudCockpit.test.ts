@@ -1349,7 +1349,8 @@ describe("the cockpit feed", () => {
     expect(lines()).toEqual(["brightness 1.2", "slot2.brightness 0.8"]);
     expect(cockpit.getSettings().gameLight).toBe(false);
     cockpit.setSettings({ gameLight: true });
-    // Every slot, whatever its own is.
+    // The DLL is told to take the game's; the brightness beside it is for where it cannot. Every slot, whatever its own is.
+    expect(readFileSync(ini, "utf8")).toMatch(/^gamelight = 1\r$/m);
     expect(lines()).toEqual(["brightness 0.46", "ownbrightness 1.2", "slot2.brightness 0.46", "slot2.ownbrightness 0.8"]);
     // Turned down in the game: at the next look. Not to black, and as it was where the game's cannot be told.
     game = 0.5;
