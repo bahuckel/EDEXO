@@ -936,12 +936,13 @@ function createHudCockpit(deps) {
 
   /**
    * The launcher changes the profile from here (`on`) to there. Then every page has to be as it stays, and the DLL to have
-   * read where the slots are now, before the HUD is back.
+   * read where the slots are now, before the HUD is back. Into a scanner or out of it the HUD is on its way out already
+   * (setGuiFocus): then what is left of the fade is waited for, or its last picture shows at the new profile's place.
    * @param {boolean} on
    * @returns {number} how long until the HUD is out of sight
    */
   function hold(on) {
-    const shows = !away && clients.size > 0;
+    const faded = away ? now() - awaySince : 0; // negative: the clock was set back
     const was = held;
     clearTimeout(held);
     held = null;
@@ -955,7 +956,7 @@ function createHudCockpit(deps) {
       for (const sp of pages.values()) unsettle(sp, true);
     }
     lookAway();
-    return on && shows ? AWAY_FADE_MS : 0;
+    return on && clients.size > 0 ? AWAY_FADE_MS - Math.min(AWAY_FADE_MS, Math.max(0, faded)) : 0;
   }
   /** A timer that keeps nothing running. @param {() => void} fn @param {number} ms */
   function later(fn, ms) {

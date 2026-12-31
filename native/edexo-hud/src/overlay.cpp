@@ -1120,10 +1120,12 @@ struct SurfaceMeshes {
   std::vector<PanelMesh> meshes;
   int anchorLogged[kMaxSlots];
   ULONGLONG last = 0;       // the surface's last draw, any of them
+  ULONGLONG since = 0;      // drawn without a pause from here on
   ULONGLONG winStart = 0;   // the running second of `count`, one for all its draws
   ULONGLONG placeFrom = 0;  // a surface just met: no slot yet, its other draws come within a frame
 };
 std::vector<SurfaceMeshes*>* r_surfaces = nullptr;
+SurfaceMeshes* r_slotOn[kMaxSlots] = {};  // the surface each slot was last placed through
 constexpr ULONGLONG kMeshFreshMs = 400;
 constexpr ULONGLONG kPauseMs = 200;  // no draw of a surface for this long: the cockpit was away, not one draw dropped
 constexpr ULONGLONG kMeetMs = 100;
@@ -1175,6 +1177,7 @@ void SurfaceDrawn(SurfaceMeshes& sm, ULONGLONG now) {
     for (PanelMesh& m : sm.meshes) m.seen += away;
     sm.winStart += away;
   }
+  if (!sm.last || away > kPauseMs) sm.since = now;
   if (!sm.last) sm.placeFrom = now + kMeetMs;
   sm.last = now;
   if (now - sm.winStart < 1000) return;
@@ -1183,6 +1186,22 @@ void SurfaceDrawn(SurfaceMeshes& sm, ULONGLONG now) {
     m.count = 0;
   }
   sm.winStart = now;
+}
+
+bool HasShape(UINT w, UINT h, const SlotSet& s) {
+  const double have = static_cast<double>(w) / h, want = static_cast<double>(s.shapeW) / s.shapeH;
+  return have > want * 0.98 && have < want * 1.02;
+}
+
+/*
+  Slot k stays with the surface it is on. A panel the game opens over the cockpit can have one of the same shape (1408x880
+  beside the cockpit's 1365x853), and the slot was drawn on that as well until EDEXO had it hidden. It goes to another
+  only when its own is no longer drawn while the other is; after a map, when neither was, either may come first.
+*/
+bool OnAnother(int k, const SurfaceMeshes& sm, const SlotSet& s) {
+  const SurfaceMeshes* own = r_slotOn[k];
+  if (!own || own == &sm || !HasShape(own->w, own->h, s)) return false;
+  return sm.last - own->last <= kPauseMs || sm.last - sm.since <= kPauseMs;
 }
 
 // The game's packed local position (PACKEDVERTEXDATAA), both of its forms (spec §13.6).
@@ -1795,6 +1814,18 @@ void WantLayer(ID3D11DeviceContext* ctx, const Settings& s) {
   r_layerTwice = s.layerTwice || outline;
 }
 
+// Every slot is where it was: the same slots, on the same panels, in the same position.
+bool SamePlaces(const Settings& a, const Settings& b) {
+  if (a.panel != b.panel || a.slotMode != b.slotMode) return false;
+  for (int k = 0; k < kMaxSlots; ++k) {
+    const SlotSet &x = a.slot[k], &y = b.slot[k];
+    if (x.present != y.present || x.shapeW != y.shapeW || x.shapeH != y.shapeH || x.turn != y.turn || x.pitch != y.pitch ||
+        x.roll != y.roll || x.depth != y.depth || !std::equal(x.rect, x.rect + 4, y.rect))
+      return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 void OverlayStart() {
@@ -1820,18 +1851,17 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
   static Settings r_set;
   static LONG r_setVersion = -1;
   if (r_setVersion != g_setVersion) {
+    const Settings before = r_set;
     AcquireSRWLockShared(&g_lock);
     r_set = g_set;
     r_setVersion = g_setVersion;
     ReleaseSRWLockShared(&g_lock);
     Grow(r_set, g_grow);
+    // On its way out while its places change (into a scanner): gone at once, or the old picture shows at the new place.
+    if (g_away && !SamePlaces(before, r_set)) r_shown = 0.0f;
   }
   const Settings& s = r_set;
-  const double have = static_cast<double>(d.Width) / d.Height;
-  auto shapeOf = [&](const SlotSet& t) {
-    const double want = static_cast<double>(t.shapeW) / t.shapeH;
-    return have > want * 0.98 && have < want * 1.02;
-  };
+  auto shapeOf = [&](const SlotSet& t) { return HasShape(d.Width, d.Height, t); };
   bool swapped = false;
   r_pendCount = 0;
   StepShown();
@@ -1870,7 +1900,8 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         }
       }
       Pending& p = r_pend[r_pendCount];
-      if (r_shown > 0.0f && m && PlanAnchor(*m, *sm, t, k, &p)) {
+      if (r_shown > 0.0f && m && !OnAnother(k, *sm, t) && PlanAnchor(*m, *sm, t, k, &p)) {
+        r_slotOn[k] = sm;
         p.slot = k;
         p.instance = a.startInstance;
         p.brightness = t.brightness;
@@ -1941,6 +1972,7 @@ void OverlayForgetDevice() {
     for (SurfaceMeshes* m : *r_surfaces) delete m;
     r_surfaces->clear();
   }
+  for (SurfaceMeshes*& on : r_slotOn) on = nullptr;
   ReadyForget();
   HudLayerForget();
   GameLightForgetDevice();

@@ -281,7 +281,7 @@ DWORD WINAPI SlotPipeServer(void* arg) {
   DWORD wrote = 0;
   WriteFile(sp->pipe, one, sizeof(one), &wrote, nullptr);
   WriteFile(sp->pipe, two, sizeof(two), &wrote, nullptr);
-  for (const UINT gone : {1u, 0u, 1u, 0u}) {
+  for (const UINT gone : {1u, 0u, 1u, 0u, 1u, 0u, 1u, 0u}) {
     const HANDLE next[2] = {sp->done, gone ? sp->away : sp->back};
     if (WaitForMultipleObjects(2, next, FALSE, 8 * kWaitMs) != WAIT_OBJECT_0 + 1) break;
     const UINT say[6] = {0x48584445u, 3, gone, kFadeMs, 0, 0};
@@ -495,6 +495,7 @@ struct PackedPanel {
 
 #include "state_test.h"
 #include "behind_test.h"
+#include "surfaces_test.h"
 
 // grow.h: panels alone, side by side and one below the other.
 void GrowTest() {
@@ -700,12 +701,40 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     Check(Near(outer, 0xFF000000) && Near(middle, 0xFF0000FF), "slots: a turn swings the slot about its middle line");
     Check(!outline(noOutline), "slots: edit = 0 takes the outline away");
 
-    // slots off: slot 2 gone, slot 1 stays
+    // slot 2 set to another of the game's panels, 32 pixels higher here; the one it leaves is still slot 1's
+    if (ID3D11ShaderResourceView* const other = Texture(dev, 1024, 1534, true)) {
+      const char moveIni[] =
+          "overlay = 1\r\nimage = live\r\nplace = panel\r\nslotmode = 1\r\nedit = 0\r\nsurface = 2200x1800\r\n"
+          "rect = -0.6 0.0 0.4 1.0\r\nslot2.surface = 1024x1534\r\nslot2.rect = 1.2 0.5 0.4 1.0\r\nslot2.turn = 0\r\n";
+      WriteFileBytes(dir + L"\\edexo_hud.ini", moveIni, sizeof(moveIni) - 1);
+      UINT there = 0;
+      for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(there, 0xFF0000FF); Sleep(20)) {
+        frameDraw();
+        ctx->PSSetShaderResources(2, 1, &other);
+        ctx->DrawIndexedInstanced(6, 1, 0, 3, 3);
+        there = Pixel(dev, ctx, rt, 224, 100);
+      }
+      const UINT before = Pixel(dev, ctx, rt, 224, 134), first = Pixel(dev, ctx, rt, 108, 102);
+      std::printf("slots: slot 2 on another panel: %08X, where it was %08X, slot 1 %08X\n", there, before, first);
+      Check(Near(there, 0xFF0000FF) && Near(before, 0xFF000000) && Near(first, 0xFF00FF00),
+            "slots: one moves to another panel, the other stays");
+      other->Release();
+    } else {
+      Check(false, "slots: the other panel");
+    }
+
+    // slot 2 back on the first panel; then slots off: slot 2 gone, slot 1 stays
+    WriteFileBytes(dir + L"\\edexo_hud.ini", slotsIni, sizeof(slotsIni) - 1);
+    UINT gone = 0;
+    for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(gone, 0xFF0000FF); Sleep(20)) {
+      frameDraw();
+      gone = Pixel(dev, ctx, rt, 224, 134);
+    }
+    Check(Near(gone, 0xFF0000FF), "slots: slot 2 is back where it was");
     const char offIni[] =
         "overlay = 1\r\nimage = live\r\nplace = panel\r\nslotmode = 0\r\nsurface = 2200x1800\r\n"
         "rect = -0.6 0.0 0.4 1.0\r\nslot2.surface = 2200x1800\r\nslot2.rect = 1.2 0.5 0.4 1.0\r\n";
     WriteFileBytes(dir + L"\\edexo_hud.ini", offIni, sizeof(offIni) - 1);
-    UINT gone = 0xFF0000FF;
     for (ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(gone, 0xFF000000); Sleep(20)) {
       frameDraw();
       gone = Pixel(dev, ctx, rt, 224, 134);
@@ -714,7 +743,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
           "slots: slot mode off draws slot 1 alone");
 
     // EDEXO says the HUD goes (a game panel, a map), and comes back: it fades both ways, over about the time it was told.
-    auto fade = [&](HANDLE say, UINT want, DWORD pause, const char* what) {
+    auto fade = [&](HANDLE say, UINT want, DWORD pause, const char* what, bool again = false) {
       SetEvent(say);
       int between = 0;
       ULONGLONG from = 0, to = 0;
@@ -726,6 +755,8 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
         if (g > 5 && g < 250) {
           ++between;
           if (!from) from = GetTickCount64();
+          if (again) WriteFileBytes(dir + L"\\edexo_hud.ini", offIni, sizeof(offIni) - 1);  // the settings anew, as they are
+          again = false;
         } else if (from && Near(px, want)) {
           to = GetTickCount64();
         }
@@ -739,8 +770,47 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     Check(Near(Pixel(dev, ctx, rt, 108, 102), 0xFF000000), "away: it stays gone");
     Sleep(300);  // no cockpit panel drawn meanwhile (a map): it still fades in, never in one step
     fade(sp.back, 0xFF00FF00, 5, "away: it fades back in");
+    fade(sp.away, 0xFF000000, 5, "away: it fades out as slowly while its settings are written again", true);
+    fade(sp.back, 0xFF00FF00, 5, "away: and back in after that");
     fade(sp.away, 0xFF000000, 80, "away: it fades out at 12 frames a second too");
     fade(sp.back, 0xFF00FF00, 80, "away: and back in (each step was over 50 ms and did not count: it stayed gone)");
+    // Its place changes in the middle of the fade (into a scanner, which has a profile of its own): the picture from
+    // before is not seen at the new place, x 211..237, y 128..141, and the next one is.
+    {
+      const std::string asSet(offIni);
+      std::string there = asSet;
+      const std::string was = "\nrect = -0.6 0.0 0.4 1.0";
+      const size_t at = there.find(was);
+      Check(at != std::string::npos, "away: the test's own");
+      if (at != std::string::npos) there.replace(at, was.size(), "\nrect = 1.2 0.5 0.4 1.0");
+      SetEvent(sp.away);
+      UINT px = 0xFF00FF00;
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && ((px >> 8) & 255) > 250; Sleep(2)) {
+        frameDraw();
+        px = Pixel(dev, ctx, rt, 108, 102);
+      }
+      WriteFileBytes(dir + L"\\edexo_hud.ini", there.data(), static_cast<DWORD>(there.size()));
+      int frames = 0, seen = 0;
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kFadeMs + 400; Sleep(4)) {
+        frameDraw();
+        ++frames;
+        if (((Pixel(dev, ctx, rt, 224, 134) >> 8) & 255) > 5) ++seen;
+      }
+      std::printf("away: moved in the middle of the fade: %d frames, %d with the old picture at the new place\n", frames, seen);
+      Check(frames > 40 && !seen, "away: the picture from before is not seen at a new place");
+      auto until = [&](HANDLE say, UINT x, UINT y) {
+        if (say) SetEvent(say);
+        UINT now = 0;
+        for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(now, 0xFF00FF00); Sleep(4)) {
+          frameDraw();
+          now = Pixel(dev, ctx, rt, x, y);
+        }
+        return Near(now, 0xFF00FF00);
+      };
+      Check(until(sp.back, 224, 134), "away: and is back at the new one");
+      WriteFileBytes(dir + L"\\edexo_hud.ini", asSet.data(), static_cast<DWORD>(asSet.size()));
+      Check(until(nullptr, 108, 102), "away: and where it was, as set again");
+    }
     // In a vehicle that shows the panels small EDEXO has them drawn larger: slot 1 (x 96..121.6, y 96..108.8) from the
     // middle of its top edge, so x 91.8..125.8, y 96..113; then as set again.
     for (const bool large : {true, false}) {
@@ -902,6 +972,7 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     rig.halves = false;
   }
 
+  TwoSurfacesTest(rig, dir);
   BehindTest(rig, dir, pipeName);
 
   // the texture mode again for what follows

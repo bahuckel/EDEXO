@@ -76,7 +76,7 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
     dispose: () => void;
     state: () => { wanted: boolean; page: string; pages: { slot: number; page: string }[]; clients: number; frames: number };
     getSettings: () => CockpitSettings & { file: string | null; fileFound: boolean };
-    setSettings: (patch: Record<string, unknown>) => { ok: boolean; settings?: CockpitSettings; error?: string };
+    setSettings: (patch: Record<string, unknown>) => { ok: boolean; settings?: CockpitSettings; error?: string; wait?: number };
   };
   FRAME_MAGIC: number;
   HELLO_MAGIC: number;
@@ -915,6 +915,18 @@ describe("the cockpit feed", () => {
     two!.paint!(null, null, picture(4));
     await until(() => got.at(-1) === "back");
     expect(performance.now() - since).toBeGreaterThan(380);
+
+    // Into a scanner: the HUD is on its way out before the launcher asks. It waits for the rest, not for nothing.
+    got.length = 0;
+    cockpit.setGuiFocus(10);
+    await new Promise((r) => setTimeout(r, 60));
+    const { wait } = cockpit.setSettings({ hold: true });
+    expect(wait).toBeGreaterThan(0);
+    expect(wait).toBeLessThanOrEqual(AWAY_FADE_MS - 50);
+    await new Promise((r) => setTimeout(r, AWAY_FADE_MS));
+    expect(cockpit.setSettings({ hold: true })).toEqual({ ok: true, wait: 0 }); // long out of sight
+    cockpit.setSettings({ hold: false });
+    expect(got).toEqual(["away"]);
   });
 
   it("a launcher that never lets go, or a page that never gets there: the HUD is back by itself", async () => {
