@@ -3,17 +3,14 @@
  * planets, its biology, the FSS and DSS of the whole system, from Spansh (server/routeSystemValues.ts).
  */
 import type express from "express";
-import { createRouteSystemValues } from "../routeSystemValues.js";
-import { journalScanRoute, journalSystemValues, spanshScanRoute } from "../scanRouteView.js";
+import { createScanRoutes } from "../scanRoutePlan.js";
+import { journalSystemValues } from "../scanRouteView.js";
 import { scanRouteBodyDetail } from "../scanRouteBody.js";
-import { explorationRecordsForSystem } from "../systemMap.js";
 import type { HttpServerOptions } from "../httpServerTypes.js";
 import { markScanRouteViewed, scanRouteShip } from "../shipInSystem.js";
-import { createNetlogPosition } from "../netlogPosition.js";
 import type { RouteSystemValuesDTO } from "../../shared/dto/routeSystem.js";
 import { skipsFor } from "../../shared/scanRoute.js";
 import { errorText } from "../errorText.js";
-import { scanDoneHere, scanWorkModel } from "../scanPace.js";
 
 /** Systems per batch request (POST /api/route/system-values). */
 const BATCH_MAX = 200;
@@ -22,9 +19,7 @@ const BATCH_MAX = 200;
 const bioBodies = (v: RouteSystemValuesDTO): number => v.bodies.filter((b) => (b.bioSignals ?? 0) > 0 || (b.bioCr ?? 0) > 0).length;
 
 export function registerRouteSystemRoutes(app: express.Express, opts: HttpServerOptions): void {
-  const values = createRouteSystemValues(() => opts.getJournalStore?.() ?? null);
-  // The netlog switch (plan 1.3.5 R-1): reads only while on.
-  const netlog = createNetlogPosition();
+  const { values, netlog, plan } = opts.scanRoutes ?? createScanRoutes(opts);
 
   /** `/api/scan-route/ship` — where the ship is in the current system, polled by the Scan route every second or two. */
   app.get("/api/scan-route/ship", (req, res) => {
@@ -139,34 +134,14 @@ export function registerRouteSystemRoutes(app: express.Express, opts: HttpServer
     const addr = asked ?? store.currentSystemAddress;
     if (addr == null || !Number.isSafeInteger(addr) || addr <= 0) return void res.status(400).json({ error: "addr: a system address" });
     const name = String(req.query.name ?? (asked == null ? (store.currentSystem ?? "") : "")).slice(0, 80);
-    const min = Math.max(0, Number(req.query.min) || 0);
-    // The minutes: his work times from his journals (scanPace.ts), and what he did here since arriving (his pace).
-    const dir = opts.getJournalDir?.() ?? "";
-    const work = scanWorkModel(dir);
-    const done = addr === store.currentSystemAddress ? await scanDoneHere(dir, addr).catch(() => []) : undefined;
-    const settings = { minDssCr: min, bioMinCr: Math.max(0, Number(req.query.bioMin) || 0), codexOn: req.query.codex === "1", skip: skipsFor(addr, req.query.skip), work, done, giantColours: opts.giantColours };
-    const now = Date.now();
-    // The ship's body in the current system: the journal's, or the netlog's last near one when newer.
-    const hereId = addr === store.currentSystemAddress ? scanRouteShip(store, netlog).atId : null;
+    const settings = {
+      minDssCr: Math.max(0, Number(req.query.min) || 0),
+      bioMinCr: Math.max(0, Number(req.query.bioMin) || 0),
+      codexOn: req.query.codex === "1",
+      skip: skipsFor(addr, req.query.skip),
+    };
     try {
-      // His own system: the bodies others discovered fill in what his scans lack (Spansh's, cached for the session).
-      const own = explorationRecordsForSystem(store, addr);
-      if (own.length && own[0] !== store.remoteSystems.get(addr)?.records[0]) {
-        const fetched = await values.system(addr, name).catch(() => null);
-        const spansh = fetched && !("none" in fetched) && !("error" in fetched) ? fetched : null;
-        const view = journalScanRoute(store, addr, name, settings, now, spansh, hereId);
-        if (view) return void res.json(view);
-      }
-      const sys = await values.system(addr, name);
-      if ("none" in sys || "error" in sys) {
-        const why = "none" in sys ? sys.none : sys.error;
-        return void res.json({
-          addr: String(addr), name, source: "spansh", state: "none" in sys ? "none" : "error", error: why, atMs: now, minDssCr: min,
-          bioMinCr: settings.bioMinCr, codexOn: settings.codexOn, totals: { scanCr: 0, mappedCr: 0, currentCr: null, codexNew: 0, codexFirst: 0 },
-          startId: null, bodies: [], route: { order: [], totalLs: 0 }, bodyCount: { known: 0, total: null, missing: 0 }, routeDssCr: 0, routeBioCr: 0,
-        });
-      }
-      res.json(spanshScanRoute(store, sys, settings, now, hereId));
+      res.json(await plan({ addr, name, ...settings }));
     } catch (e) {
       res.status(500).json({ error: errorText(e) });
     }

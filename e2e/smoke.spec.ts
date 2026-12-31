@@ -2321,6 +2321,29 @@ test("streamer view: shows the app as the streamer has it set up (settings mirro
   expect(errors).toEqual([]);
 });
 
+test("body order: the one a browser kept is taken over, and a pick holds in every window and after a reload", async ({ page, context }) => {
+  const errors = watchErrors(page);
+  const kept = () => page.evaluate(async () => ((await (await fetch("/api/state")).json()) as { bodySort?: string | null }).bodySort);
+  await page.addInitScript(() => localStorage.setItem("edexo.bodySort", "alpha"));
+  await page.goto("/");
+  const order = page.getByRole("button", { name: "Order of the body tabs" });
+  await expect(order).toContainText("Alphabetical", { timeout: 60_000 });
+  const second = await context.newPage();
+  await second.goto("/");
+  await order.click();
+  await page.getByRole("option", { name: "Closest" }).click();
+  await expect(order).toContainText("Closest");
+  await expect(second.getByRole("button", { name: "Order of the body tabs" })).toContainText("Closest", { timeout: 60_000 });
+  expect(await kept()).toBe("closest");
+  await page.reload(); // with the old one still in the browser
+  await expect(order).toContainText("Closest", { timeout: 60_000 });
+  await order.click();
+  await page.getByRole("option", { name: "System order" }).click();
+  await expect(order).toContainText("System order");
+  await second.close();
+  expect(errors).toEqual([]);
+});
+
 test("my discoveries: the bodies table exports as CSV", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");

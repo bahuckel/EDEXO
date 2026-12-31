@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
+import { DEFAULT_BODY_ROUTE } from "../src/shared/bodySort.js";
 import { EMPTY_EXO_FILTER } from "../src/shared/exoFilter.js";
 import { applyPersistedUserPrefs, persistUserPreferences, tryReadUserPrefs } from "../src/server/userPrefsFile.js";
 
@@ -28,6 +29,28 @@ describe("the developer tools", () => {
     const next = new GameStateStore();
     applyPersistedUserPrefs(next, tryReadUserPrefs(file)!);
     expect([next.feederEnabled, next.photoMode]).toEqual([true, true]);
+  });
+});
+
+describe("the order under BODY", () => {
+  it("is not picked on a fresh profile, and kept with its route's settings across a restart", () => {
+    const store = new GameStateStore();
+    expect(store.bodySort).toBeNull();
+    const dir = mkdtempSync(path.join(tmpdir(), "edexo-prefs-"));
+    dirs.push(dir);
+    const file = path.join(dir, "edexo-compare-user-settings.json");
+    persistUserPreferences(store, file);
+    const again = new GameStateStore();
+    applyPersistedUserPrefs(again, tryReadUserPrefs(file)!);
+    expect([again.bodySort, again.bodyRoute]).toEqual([null, DEFAULT_BODY_ROUTE]);
+    const route = { minDssCr: 1, bioMinCr: 2, codexOn: true, skips: [["9", [3]]] };
+    store.setBodySort({ mode: "route", route });
+    persistUserPreferences(store, file);
+    applyPersistedUserPrefs(again, tryReadUserPrefs(file)!);
+    expect([again.bodySort, again.bodyRoute]).toEqual(["route", route]);
+    // A file from before there was one leaves it as it is.
+    applyPersistedUserPrefs(again, {});
+    expect(again.bodySort).toBe("route");
   });
 });
 

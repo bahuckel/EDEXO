@@ -4,7 +4,8 @@
  */
 import type { BodyComputed } from "@shared/types";
 import { fmtCrRangeShort } from "@shared/format";
-import { ExoPayoutRangePanel, payoutHeadline } from "../ExoPayoutRangePanel";
+import { payoutHeadline } from "@shared/payoutHeadline";
+import { ExoPayoutRangePanel } from "../ExoPayoutRangePanel";
 import { FoldPanel } from "../ui/Fold";
 import { ExoPayoutRangeDetailModal } from "../ExoPayoutRangeDetailModal";
 

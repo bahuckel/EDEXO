@@ -17,6 +17,7 @@ type PrefsKeys =
   | "getCollectionFocus"
   | "setCollectionFocus"
   | "setExoFilter"
+  | "setBodySort"
   | "setIncludeExplorationScanData"
   | "setPranavAntalBonus"
   | "setSellAtFleetCarrier"
@@ -74,6 +75,11 @@ export function prefsOptions({
       store.setExoFilter(raw);
       persistUserPreferences();
       return store.exoFilter;
+    },
+    setBodySort: (raw) => {
+      const changed = store.setBodySort(raw);
+      if (changed) persistUserPreferences();
+      return changed;
     },
     setIncludeExplorationScanData: persisted((v) => store.setIncludeExplorationScanDataInDataValue(v)),
     setPranavAntalBonus: persisted((v) => store.setPranavAntalBonus(v)),

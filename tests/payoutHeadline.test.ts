@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ExoPayoutRangeDTO } from "../src/shared/types";
-import { payoutHeadline } from "../src/client/ExoPayoutRangePanel";
+import { payoutHeadline } from "../src/shared/payoutHeadline";
 import { fmtCrRangeShort, fmtCrShort } from "../src/shared/format";
 
 function pr(over: Partial<ExoPayoutRangeDTO>): ExoPayoutRangeDTO {

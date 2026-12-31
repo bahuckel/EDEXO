@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { BodyComputed, NotableBodyInfo, ShipProximityDTO } from "@shared/types";
 import { bodyBestPrice, EMPTY_EXO_FILTER, exoFilterView, type ExoFilter } from "@shared/exoFilter";
-import { BODY_SORT_OPTIONS, type BodySortMode } from "./bodySort";
+import { BODY_SORT_OPTIONS, type BodySortMode, type BodyTabSection } from "@shared/bodySort";
 import { notableKey, withNotables } from "./notableTabs";
 import { fmtCrExact, fmtCrShort, fmtLs } from "@shared/format";
 import { journalSurfaceGravityToG } from "@shared/journalPhysics";
@@ -34,12 +34,7 @@ import { Select } from "./ui/Select";
  * only when there is something to scroll to, and Ctrl+K to jump by name.
  */
 
-export type TabSection = {
-  key: string;
-  /** Orbit-group label, or null when the whole system is one group (then no separator is drawn). */
-  label: string | null;
-  hostCards: BodyComputed[][];
-};
+export type TabSection = BodyTabSection;
 
 const SCROLL_STEP_PX = 260;
 

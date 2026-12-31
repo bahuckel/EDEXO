@@ -9,7 +9,7 @@ import { autoScanOnlyBodies } from "../src/server/autoScanOnly.js";
 import { GameStateStore } from "../src/server/gameState.js";
 import { buildSnapshot, loadSpeciesDatabase } from "../src/server/snapshot.js";
 import { slimSnapshotForChannel } from "../src/server/wsChannels.js";
-import { bodyProfitValue } from "../src/client/bodySort.js";
+import { bodyProfitValue } from "../src/shared/bodySort.js";
 import { triageInputsFromBodies } from "../src/shared/systemTriage.js";
 import type { JournalLine } from "../src/shared/types.js";
 

@@ -147,12 +147,3 @@ export function setUiSelectedBodyKeyFromClient(s: GameStateStore, key: string | 
   s.uiSelectedBodyKey = key;
   return true;
 }
-
-/** The app's tab order for the HUD's body line; true when it changed. */
-export function setUiBodyOrder(s: GameStateStore, raw: unknown): boolean {
-  if (!Array.isArray(raw)) return false;
-  const keys = raw.filter((k): k is string => typeof k === "string" && k.length > 0 && k.length <= 60).slice(0, 300);
-  if (keys.length === s.uiBodyOrder.length && keys.every((k, i) => k === s.uiBodyOrder[i])) return false;
-  s.uiBodyOrder = keys;
-  return true;
-}

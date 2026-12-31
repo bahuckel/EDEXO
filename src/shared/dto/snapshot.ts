@@ -1,3 +1,4 @@
+import type { BodySortMode } from "../bodySort.js";
 import type { ExoFilter } from "../exoFilter.js";
 import type { LanLink } from "../lanLinks.js";
 import type { ExoBodyLineDTO } from "../exoBodyLine.js";
@@ -143,6 +144,10 @@ export interface AppSnapshot {
   fssAllBodiesFoundNoBio: boolean;
   /** The exobiology filter: what the body tabs, the candidate list, the HUD and the map leave out (shared/exoFilter.ts). */
   exoFilter: ExoFilter;
+  /** The order picked under "BODY"; `bodies` comes in it. Null when none was picked yet: system order. */
+  bodySort?: BodySortMode | null;
+  /** In the "Scan route" order: the route's stops here, by body key, and whether its first plan is still out. */
+  bodyRoute?: { keys: readonly string[]; waiting: boolean };
   /**
    * The launcher's HUD settings, mirrored on the server so a phone (its own browser, its own
    * localStorage) renders the HUD in the same colours and order (owner, 2026-09-13, task 13).
@@ -383,7 +388,7 @@ export interface AppSnapshot {
    * May be null until the user opens the app or changes tabs.
    */
   uiSelectedBodyKey: string | null;
-  /** The body tabs in the app's order (POST /api/ui/body-order), for the HUD's body line. */
+  /** The body tabs in their order, for the HUD's body line (server/bodyOrder.ts). */
   uiBodyOrder?: string[];
 
   /**

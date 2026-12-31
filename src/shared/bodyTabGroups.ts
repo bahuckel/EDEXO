@@ -1,6 +1,6 @@
-import type { BodyComputed, SystemMapBodyDetailDTO, SystemMapSnapshot } from "@shared/types";
-import { compareByParsedDesignationOrBodyId } from "@shared/eliteDesignation";
-import { shortBodyLabel } from "@shared/systemMapLabels";
+import type { BodyComputed, SystemMapBodyDetailDTO, SystemMapSnapshot } from "./types.js";
+import { compareByParsedDesignationOrBodyId } from "./eliteDesignation.js";
+import { shortBodyLabel } from "./systemMapLabels.js";
 
 export type BodyOrbitGroup = {
   key: string;

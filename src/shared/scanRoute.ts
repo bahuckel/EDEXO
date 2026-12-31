@@ -21,6 +21,8 @@ export interface RouteStop<T> {
   group?: string;
 }
 
+/** The least a body's scan has to be worth for a stop, until the commander sets it. */
+export const DEFAULT_MIN_DSS_CR = 500_000;
 /** The most stops one system's skip list holds. */
 export const SKIP_MAX = 200;
 

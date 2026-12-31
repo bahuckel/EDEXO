@@ -3,6 +3,7 @@
   the switches; the rest by sub-path in their own files (plan 2026-11-10 Phase 7.2).
 */
 import type express from "express";
+import { parseBodySort } from "../../shared/bodySort.js";
 import { parseStarPredictionMode } from "../../shared/starPredictions.js";
 import type { PhotoStampPrefs } from "../../shared/types.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
@@ -118,6 +119,16 @@ export function registerSettingsRoutes(
     const filter = opts.setExoFilter(body);
     opts.scheduleBroadcast?.();
     res.json({ ok: true, filter });
+  });
+
+  /** The order picked under "BODY", and what its "Scan route" is planned with. */
+  app.post("/api/settings/body-sort", (req, res) => {
+    if (typeof opts.setBodySort !== "function") return void res.status(501).json({ ok: false, error: "Not available" });
+    const { mode, route } = (req.body ?? {}) as { mode?: unknown; route?: unknown };
+    if ((mode !== undefined && !parseBodySort(mode)) || (route !== undefined && (!route || typeof route !== "object" || Array.isArray(route))))
+      return void res.status(400).json({ ok: false, error: "JSON body: { mode?: an order, route?: the Scan route's settings }." });
+    if (opts.setBodySort({ mode, route })) opts.scheduleBroadcast?.();
+    res.json({ ok: true });
   });
 
   boolSetting("/api/settings/include-exploration-scan-data", () => opts.setIncludeExplorationScanData);

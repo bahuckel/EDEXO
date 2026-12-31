@@ -3,7 +3,7 @@
  * set, not in a group of their own at the end, where the Scan route had to be put together from two lists.
  */
 import type { BodyComputed, NotableBodyInfo, ShipProximityDTO } from "@shared/types";
-import { bodyExpectedCredits, bodyProfitValue, type BodySortMode } from "./bodySort";
+import { bodyExpectedCredits, bodyProfitValue, type BodySortMode } from "@shared/bodySort";
 
 export type StripCard = { bodies: BodyComputed[] } | { notable: NotableBodyInfo };
 export interface StripSection {

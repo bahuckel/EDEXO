@@ -5,6 +5,7 @@
  * edexoBootstrap and the tests.
  */
 import type { ExoFilter } from "../shared/exoFilter.js";
+import type { ScanRoutes } from "./scanRoutePlan.js";
 import type { EddnCollector } from "./eddn/collector.js";
 import type { SpanshSystemHit } from "./spanshSystemHydration.js";
 import type { StarPredictionMode } from "../shared/starPredictions.js";
@@ -264,6 +265,8 @@ export interface HttpServerOptions {
   ownGreenGiants?: () => readonly OwnGreenGiant[];
   /** A gas giant's cloud colours read from the game, by body key, for the scan route's pictures. */
   giantColours?: GreenGiantPictures["coloursOf"];
+  /** The Scan route's planner, shared with the bodies' order (bodyOrder.ts); made by its routes when missing. */
+  scanRoutes?: ScanRoutes;
   /** Where a system is, from the journals' StarPos, for a new bookmark. */
   systemPositionOf?: (systemAddress: number) => { x: number; y: number; z: number } | null;
   setNotifyPrefs?: (raw: unknown) => NotifySettingsDTO;
@@ -278,6 +281,8 @@ export interface HttpServerOptions {
   setCollectionFocus?: (raw: unknown) => CollectionFocusConfig;
   /** POST /api/settings/exo-filter — the exobiology filter (shared/exoFilter.ts); returns it as stored. */
   setExoFilter?: (raw: unknown) => ExoFilter;
+  /** POST /api/settings/body-sort — `{ mode?, route? }`, the order under "BODY" (shared/bodySort.ts); true when it changed. */
+  setBodySort?: (raw: { mode?: unknown; route?: unknown }) => boolean;
   setIncludeExplorationScanData?: (value: boolean) => void;
   /** POST /api/settings/pranav-antal-bonus — `{ value: boolean }`. */
   setPranavAntalBonus?: (value: boolean) => void;
@@ -394,8 +399,6 @@ export interface HttpServerOptions {
   setUiSelectedBodyKey?: (bodyKey: string | null, auto?: boolean) => boolean | void;
   /** Switch the main window's body tab to this body (a notice's or bookmark's Show; 1.2.19). */
   focusUiBody?: (bodyKey: string) => void;
-  /** POST /api/ui/body-order — JSON { keys: string[] }: the body tabs as the app orders them; true when it changed. */
-  setUiBodyOrder?: (keys: unknown) => boolean;
   /** POST /api/settings/journal-directory — JSON { journalDir: string }. `commander`: the server starts again for them. */
   setJournalDirectory?: (dir: string) => Promise<{ ok: boolean; error?: string; commander?: { fid: string; name: string } }>;
   /** POST /api/settings/journal-history — JSON { preset: JournalHistoryPreset } */

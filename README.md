@@ -176,7 +176,8 @@ off until you turn it on.
 - **Body tabs**: every body with biological signals, switched when you target one in the game, plus
   AutoScanned bodies that still want an FSS. Marks for a species missing from your codex (CX) and a
   first codex entry for the region (FCX). In system order, by value, by name, nearest first, or as the
-  Scan route flies them. With **+ Notable** on, bodies worth a look without plants stand among them, marked NOTABLE.
+  Scan route flies them: one choice for every window, the phone and the HUD's Exo bodies, also with Compare closed.
+  With **+ Notable** on, bodies worth a look without plants stand among them, marked NOTABLE.
 - **Body facts**: class, atmosphere and pressure, gravity, temperature, distance from arrival,
   volcanism and its geological signal count, and the jumponium and AFM refill materials in its crust.
 - **Payout**: the least and most the body should pay, the x5 first-footfall bonus, and what you have
@@ -263,7 +264,8 @@ every jump, and the map pin beside a system's name shows it on the galaxy map.
   from arrival — near you, or **along your route** (the one plotted in the game or the neutron route being flown,
   within a corridor of 10 to 500 ly, with each station's distance along the route, off it, and the detour).
   The nearest come live from EDEXO-API, as the last commander to dock there found them, with how long ago that was;
-  the downloaded station file adds the rest, and answers along a route. Each links to its page on Inara.
+  the downloaded station file adds the rest, and answers along a route. A new station is marked "in deployment" until
+  the game's weekly restart: some of the services it lists may still be closed. Each links to its page on Inara.
   **Looking for** lists the nearest stations that sell a commodity, a ship or a module: pick it, or type "7A power
   distributor"; with price, stock, pad and how old that news is (commodities from EDEXO-API and Spansh, ships and
   modules from Spansh). **Find Tritium** asks EDEXO-API and Spansh for the nearest rings with Tritium hotspots and

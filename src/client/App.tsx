@@ -16,18 +16,12 @@ import { JournalBootScreen, useBootTick } from "./JournalBootScreen";
 import type { EncyclopediaSpawnCompare } from "./EncyclopediaModal";
 import { EliteTipRotator } from "./EliteTipRotator";
 import type { AppSnapshot, BodyComputed, OwnFindEntry, UiCommand } from "@shared/types";
-import { useRouteOrder } from "./scanRoute/useRouteOrder";
-import { buildBodyOrbitGroups, groupTabBodiesIntoHostCards } from "./bodyTabGroups";
-import { useStableBioTabOrder } from "./useStableBioTabOrder";
-import {
-  pickBodyTab,
-  readBodySortPref,
-  stepBodyTab,
-  useSortedBodies,
-  writeBodySortPref,
-  type BodySortMode,
-} from "./bodySort";
-import { BodyTabStrip, TabSection } from "./BodyTabStrip";
+import { keptRouteSettings, onRouteSettings } from "./scanRoute/routeAsk";
+import { isLoopback } from "./uiMirror";
+import { buildBodyOrbitGroups } from "@shared/bodyTabGroups";
+import { bodyTabSections, type BodySortMode } from "@shared/bodySort";
+import { keptBodySort, pickBodyTab, stepBodyTab } from "./bodySort";
+import { BodyTabStrip } from "./BodyTabStrip";
 import { BodyJumpPalette, bodyJumpItems } from "./BodyJumpPalette";
 import { BodyPane } from "./BodyPane";
 import { EMPTY_EXO_FILTER, exoFilterView, matchesFirst, type ExoFilter } from "@shared/exoFilter";
@@ -166,6 +160,9 @@ function BioEmptyState({ snap }: { snap: AppSnapshot }) {
 /** How long a load waits for the live state before it draws the kept header instead (headerCache.ts). */
 const CACHED_HEADER_AFTER_MS = 150;
 
+/** The app's own window on this PC: no phone, no streamer view. */
+const APP_HERE = !STREAMER_MODE && isLoopback();
+
 /** The body tab that is open, for the HUD. The streamer view follows the streamer's tab and never sets it. */
 function tellBodyTab(bodyKey: string | null, auto = false): void {
   if (!STREAMER_MODE) void sendJson("/api/ui/selected-body", auto ? { bodyKey, auto } : { bodyKey }).catch(() => {});
@@ -206,22 +203,30 @@ export function App() {
   // Shared constant, not a literal: `?? []` mints a new array every render, and anything downstream
   // keyed on its identity treats "still nothing" as "something changed" (§49).
   const rawBodies = snapshot?.bodies ?? NO_BODIES;
-  const systemFocusKey = snapshot?.viewingSystemAddress ?? snapshot?.currentSystemAddress ?? null;
-  const stableBodies = useStableBioTabOrder(rawBodies, systemFocusKey);
-  // The switch under "BODY": system order keeps the orbit groups; the others are a flat strip.
-  const [bodySort, setBodySortState] = useState<BodySortMode>(readBodySortPref);
-  const setBodySort = useCallback((m: BodySortMode) => {
-    setBodySortState(m);
-    writeBodySortPref(m);
+  /*
+    The switch under "BODY": the server keeps the choice and sends the bodies in that order (server/bodyOrder.ts), so the
+    HUD and every window have the same one. System order keeps the orbit groups; the others are a flat strip.
+  */
+  const bodySort = snapshot?.bodySort ?? "system";
+  const setBodySort = useCallback((mode: BodySortMode) => void sendOrToast("/api/settings/body-sort", { mode }, toast), [toast]);
+  const noSortKept = snapshot?.bodySort === null;
+  useEffect(() => {
+    const mode = noSortKept && APP_HERE ? keptBodySort() : null;
+    if (mode) void sendJson("/api/settings/body-sort", { mode }).catch(() => {});
+  }, [noSortKept]);
+  // What its "Scan route" is planned with: the Scan route's own settings, kept in this browser.
+  useEffect(() => {
+    if (!APP_HERE) return;
+    const tell = () => void sendJson("/api/settings/body-sort", { route: keptRouteSettings() }).catch(() => {});
+    tell();
+    return onRouteSettings(tell);
   }, []);
-  const scanRoute = useRouteOrder(bodySort === "route" && stableBodies.length > 1, snapshot, stableBodies);
-  const sortedBodies = useSortedBodies(stableBodies, bodySort, snapshot?.shipProximity, systemFocusKey, scanRoute.keys);
   /*
     The exobiology filter (shared/exoFilter.ts; owner, 2026-12-23): bodies without a match go behind the others in
     whichever order he picked, are never opened by themselves, and the body keys skip them.
   */
   const exoFilter = snapshot?.exoFilter ?? EMPTY_EXO_FILTER;
-  const orderedBodies = useMemo(() => matchesFirst(sortedBodies, exoFilter), [sortedBodies, exoFilter]);
+  const orderedBodies = useMemo(() => matchesFirst(rawBodies, exoFilter), [rawBodies, exoFilter]);
   const matchingKeys = useMemo(
     () => new Set(orderedBodies.filter((b) => exoFilterView(b, exoFilter).match).map((b) => b.state.key)),
     [orderedBodies, exoFilter],
@@ -279,27 +284,9 @@ export function App() {
     [detailsByBodyId],
   );
 
-  const tabSections = useMemo<TabSection[]>(
-    () =>
-      bodySort !== "system"
-        ? [{ key: "sorted", label: null, hostCards: orderedBodies.map((b) => [b]) }]
-        : [
-            ...bodyGroups.map((g) => ({
-              key: g.key,
-              label: null,
-              hostCards: groupTabBodiesIntoHostCards(
-                orderedBodies.filter((b) => g.bodyKeys.has(b.state.key) && matchingKeys.has(b.state.key)),
-                snapshot?.systemMap,
-              ),
-            })),
-            // Out of their orbit groups, at the back of the strip.
-            {
-              key: "no-match",
-              label: null,
-              hostCards: orderedBodies.filter((b) => !matchingKeys.has(b.state.key)).map((b) => [b]),
-            },
-          ].filter((s) => s.hostCards.length > 0),
-    [bodySort, bodyGroups, orderedBodies, matchingKeys, snapshot?.systemMap],
+  const tabSections = useMemo(
+    () => bodyTabSections(orderedBodies, bodySort, snapshot?.systemMap, matchingKeys),
+    [bodySort, orderedBodies, matchingKeys, snapshot?.systemMap],
   );
 
   const jumpItems = useMemo(() => {
@@ -328,13 +315,14 @@ export function App() {
   const destBodyKey = dest ? `${dest.systemAddress}:${dest.bodyId}` : null;
   /** The target is his last choice: no tab or body key was used since. */
   const targetLeads = snapshot?.targetLeads === true;
+  const routeWaiting = snapshot?.bodyRoute?.waiting === true;
   useEffect(() => {
     if (!orderedBodies.length) {
       setSelectedBodyKey((k) => (k === null ? k : null));
       return;
     }
     // In the Scan route's order the first tab is known when the route is.
-    if (scanRoute.waiting) return;
+    if (routeWaiting) return;
     const keys = orderedBodies.map((b) => b.state.key);
     setSelectedBodyKey((k) =>
       pickBodyTab(keys, k, shipBodyKey, destBodyKey, {
@@ -342,7 +330,7 @@ export function App() {
         byHand: byHand.current ?? (targetLeads ? destBodyKey : null),
       }),
     );
-  }, [orderedBodies, matchingKeys, shipBodyKey, destBodyKey, targetLeads, scanRoute.waiting]);
+  }, [orderedBodies, matchingKeys, shipBodyKey, destBodyKey, targetLeads, routeWaiting]);
 
   // What a panel snapshot stamps beside the EDEXO mark (Options > Snapshot images).
   const stampPrefs = snapshot?.photoStamp;
@@ -419,17 +407,6 @@ export function App() {
       tellBodyTab(key); // where he landed or what he mapped comes after the target he had set
     }
   }, [snapshot?.uiAutoSelectBodyKey, snapshot?.uiAutoSelectByHand, selectByHand]);
-
-  // The tabs' order for the HUD's body line; again when the server has none (it starts anew with a journal reload).
-  const tabKeySig = tabKeys.join(",");
-  const serverHasOrder = (snapshot?.uiBodyOrder?.length ?? 0) > 0;
-  useEffect(() => {
-    if (STREAMER_MODE || !tabKeySig) return;
-    const t = window.setTimeout(() => {
-      void sendJson("/api/ui/body-order", { keys: tabKeySig.split(",") }).catch(() => {});
-    }, 160);
-    return () => window.clearTimeout(t);
-  }, [tabKeySig, serverHasOrder]);
 
   const selected = orderedBodies.find((b) => b.state.key === selectedBodyKey) ?? orderedBodies[0] ?? null;
   /*
@@ -634,7 +611,7 @@ export function App() {
             onNotableClick={openNotableQuick}
             onNotableHover={hoverNotableQuick}
             notableValue={notableValue}
-            route={scanRoute.keys}
+            route={snapshot.bodyRoute?.keys}
           />
           {selected ? (
             <BodyPane

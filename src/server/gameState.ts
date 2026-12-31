@@ -1,3 +1,4 @@
+import { parseBodyRoute, parseBodySort } from "../shared/bodySort.js";
 import { parseExoFilter } from "../shared/exoFilter.js";
 import type {
   BodyExoState,
@@ -176,6 +177,14 @@ export class GameStateStore extends GameStateSessionFields {
   /** The exobiology filter, read through its own bounds (shared/exoFilter.ts). */
   setExoFilter(raw: unknown): void {
     this.exoFilter = parseExoFilter(raw);
+  }
+
+  /** The order under "BODY" and its route's settings, each left alone when missing. Returns whether one changed. */
+  setBodySort(raw: { mode?: unknown; route?: unknown }): boolean {
+    const was = JSON.stringify([this.bodySort, this.bodyRoute]);
+    this.bodySort = parseBodySort(raw.mode) ?? this.bodySort;
+    if (raw.route !== undefined) this.bodyRoute = parseBodyRoute(raw.route);
+    return JSON.stringify([this.bodySort, this.bodyRoute]) !== was;
   }
 
   /** Set the radar radius, clamped. Returns whether it moved, so a no-op writes no file. */

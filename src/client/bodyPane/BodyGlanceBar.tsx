@@ -6,7 +6,7 @@ import type { GenusProgressRow } from "@shared/genusProgress";
 import type { TriageRow } from "@shared/systemTriage";
 import type { BodyComputed } from "@shared/types";
 import { fmtCrRangeShort, fmtCrShort } from "@shared/format";
-import { payoutHeadline } from "../ExoPayoutRangePanel";
+import { payoutHeadline } from "@shared/payoutHeadline";
 import { GlanceGenera } from "../BodyGlance";
 import { Done, NotDone } from "../ui/glyphs";
 import { expectedValueTitle } from "./expectedValueTitle";

@@ -7,6 +7,8 @@ import { EMPTY_EXO_FILTER, parseExoFilter } from "../src/shared/exoFilter.js";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHttpServer, type HttpServerOptions } from "../src/server/httpServer.js";
+import { GameStateStore } from "../src/server/gameState.js";
+import { DEFAULT_BODY_ROUTE } from "../src/shared/bodySort.js";
 
 const closers: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -54,7 +56,7 @@ describe("settings routes: not wired", () => {
     for (const [m, p, b] of [
       ["POST", "/api/settings/journal-history", { preset: "all" }],
       ["POST", "/api/settings/exo-filter", {}],
-      ["POST", "/api/ui/body-order", { keys: [] }],
+      ["POST", "/api/settings/body-sort", { mode: "alpha" }],
       ["POST", "/api/settings/radar-radius", { radiusM: 300 }],
       ["POST", "/api/notices/test", {}],
       ["GET", "/api/app/whats-new", undefined],
@@ -75,6 +77,20 @@ describe("settings routes: the exobiology filter", () => {
   });
 });
 
+describe("settings routes: the order under BODY", () => {
+  it("takes an order, the route's settings or both, and tells the windows only when it changed", async () => {
+    const store = new GameStateStore();
+    const s = await start({ setBodySort: (raw) => store.setBodySort(raw) });
+    const post = async (body: unknown) => (await s.call("POST", "/api/settings/body-sort", body)).status;
+    expect(await post({ mode: "route" })).toBe(200);
+    expect([store.bodySort, store.bodyRoute, s.broadcasts()]).toEqual(["route", DEFAULT_BODY_ROUTE, 1]);
+    expect(await post({ route: { minDssCr: 5, bioMinCr: 0, codexOn: true, skips: [["7", [1]]] } })).toBe(200);
+    expect([store.bodySort, store.bodyRoute, s.broadcasts()]).toEqual(["route", { minDssCr: 5, bioMinCr: 0, codexOn: true, skips: [["7", [1]]] }, 2]);
+    expect(await post({ mode: "route", route: store.bodyRoute })).toBe(200);
+    expect(s.broadcasts()).toBe(2);
+  });
+});
+
 describe("settings routes: validation", () => {
   it("refuses bodies of the wrong shape with 400 and a reason", async () => {
     const s = await start({
@@ -82,7 +98,7 @@ describe("settings routes: validation", () => {
       setPollRates: () => ({ statusPollMs: 0, journalPollMs: 0 }) as never,
       setRadarRadiusM: () => 0,
       setExoFilter: parseExoFilter,
-      setUiBodyOrder: () => true,
+      setBodySort: () => true,
       setPhotoStamp: () => {},
       setViewingSystem: () => {},
       setUiSelectedBodyKey: () => true,
@@ -95,7 +111,9 @@ describe("settings routes: validation", () => {
       ["/api/settings/poll-rates", { statusPollMs: 500 }],
       ["/api/settings/radar-radius", { radiusM: "far" }],
       ["/api/settings/exo-filter", [1]],
-      ["/api/ui/body-order", { keys: "1:2" }],
+      ["/api/settings/body-sort", { mode: "size" }],
+      ["/api/settings/body-sort", { route: [1] }],
+      ["/api/settings/body-sort", { route: null }],
       ["/api/settings/photo-stamp", { commander: 1 }],
       ["/api/ui/view-system", { systemAddress: "Sol" }],
       ["/api/ui/selected-body", { bodyKey: 7 }],

@@ -1,8 +1,10 @@
 /**
  * What a scan route is asked for with, kept on this PC: the Scan route's thresholds and the stops left out of it. Used
- * by the screen and by the body tabs' "Scan route" order (useRouteOrder.ts), so the two always mean the same route.
+ * by the screen; the app on this PC tells the server too, which orders the bodies by the same route ("Scan route" under
+ * "BODY", server/bodyOrder.ts).
  */
-import { skipParam } from "@shared/scanRoute";
+import { SKIP_SYSTEMS, type BodyRouteSettings } from "@shared/bodySort";
+import { DEFAULT_MIN_DSS_CR } from "@shared/scanRoute";
 
 export const MIN_KEY = "edexo.scanRoute.minDssCr";
 /** A bio body's expected value for a stop (0: every one), and CODEX bodies under it. */
@@ -10,8 +12,6 @@ export const BIO_MIN_KEY = "edexo.scanRoute.bioMinCr";
 export const CODEX_KEY = "edexo.scanRoute.codex";
 /** The stops skipped, by system address, the last {@link SKIP_SYSTEMS} systems: a restart halfway keeps them. */
 export const SKIPS_KEY = "edexo.scanRoute.skips";
-const SKIP_SYSTEMS = 50;
-export const DEFAULT_MIN = 500_000;
 
 const ROUTE_KEYS = [MIN_KEY, BIO_MIN_KEY, CODEX_KEY, SKIPS_KEY];
 const CHANGED_EVENT = "edexo-scan-route-settings";
@@ -70,7 +70,7 @@ export function withSkips(all: Skips, addr: string, ids: readonly number[]): Ski
   return (ids.length ? [...rest, [addr, ids] as const] : rest).slice(-SKIP_SYSTEMS);
 }
 
-export const readMin = (): number => readNum(MIN_KEY, DEFAULT_MIN);
+export const readMin = (): number => readNum(MIN_KEY, DEFAULT_MIN_DSS_CR);
 
 /** The request for a system's route; without `addr` the current system's. */
 export function routeUrl(ask: { min: number; bioMin: number; codexOn: boolean; skip: string; addr?: number | null; name?: string | null }): string {
@@ -83,8 +83,10 @@ export function routeUrl(ask: { min: number; bioMin: number; codexOn: boolean; s
   return `/api/scan-route?${q}`;
 }
 
-/** The same request with the settings as they are kept. */
-export function keptRouteUrl(addr: number, name: string | null): string {
-  const id = String(addr);
-  return routeUrl({ min: readMin(), bioMin: readNum(BIO_MIN_KEY, 0), codexOn: readNum(CODEX_KEY, 0) === 1, skip: skipParam(id, skippedIn(readSkips(), id)), addr, name });
-}
+/** The settings as they are kept, for the bodies' "Scan route" order. */
+export const keptRouteSettings = (): BodyRouteSettings => ({
+  minDssCr: readMin(),
+  bioMinCr: readNum(BIO_MIN_KEY, 0),
+  codexOn: readNum(CODEX_KEY, 0) === 1,
+  skips: readSkips(),
+});

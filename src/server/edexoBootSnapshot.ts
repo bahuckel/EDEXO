@@ -4,6 +4,7 @@
   the Colonize HUD hook and the commander watch.
 */
 import path from "node:path";
+import { createBodyOrder } from "./bodyOrder.js";
 import { createBookmarksService } from "./bookmarks.js";
 import { createGreenGiantMarks } from "./greenGiants.js";
 import { giantScanFile } from "./giantScanFile.js";
@@ -12,6 +13,7 @@ import { createNoticesWiring } from "./noticesWiring.js";
 import { buildSnapshot } from "./snapshot.js";
 import { onFirstFootfallAnswer } from "./snapshotSystemInfo.js";
 import { perfTime } from "./perf.js";
+import { createScanRoutes } from "./scanRoutePlan.js";
 import { addSnapshotExtras } from "./snapshotExtras.js";
 import { createImportDumpJob } from "./importDumpJob.js";
 import { createRemoteSystemView } from "./remoteSystemView.js";
@@ -64,6 +66,20 @@ export function createSnapshotAndPush(ctx: BootContext): void {
   ctx.scanOf = scanOf;
   ctx.mainStarTypeOf = mainStarTypeOf;
   ctx.noticesContext = noticesContext;
+  // The Scan route's planner, for its screen and for the bodies' order.
+  const scanRoutes = createScanRoutes({
+    getJournalStore: () => store,
+    getJournalDir: () => ctx.journalDir,
+    giantColours: (key) => giantScans.coloursOf(key),
+  });
+  ctx.scanRoutes = scanRoutes;
+  const bodyOrder = createBodyOrder({
+    sort: () => store.bodySort,
+    route: () => store.bodyRoute,
+    plan: async (addr, name, { skips, ...route }) =>
+      (await scanRoutes.plan({ addr, name, ...route, skip: new Set(skips.find(([a]) => a === String(addr))?.[1]) }))?.route.order ?? [],
+    moved: () => ctx.push(),
+  });
   const getSnapshot = () =>
     perfTime("buildSnapshot", () => {
       const snap = buildSnapshot(
@@ -78,6 +94,7 @@ export function createSnapshotAndPush(ctx: BootContext): void {
         sessionLog.toDto(),
       );
       if (ctx.journal.rebuilding()) snap.journalRebuilding = true;
+      perfTime("snap.bodyOrder", () => bodyOrder.apply(snap));
       // What the journal store does not hold: notices, the NSP card, the neutron route, the FSD, bookmarks (snapshotExtras.ts).
       addSnapshotExtras(snap, { store, notices, neutronLive, shipHere, bookmarks, commanderWatch, mainStarTypeOf });
       // The system on show, filled in from Spansh where his own scans lack bodies (owner 2026-12-05; remoteSystemView.ts:

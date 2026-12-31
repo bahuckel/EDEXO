@@ -3,8 +3,8 @@
  * and the distances "Closest" reads from `shipProximity`.
  */
 import { describe, expect, it } from "vitest";
-import { pickBodyTab,
-  stepBodyTab, sortBodies } from "../src/client/bodySort.js";
+import { pickBodyTab, stepBodyTab } from "../src/client/bodySort.js";
+import { sortBodies } from "../src/shared/bodySort.js";
 import { buildShipProximity, meanSeparation, orbitDistanceLs } from "../src/server/shipProximity.js";
 import type { BodyComputed, ExplorationScanRecord, ShipProximityDTO } from "../src/shared/types.js";
 

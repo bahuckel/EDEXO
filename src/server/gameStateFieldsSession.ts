@@ -4,6 +4,7 @@
   their original order, after GameStateJournalFields'; GameStateStore (gameState.ts) extends this class, so every field
   is still an own property of the store, initialised in the same order as before.
 */
+import { DEFAULT_BODY_ROUTE, type BodyRouteSettings, type BodySortMode } from "../shared/bodySort.js";
 import { EMPTY_EXO_FILTER, type ExoFilter } from "../shared/exoFilter.js";
 import type { BodyExoState, ExplorationScanRecord, HudPrefsDTO, PhotoStampPrefs } from "../shared/types.js";
 import { DEFAULT_SYSTEM_CARD_CHIPS, type SystemCardChipsPrefs } from "../shared/systemCardChips.js";
@@ -172,6 +173,10 @@ export class GameStateSessionFields extends GameStateJournalFields {
    * is shown; it never reaches the matcher or the chances.
    */
   exoFilter: ExoFilter = EMPTY_EXO_FILTER;
+  /** The order picked under "BODY" (shared/bodySort.ts); null until one is picked: system order. */
+  bodySort: BodySortMode | null = null;
+  /** What the "Scan route" order is planned with. */
+  bodyRoute: BodyRouteSettings = DEFAULT_BODY_ROUTE;
   /** Mirrored launcher HUD settings, see AppSnapshot.hudPrefs. */
   hudPrefs: HudPrefsDTO | null = null;
 
@@ -293,12 +298,6 @@ export class GameStateSessionFields extends GameStateJournalFields {
 
   /** Web client POST — which planetary body tab is active (for Exo-Candidates overlay). */
   uiSelectedBodyKey: string | null = null;
-
-  /**
-   * The body tabs' order as the app shows them (POST /api/ui/body-order), for the HUD's body line: the sorting and the
-   * orbit groups are the app's. Empty until the app has sent one.
-   */
-  uiBodyOrder: string[] = [];
 
   /**
    * Targeting a body was his last choice, over the tab picked before it (owner, 2026-12-23: "targeting a body is a
