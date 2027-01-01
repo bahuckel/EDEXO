@@ -10,17 +10,18 @@ import path from "node:path";
 import { readFileSync } from "node:fs";
 import type { JournalLine } from "../shared/types.js";
 import type { GameStateStore } from "./gameState.js";
-import { readJournalFull } from "./journalWatcher.js";
+import { earlierParts, readJournalFull } from "./journalWatcher.js";
 import { edsmSwitches, readEdsmCredentials } from "./edsmCredentials.js";
 import { EdsmAutoFetcher } from "./edsmAutoFetch.js";
 import { CANONN_CLIENT_VERSION, CanonnUploader } from "./canonnUpload.js";
+import { eddnGameIsLive } from "./eddnUpload.js";
 import { EddnUploader } from "./eddnUploader.js";
 import { EdexoApiInstall } from "./edexoApiInstall.js";
 import { EdexoApiUploader } from "./edexoApiUploader.js";
 import { INARA_APP_ACCEPTED, InaraUploader } from "./inaraUpload.js";
 import { readInaraCredentials } from "./inaraCredentials.js";
 import { ownerToolsOn } from "./ownerTools.js";
-import { getProjectRoot } from "./paths.js";
+import { getProjectRoot, resolveEdexoApiWaitingPath } from "./paths.js";
 import { createGiantScanUploader, type GiantScanUploadDeps } from "./giantScanUploader.js";
 import { edexoApiAvailable, onEdexoApiBack } from "./edexoApiAddress.js";
 import { fetchEdsmBodiesAsExplorationRecords } from "./edsmSystemHydration.js";
@@ -149,9 +150,11 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
           A live tick that found nothing does not touch the panel.
 
           Otherwise every three minutes the progress line would blink through "0 / 214 journals" and
-          back, which reads as something going wrong. A tick that actually sends is worth showing.
+          back, which reads as something going wrong. A tick that actually sends is worth showing, and so is the end
+          of one that went well after an error: that goes.
         */
-        if (silent && p.eventsSent === 0 && !p.error) return;
+        const clears = !p.running && !!store.edsmUploadProgress?.error;
+        if (silent && p.eventsSent === 0 && !p.error && !clears) return;
         store.setEdsmUploadProgress(p);
         push();
       },
@@ -197,6 +200,8 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     cmdrName: () => store.commanderName,
     onResult: (ok) => store.recordCanonnUploadResult(ok),
     gameState: () => {
+      // The live galaxy only, as for EDDN: Canonn's records are of that one.
+      if (!eddnGameIsLive(eddnUploader.state)) return null;
       const addr = store.currentSystemAddress;
       const pos = addr != null ? store.systemPositions.get(addr) : undefined;
       const name = store.currentSystem?.trim();
@@ -235,6 +240,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   const install = new EdexoApiInstall();
   const edexoApiUploader = new EdexoApiUploader({
     install,
+    keepFile: resolveEdexoApiWaitingPath(),
     // The switch alone decides: while the service is not answering the events wait and the uploader's backoff tries
     // again (1 to 30 min), so an outage drops none.
     isEnabled: () => store.edexoApiUploadEnabled,
@@ -270,7 +276,7 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
   });
   onEdexoApiBack(() => giantScanUploader.retryNow());
 
-  /** Re-learn the session from the newest log without sending anything. */
+  /** Re-learn the session from the newest log, and the parts it goes on from, without sending anything. */
   async function primeEddnFromNewestJournal(): Promise<void> {
     eddnUploader.resetSession();
     edexoApiUploader.resetSession();
@@ -278,11 +284,12 @@ export function createCommunityUploads({ store, push, getJournalDir, getJournalP
     const journalPath = getJournalPath();
     if (!journalPath) return;
     try {
-      await readJournalFull(journalPath, (line) => {
-        eddnUploader.observe(line);
-        edexoApiUploader.observe(line);
-        inaraUploader.observe(line);
-      });
+      for (const file of [...earlierParts(journalPath), journalPath])
+        await readJournalFull(file, (line) => {
+          eddnUploader.observe(line);
+          edexoApiUploader.observe(line);
+          inaraUploader.observe(line);
+        });
       inaraUploader.primed();
     } catch {
       /* the sender stays unprimed, which means it sends nothing until the next Fileheader */

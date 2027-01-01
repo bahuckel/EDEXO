@@ -162,7 +162,6 @@ export function createJournalServices(ctx: BootContext): void {
       neutronJumpGuard: ctx.neutronJumpGuard,
       shipHere: ctx.shipHere,
       boxelRun: ctx.boxelRun,
-      savedBoxels: ctx.savedBoxels,
       sessionLog: ctx.sessionLog,
       unknownExobio: ctx.unknownExobio,
       backupService: ctx.backupService,

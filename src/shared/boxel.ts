@@ -283,7 +283,10 @@ export interface SavedBoxelDTO {
   current: boolean;
   /** The boxel run (start / finish key): its next system is copied after every jump. */
   run?: boolean;
+  /** The systems there are to fly, -0..end: the numbers of catalogue stars are not among them. */
   total: number;
+  /** How many of -0..end belong to catalogue stars: no system is called by these numbers, so nothing is left to fly. */
+  catalogue?: number;
   /**
    * The next in line, as the boxel run copies it: the first neither flown nor skipped after where he is, then the
    * system after the end while the end is not checked, then from -0; null when nothing is left.

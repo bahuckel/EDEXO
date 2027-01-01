@@ -17,7 +17,7 @@ import { formatFullSpectralNotation } from "../shared/spectralNotation.js";
 import type { GameStateStore } from "./gameState.js";
 import { getProjectRoot } from "./paths.js";
 import { isTerraformableState } from "../shared/terraformState.js";
-import { isStarOnSystemMap, canonicalStarSystemNameForMap } from "./systemMapOrbitGraph.js";
+import { isStarOnSystemMap, canonicalStarSystemNameForMap, starLetters } from "./systemMapOrbitGraph.js";
 import { isGiantStarType, starTypeLabel } from "../shared/starTypeNames.js";
 import { planetClassLabel } from "../shared/planetClassLabel.js";
 
@@ -204,10 +204,10 @@ export function buildPrimaryStarsHeader(
   const starSystemName = canonicalStarSystemNameForMap(recs);
   const stars = recs.filter((r) => isStarOnSystemMap(r, starSystemName)).sort((a, b) => a.bodyId - b.bodyId);
   if (!stars.length) return null;
-  const multi = stars.length > 1;
-  const out: PrimaryStarHeaderEntryDTO[] = stars.map((s, idx) => {
+  const letters = stars.length > 1 ? starLetters(stars, starSystemName) : null;
+  const out: PrimaryStarHeaderEntryDTO[] = stars.map((s) => {
     const starRole = roleForStarType(s.starType, cfg);
-    const letter: string | null = multi ? String.fromCharCode(65 + idx) : null;
+    const letter = letters?.get(s.bodyId) ?? null;
     let shortLabel =
       shortBodyLabel(s.bodyName, starSystemName).trim() ||
       (s.bodyName || "").replace(/\s+/g, " ").trim() ||

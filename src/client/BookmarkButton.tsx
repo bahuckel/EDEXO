@@ -223,10 +223,14 @@ export function BookmarkButton({
   /** "star": the ☆ drawn by CSS (system card); "button": a labelled button (galaxy map). */
   variant?: "star" | "button";
 }) {
-  const [open, setOpenState] = useState(false);
+  // What the editor was opened for, null while it is closed. A jump meanwhile makes this another system's button: the
+  // open editor stays with its own system, or its note would be saved over the other one's.
+  const now = { system, systemAddress, pos: pos ?? null, existing, bodies };
+  const [openFor, setOpenFor] = useState<typeof now | null>(null);
+  const edited = openFor ?? now;
   const [removeFailed, setRemoveFailed] = useState(false);
   const setOpen = (v: boolean) => {
-    setOpenState(v);
+    setOpenFor(v ? now : null);
     if (v) setRemoveFailed(false);
   };
   const title = existing
@@ -237,7 +241,7 @@ export function BookmarkButton({
       {/* Opened, placed and closed by ui/Popover (Radix): below the button, or above it when there is no
           room, inside the window; focus in and back, Escape, outside click. At the end of <body>, as before. */}
       <Popover
-        open={open}
+        open={openFor != null}
         onOpenChange={setOpen}
         label="Bookmark"
         className="bm-popover"
@@ -256,19 +260,19 @@ export function BookmarkButton({
         }
       >
         <BookmarkEditor
-          initial={existing ?? { system, systemAddress }}
-          bodies={bodies}
-          pos={pos ?? null}
+          initial={edited.existing ?? { system: edited.system, systemAddress: edited.systemAddress }}
+          bodies={edited.bodies}
+          pos={edited.pos}
           onSaved={() => setOpen(false)}
           onCancel={() => setOpen(false)}
         />
-        {existing ? (
+        {edited.existing ? (
           <button
             type="button"
             className="bm-remove"
             // Closes once it is gone; when it could not be removed, stays open and says so (audit 2026-10-22).
             onClick={() =>
-              void removeBookmark(existing.id).then((ok) => {
+              void removeBookmark(edited.existing!.id).then((ok) => {
                 if (ok) setOpen(false);
                 else setRemoveFailed(true);
               })
@@ -315,6 +319,11 @@ export const BookmarkStar = memoOnSnapSlice(BOOKMARK_STAR_FIELDS, function Bookm
   );
 });
 
+const isOf = (b: BookmarkDTO, system: string, systemAddress: number | null) =>
+  systemAddress != null && b.systemAddress != null
+    ? b.systemAddress === systemAddress
+    : b.system.toLowerCase() === system.toLowerCase();
+
 /**
  * The same button for a system that is not on screen (the galaxy map): it looks its bookmark up
  * itself, and again after a save, so the label follows.
@@ -335,13 +344,7 @@ export function SystemBookmarkButton({
     void fetch("/api/bookmarks")
       .then((r) => r.json())
       .then((j: BookmarksListDTO) => {
-        if (!live) return;
-        const hit = (j.items ?? []).find((b) =>
-          systemAddress != null && b.systemAddress != null
-            ? b.systemAddress === systemAddress
-            : b.system.toLowerCase() === system.toLowerCase(),
-        );
-        setExisting(hit ?? null);
+        if (live) setExisting((j.items ?? []).find((b) => isOf(b, system, systemAddress)) ?? null);
       })
       .catch(() => {});
     return () => {
@@ -354,7 +357,9 @@ export function SystemBookmarkButton({
     window.addEventListener(BOOKMARKS_CHANGED, onChange);
     return () => window.removeEventListener(BOOKMARKS_CHANGED, onChange);
   }, []);
-  return <BookmarkButton system={system} systemAddress={systemAddress} pos={pos} existing={existing} variant="button" />;
+  // Another system picked and its bookmark not read yet: the one before's is not this one's.
+  const own = existing && isOf(existing, system, systemAddress) ? existing : null;
+  return <BookmarkButton system={system} systemAddress={systemAddress} pos={pos} existing={own} variant="button" />;
 }
 
 /** Fired after a bookmark is saved or removed, so a button off the snapshot can re-read. */

@@ -40,6 +40,9 @@ export interface GalaxyLayerDTO {
 /** How an unconfirmed point is drawn: grey, a little smaller than its layer's confirmed ones. */
 export const UNCONFIRMED_COLOUR: [number, number, number] = [0.78, 0.78, 0.78];
 
+/** The downloads the map draws layers from, and when each one's file was written; null without one. */
+export type MapDataDTO = Record<"stations" | "carriers" | "poi" | "nsp", number | null>;
+
 /** A point's detail line and system name, expanded. */
 export function layerPointText(d: GalaxyLayerDTO, p: GalaxyLayerPoint): { detail: string; system: string } {
   return { detail: d.details[p[4]] ?? "", system: p[5] || p[3] };

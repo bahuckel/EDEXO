@@ -79,6 +79,22 @@ await esbuild.build({
 console.info("Wrote build/finder-worker.cjs");
 
 /*
+  The thread that reads the game's HUD from the pictures EDEXO's DLL hands over (src/server/hudRead.ts starts it while
+  the launcher's option is on). Without it there is no such reading.
+*/
+await esbuild.build({
+  entryPoints: ["src/server/hudReadWorker.ts"],
+  bundle: true,
+  platform: "node",
+  target: "node22",
+  format: "cjs",
+  outfile: "build/hud-read-worker.cjs",
+  logLevel: "info",
+  ...lean,
+});
+console.info("Wrote build/hud-read-worker.cjs");
+
+/*
   The worker thread that reads every journal again beside the running app after an update (src/server/journalRebuild.ts
   starts it). Without it the server reads them itself, behind the loading screen.
 */

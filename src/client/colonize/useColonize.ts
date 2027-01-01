@@ -87,11 +87,12 @@ export function useColonize() {
     () => new Set(carriers.map((c) => c.carrierId).filter((id) => ui.carrierHaul[id])),
     [carriers, ui.carrierHaul],
   );
-  /** What the commander already owns: the hold, plus every carrier switched on. Summed here and nowhere else. */
-  const cargoByKey = useMemo(
-    () => mergeAvailability(shipCargoByKey, carrierAvailability(carriers, haulingCarrierIds)),
-    [shipCargoByKey, carriers, haulingCarrierIds],
-  );
+  /*
+    Three figures, not to be mixed up: aboard (the hold, `shipCargoByKey`), on the carriers switched on (bought, but
+    still to be fetched and flown), and both together (`cargoByKey`), which is only good for what is left to buy.
+  */
+  const carrierByKey = useMemo(() => carrierAvailability(carriers, haulingCarrierIds), [carriers, haulingCarrierIds]);
+  const cargoByKey = useMemo(() => mergeAvailability(shipCargoByKey, carrierByKey), [shipCargoByKey, carrierByKey]);
   const toggleCarrier = useCallback((carrierId: string) => dispatch({ type: "toggleCarrierHaul", carrierId }), [dispatch]);
   const cargoOnHand = useMemo(() => [...shipCargoByKey.values()].reduce((a, b) => a + b, 0), [shipCargoByKey]);
 
@@ -315,6 +316,7 @@ export function useColonize() {
     constructionSiteRefs,
     homeSystem,
     shipCargoByKey,
+    carrierByKey,
     cargoByKey,
     cargoOnHand,
     carriers,

@@ -152,6 +152,26 @@ describe("the neutron route follows the fuel aboard", () => {
     expect(t.replans).toEqual([]);
   });
 
+  it("re-plots after the scoop the HUD asked for, whatever the plan had there", () => {
+    // Too little fuel for a neutron way, and the next stretch has a scoop on the way anyway.
+    const t = setup(ROUTE.map((h) => (h.name === "PSR B" ? { ...h, scoopOnWay: true } : h)));
+    t.jump("PSR A", 200, 30);
+    t.jump("Some K star", 260, 25);
+    t.live.setNoFuelWay(true);
+    t.scoop(40);
+    expect(t.replans).toEqual([]);
+    t.settle();
+    expect(t.replans).toEqual([{ why: "refuelled", fuelT: 40 }]);
+    // On a stop, scooped to what the plan leaves it with: the note is still up, so planned again.
+    const u = setup();
+    u.jump("PSR A", 200, 30);
+    u.jump("PSR B", 400, 20);
+    u.live.setNoFuelWay(true);
+    u.scoop(40);
+    u.settle();
+    expect(u.replans).toEqual([{ why: "refuelled", fuelT: 40 }]);
+  });
+
   it("checks a refuel stop's scoop against what the plan scoops to: short re-plots, as planned does not", () => {
     const t = setup();
     t.jump("PSR A", 200, 30);

@@ -166,6 +166,12 @@ describe("a stop past one supercharged jump (owner, 2026-11-30: a 484 ly hop on 
     expect(one).toContain("neutron route: target it, don't plot");
   });
 
+  it("sends a carrier route's next stop to the carrier's map, with no word of targeting it", () => {
+    const text = show(jump.render({ neutronLive: live({ carrier: true, superchargeHere: false, nextBoosted: false }), boxelCopied: { name: "PSR J1752-2806", source: "neutron" } } as unknown as HudSnapshot));
+    expect(text).toContain("Copied PSR J1752-2806 · carrier route: paste it in the carrier's galaxy map");
+    expect(text).not.toMatch(/target|neutron route/i);
+  });
+
   it("and the route banner says the same", () => {
     const view = { at: 0, total: 2, next: "PSR J1752-2806", destination: "Synuefue KI-E b4-9", replanning: false };
     expect(show(<LiveRouteBanner view={{ ...view, nextJumps: 4, nextBoosted: true }} onStop={() => undefined} />)).toContain(

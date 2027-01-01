@@ -15,6 +15,7 @@ import { ShowOnMapButton } from "../ShowOnMapButton";
 import { Tooltip } from "../ui/Tooltip";
 import type { Column } from "../ui/DataTable";
 import { NOTABLE_SHORT } from "../boxelFilter";
+import { catalogueStarsTitle } from "./catalogueStars";
 import {
   fromIndex,
   lookupName,
@@ -102,7 +103,7 @@ export function boxelColumns({
         r.catalogue ? (
           <span
             className="boxel-sys dim"
-            title="This number belongs to a catalogue star (HIP, HR, Gliese …): it carries its catalogue name in the game, and no system is called by this boxel name"
+            title={catalogueStarsTitle(1)}
           >
             <s>{r.name}</s> catalogue star
           </span>
@@ -381,7 +382,7 @@ export function boxelColumns({
               {/* One name whichever way it opens (review P6): from your journals, or found on Spansh first. */}
               Open
             </button>
-            {b && !r.flown ? (
+            {b && !r.flown && !r.catalogue ? (
               <button
                 type="button"
                 className={`fdb-chip${r.skipped ? " fdb-chip--on" : ""}`}

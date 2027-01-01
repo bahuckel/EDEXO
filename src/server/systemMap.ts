@@ -46,6 +46,7 @@ import {
   attachMoonsByParsedDesignation,
   orbitPrimaryKeyFromRecord,
   inferBarycentreDisplayTag,
+  starLetters,
 } from "./systemMapOrbitGraph.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import {
@@ -367,7 +368,7 @@ export function buildSystemMapSnapshot(
   const starsOrderedByBodyId = recs
     .filter((r) => isStarOnSystemMap(r, starSystemName))
     .sort((a, b) => a.bodyId - b.bodyId);
-  const starLetterMap = new Map(starsOrderedByBodyId.map((s, i) => [s.bodyId, String.fromCharCode(65 + i)]));
+  const starLetterMap = starLetters(starsOrderedByBodyId, starSystemName);
   const parentToChildren = parentToChildrenFromOrbitChild(orbitChild);
   const graphIds = allIdsInOrbitGraph(recs, orbitChild);
   const rootIds = rootBodyIdsFromOrbitGraph(graphIds, orbitChild);

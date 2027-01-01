@@ -127,6 +127,41 @@ describe("looking a boxel up", () => {
     });
     expect(none.rows.some((r) => r.notOnSpansh)).toBe(false);
   });
+
+  it("keeps a whole earlier look-up when a new one is stopped part-way", async () => {
+    const page = (from: number) => ({ count: 150, results: Array.from({ length: from ? 50 : 100 }, (_, i) => system(from + i, [])) });
+    let stopAfterFirst = false;
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      if (!url.startsWith("https://spansh.co.uk")) return new Response("[]", { status: 200 });
+      const n = (JSON.parse(String(init.body)) as { page: number }).page;
+      if (stopAfterFirst) l.stop();
+      return new Response(JSON.stringify(page(n * 100)), { status: 200 });
+    }) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0 });
+    const look = async () => {
+      l.start("Eol Prou AB-C d1-");
+      while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+      const rec = l.get("Eol Prou AB-C d1-")!;
+      return [rec.complete, Object.keys(rec.systems).length];
+    };
+    expect(await look()).toEqual([true, 150]);
+    stopAfterFirst = true;
+    expect(await look()).toEqual([true, 150]);
+    expect(l.status()!.note).toContain("last whole look-up");
+    expect(l.status()!.systems).toBe(150);
+  });
+
+  it("keeps what a stopped first look-up read", async () => {
+    const fetchImpl = (async () => {
+      l.stop();
+      return new Response(JSON.stringify({ count: 150, results: Array.from({ length: 100 }, (_, i) => system(i, [])) }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const l = createBoxelLookups({ filePath: null, isPlant, fetchImpl, gapMs: 0 });
+    l.start("Eol Prou AB-C d1-");
+    while (l.status()?.running) await new Promise((r) => setTimeout(r, 5));
+    const rec = l.get("Eol Prou AB-C d1-")!;
+    expect([rec.complete, Object.keys(rec.systems).length]).toEqual([false, 100]);
+  });
 });
 
 // Owner 2026-11-24 (the whole-galaxy hunt's "EDSM only when Spansh fails"): one EDSM request for the boxel's names,

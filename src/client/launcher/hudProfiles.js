@@ -9,9 +9,12 @@
 
   On foot and in the two scanners nothing changes unless a profile is picked for it. One that is comes and goes with it:
   afterwards the HUDs are back at the profile from before, also one picked by hand.
+
+  One is made for them, once: on foot the game has no cockpit panels, so "On foot" has the cockpit HUD's radar on the
+  screen (makeFoot). It is a profile like any other, but for the HUD over the game: nobody asked for another one of that.
 */
 import { ON_FOOT, SCREENS, SUITS } from "@shared/hudVessels";
-import { load as loadCockpitTab, SCANNER_PANELS, setScanners } from "./hudCockpitTab.js";
+import { FOOT_PANELS, FOOT_POSITION, load as loadCockpitTab, SCANNER_PANELS, SCANNER_POSITION, setUse } from "./hudCockpitTab.js";
 import { fileText, readFileText, settingsNow, useSettings } from "./hudSettingsFile.js";
 import { onStatus } from "./status.js";
 
@@ -26,13 +29,17 @@ const PARTS = ["electron", "d3d11"];
 /** @typedef {import("./hudSettingsFile.js").HudSettings} HudSettings */
 /** @typedef {import("../../shared/hudVessels").HudVesselsDTO} Vessels */
 /** @typedef {import("../../shared/hudVessels").HudVessel} Vessel */
-/** @typedef {{ id: string, name: string, settings: HudSettings | null }} Profile  settings: null until it was first left */
+/**
+ * @typedef {{ id: string, name: string, settings: HudSettings | null, foot?: boolean }} Profile
+ *   settings: null until it was first left; foot: the one EDEXO made, without a HUD over the game of its own (settingsOf)
+ */
 /**
  * @typedef {{ key: string | null, id: string }} Before
- * @typedef {{ active: string, profiles: Profile[], ships: Record<string, string>, last: string | null, from: Before | null, half: typeof PARTS }} Store
+ * @typedef {{ active: string, profiles: Profile[], ships: Record<string, string>, last: string | null, from: Before | null, half: typeof PARTS, over: string, footMade: boolean }} Store
  *   ships: a ship's, vehicle's, suit's or scanner's key to its profile's id; last: the one they were in; from: while
  *   that is a suit or a scanner, the ship they came from and the profile in use in it; half: the parts the change to
- *   `active` has not set yet (it failed, or the app was closed in it): what those HUDs show is not that profile's
+ *   `active` has not set yet (it failed, or the app was closed in it): what those HUDs show is not that profile's;
+ *   over: the last one in use with a HUD over the game of its own; footMade: "On foot" was made, or is not needed
  */
 
 const el = (/** @type {string} */ id) => document.getElementById(id);
@@ -56,6 +63,12 @@ const withCaps = (s) =>
     ...(s.d3d11 ? { d3d11: { ...s.d3d11, look: { caps: true, ...s.d3d11.look } } } : {}),
   };
 
+/**
+ * The first of these that is there and has a HUD over the game of its own: what shows on foot too.
+ * @param {Profile[]} profiles @param {unknown[]} ids
+ */
+const withOwnHud = (profiles, ids) => /** @type {string} */ (ids.find((id) => profiles.some((p) => p.id === id && !p.foot)) ?? DEFAULT);
+
 /** @returns {Store} */
 function read() {
   /** @type {any} */
@@ -68,16 +81,19 @@ function read() {
   /** @type {Profile[]} */
   const profiles = (Array.isArray(v?.profiles) ? v.profiles : [])
     .filter((/** @type {any} */ p) => p && typeof p.id === "string" && typeof p.name === "string")
-    .map((/** @type {any} */ p) => ({ id: p.id, name: p.name, settings: withCaps(p.settings) ?? null }));
+    .map((/** @type {any} */ p) => ({ id: p.id, name: p.name, settings: withCaps(p.settings) ?? null, ...(p.foot === true ? { foot: true } : {}) }));
   if (!profiles.some((p) => p.id === DEFAULT)) profiles.unshift({ id: DEFAULT, name: "Default", settings: null });
   const known = (/** @type {unknown} */ id) => profiles.some((p) => p.id === id);
+  const activeId = known(v?.active) ? v.active : DEFAULT;
   return {
-    active: known(v?.active) ? v.active : DEFAULT,
+    active: activeId,
     profiles,
     ships: Object.fromEntries(Object.entries(v?.ships ?? {}).filter(([, id]) => known(id))),
     last: typeof v?.last === "string" ? v.last : null,
     from: known(v?.from?.id) ? { key: typeof v.from.key === "string" ? v.from.key : null, id: v.from.id } : null,
     half: PARTS.filter((part) => v?.half === true || (Array.isArray(v?.half) && v.half.includes(part))),
+    over: withOwnHud(profiles, [activeId, v?.over, v?.from?.id]), // not kept by a version before "On foot"
+    footMade: v?.footMade === true,
   };
 }
 
@@ -121,15 +137,34 @@ async function windowsBack() {
   }
 }
 
+/** The cockpit HUD switched on or off, in a copy. @param {HudSettings["d3d11"]} d @param {unknown} enabled */
+const switched = (d, enabled) => d && { ...d, hud: { ...d.hud, enabled } };
+/**
+ * What a profile sets. "On foot" leaves what is over the game as the ship has it, and shows nothing in the cockpit's place
+ * for who has the cockpit HUD off.
+ * @param {Profile} p @returns {HudSettings | null}
+ */
+function settingsOf(p) {
+  if (!p.foot) return p.settings;
+  const ship = byId(store.over).settings;
+  const own = p.settings?.d3d11;
+  return { electron: ship?.electron, d3d11: ship?.d3d11?.hud.enabled === false ? switched(own, false) : own };
+}
+
 /** The HUDs as they are now, kept as the profile in use. What could not be read stays as it was kept before. */
 async function keepActive() {
   const now = JSON.parse(JSON.stringify(await settingsNow()));
   const p = active();
-  const was = p.settings;
-  p.settings = {
-    electron: store.half.includes("electron") ? was?.electron : { ...was?.electron, ...now.electron, schemes: [] },
-    d3d11: (!store.half.includes("d3d11") && now.d3d11) || was?.d3d11,
-  };
+  const was = settingsOf(p);
+  const electron = store.half.includes("electron") ? was?.electron : { ...was?.electron, ...now.electron, schemes: [] };
+  const d3d11 = (!store.half.includes("d3d11") && now.d3d11) || was?.d3d11;
+  if (!p.foot) p.settings = { electron, d3d11 };
+  else {
+    const ship = byId(store.over);
+    ship.settings = { ...ship.settings, electron };
+    const off = ship.settings.d3d11?.hud.enabled === false && d3d11?.hud.enabled === false;
+    p.settings = { d3d11: off ? switched(d3d11, p.settings?.d3d11?.hud.enabled) : d3d11 }; // off as the ship's is
+  }
 }
 
 /** The cockpit HUD away while its slots change; it comes back once they are drawn as they stay. @param {boolean} hold */
@@ -140,14 +175,18 @@ async function outOfSight(hold) {
 
 /** The HUDs as the profile in use has them; what is the same already is left alone, so that nothing blinks. */
 async function bringActive() {
-  const want = active().settings;
+  const want = settingsOf(active());
   const now = JSON.parse(JSON.stringify(await settingsNow()));
   now.electron.schemes = [];
-  const other = (/** @type {typeof PARTS[number]} */ part) => !!want?.[part] && !!now[part] && inOrder(want[part]) !== inOrder(now[part]);
+  // what cannot be read for a moment is set too: as "the same already" the last profile's would stay, and be kept as this one's
+  const other = (/** @type {typeof PARTS[number]} */ part) => !!want?.[part] && (!now[part] || inOrder(want[part]) !== inOrder(now[part]));
   const inCockpit = store.half.includes("d3d11") && other("d3d11");
   /** @type {unknown} */
   let wrong = null;
   if (inCockpit) await outOfSight(true);
+  // Before the slots are another profile's: what they are lent there is not for these. Out of sight, or they would be back
+  // on the cockpit's panels for a moment.
+  if (typeof toldScreen !== "number") await tell(0);
   for (const part of [...store.half]) {
     try {
       if (other(part)) await useSettings(readFileText(fileText({ [part]: want?.[part] })), { quiet: true });
@@ -166,37 +205,44 @@ async function bringActive() {
 async function change(id) {
   if (id === store.active && !store.half.length) return;
   await keepActive();
-  store.active = id;
-  store.half = [...PARTS];
-  tries = 0;
+  use(id);
   write(); // both are kept before the first setting changes: closed in the middle, the next start finishes it
-  if (!footNow()) await tellFoot(); // first: what was hidden in the ship is not seen in between
   await bringActive();
 }
+/** In use from now on, and not set yet. @param {string} id @param {typeof PARTS} [parts] */
+function use(id, parts = PARTS) {
+  store.active = id;
+  if (!active().foot) store.over = id;
+  store.half = [...parts];
+  tries = 0;
+}
 
-/** The scanner whose own profile is in use, told to the app: the cockpit HUD, hidden behind the game's other screens, shows there. */
-let toldScreen = 0;
-const screenNow = () => (store.half.length ? 0 : (SCREENS.find((s) => s.key === store.last)?.focus ?? 0));
+/** @typedef {number | "foot" | "suit"} Place */
+/**
+ * Where the cockpit HUD is, told to the app (electron/hudSlotPlaces.cjs slotsAt): the scanner whose own profile is in use,
+ * by its `GuiFocus`, where the HUD shows though the game has a screen of its own in front; on foot, with a suit's own
+ * profile ("suit") or without ("foot"). Undefined until it was told once: the app keeps running while the launcher loads
+ * again for another commander, and may still have the last one's.
+ * @type {Place | undefined}
+ */
+let toldScreen;
+/** @returns {Place} */
+function screenNow() {
+  if (store.half.length) return 0;
+  const scanner = SCREENS.find((s) => s.key === store.last);
+  if (scanner) return scanner.focus;
+  return !vessels?.suit || vessels.now ? 0 : /^suit\b/.test(store.last ?? "") ? "suit" : "foot";
+}
+/** @param {Place} place */
+async function tell(place) {
+  toldScreen = place;
+  await window.edexoElectron?.setCockpitHud?.({ screen: place });
+}
 async function tellScreen() {
   const now = screenNow();
   if (now === toldScreen) return;
-  toldScreen = now;
-  await window.edexoElectron?.setCockpitHud?.({ screen: now });
-  await loadCockpitTab(); // a scanner may show the slots elsewhere
-}
-
-/**
- * A suit's profile is in use, told to the app: on foot only the HUD over the game can show, so it does there also for who
- * hides it in the ship (hudWindows.cjs setOnFoot).
- * @type {boolean | null}
- */
-let toldFoot = null;
-const footNow = () => /^suit\b/.test(store.last ?? "");
-async function tellFoot() {
-  const now = footNow();
-  if (now === toldFoot) return;
-  toldFoot = now;
-  await window.edexoElectron?.setHudOnFoot?.({ on: now });
+  await tell(now);
+  await loadCockpitTab(); // the slots may show elsewhere
 }
 
 /** One after the other: a change waits for the one before it. */
@@ -206,7 +252,6 @@ function inTurn(task) {
   queue = queue
     .then(task)
     .finally(tellScreen)
-    .finally(tellFoot)
     .catch((e) => say(e instanceof Error ? e.message : String(e), true))
     .then(render);
   return queue;
@@ -282,30 +327,62 @@ function giveShip(key, id) {
 
 /** @param {Profile} p */
 const slotsOf = (p) => /** @type {Partial<CockpitHudSlot>[]} */ (p.settings?.d3d11?.hud.slots ?? []);
-/** The HUD in the cockpit is on, and none of its slots hangs on a panel that a scanner has. @param {Profile} p */
-const goneInScanner = (p) => p.settings?.d3d11?.hud.enabled === true && !slotsOf(p).some((s) => SCANNER_PANELS.includes(s.surface ?? ""));
-/** Whether only scanners have it. @param {string} id */
-const forScannersAlone = (id) => id !== DEFAULT && !Object.entries(store.ships).some(([key, its]) => its === id && !key.startsWith("screen:"));
-/** What to say of a profile given to a scanner in which its HUD in the cockpit has no place of its own. @param {Vessel} v @param {string} id */
-async function scannerHint(v, id) {
-  if (!v.key.startsWith("screen:") || !id) return "";
+const isSuit = (/** @type {string} */ key) => key.startsWith("suit");
+/** The cockpit HUD is on, and none of its slots is on something that is there on foot, or in a scanner. @param {Profile} p @param {string} key */
+const goneThere = (p, key) => p.settings?.d3d11?.hud.enabled === true && !slotsOf(p).some((s) => (isSuit(key) ? FOOT_PANELS : SCANNER_PANELS).includes(s.surface ?? ""));
+/** Whether nothing else has it: only suits, or only scanners. @param {string} id @param {boolean} suits */
+const forThese = (id, suits) => id !== DEFAULT && !Object.entries(store.ships).some(([key, its]) => its === id && !(suits ? isSuit(key) : key.startsWith("screen:")));
+/** What gives a suit its profile: the one for any suit, where it has none of its own. @param {Vessel} v @returns {Readonly<Vessel>} */
+const giverOf = (v) => (isSuit(v.key) && !store.ships[v.key] && store.ships[ON_FOOT.key] ? ON_FOOT : v);
+/** What to say of a profile given to a suit or a scanner in which its cockpit HUD has no place of its own. @param {Vessel} v @param {string} id */
+async function placeHint(v, id) {
+  if (!isExtra(v.key) || !id) return "";
   if (id === store.active && !store.half.length) {
     await windowsBack();
     await keepActive(); // what is kept of the one in use may be older than it is
   }
   const p = byId(id);
-  return goneInScanner(p)
-    ? `The ${v.name} has only the game's Comms and Info panels, so the cockpit HUD of ${p.name} shows under Comms there. ` +
-        (forScannersAlone(id) ? "Move it while you are in the scanner, and it stays where you put it." : "To choose the place yourself, give the scanner a profile of its own.")
-    : "";
+  if (!goneThere(p, v.key)) return "";
+  const alone = forThese(id, isSuit(v.key));
+  if (isSuit(v.key))
+    return (
+      `On foot there are no game panels to hang it on, so the cockpit HUD of ${p.name} shows at the edge of the screen there. ` +
+      (alone ? "Move it while you are on foot, and it stays where you put it." : "To choose the place yourself, give On foot a profile of its own.")
+    );
+  return (
+    `The ${v.name} has only the game's Comms and Info panels, so the cockpit HUD of ${p.name} shows under Comms there. ` +
+    (alone ? "Move it while you are in the scanner, and it stays where you put it." : "To choose the place yourself, give the scanner a profile of its own.")
+  );
 }
-/** A copy that shows in a scanner: one slot under the Comms panel's title, with the plants. @param {HudSettings} s @returns {HudSettings} */
-function forScanner(s) {
-  const d = s.d3d11;
-  if (!d) return s;
-  const spot = { surface: SCANNER_PANELS[0], x: 0.09, y: 0.08, width: 0.91, height: 0.84, depth: 0, turn: 0, tiltMode: "turn", tilt: 0, slant: 0, pitch: 0, yaw: 0, roll: 0, behind: false };
+/** The cockpit HUD in a copy that shows there: one slot, in a scanner with the plants, on foot with the radar. @param {NonNullable<HudSettings["d3d11"]>} d @param {boolean} foot */
+function oneSlot(d, foot) {
   const [first] = /** @type {Record<string, unknown>[]} */ (d.hud.slots ?? []);
-  return { ...s, d3d11: { ...d, hud: { ...d.hud, place: "panel", slotMode: true, ownOrder: true, slots: [{ ...first, ...spot, sections: ["candidates"] }] } } };
+  const slot = { ...first, ...(foot ? FOOT_POSITION : SCANNER_POSITION), hidden: false, sections: [foot ? "distance" : "candidates"] };
+  return { ...d, hud: { ...d.hud, place: "panel", slotMode: true, ownOrder: true, slots: [slot] } };
+}
+
+/** An id nobody has. */
+function newId() {
+  let n = 1;
+  while (store.profiles.some((p) => p.id === "p" + n)) n++;
+  return "p" + n;
+}
+/** "On foot", once, for who has the cockpit HUD on and nothing picked for a suit. */
+async function makeFoot() {
+  if (store.footMade || store.half.length) return;
+  if (!Object.keys(store.ships).some(isSuit)) {
+    const cockpit = await window.edexoElectron?.getCockpitHud?.();
+    if (!cockpit?.enabled) return; // looked at again with their next change of ship
+    await windowsBack();
+    const { d3d11 } = JSON.parse(JSON.stringify(await settingsNow()));
+    if (!d3d11) return;
+    const taken = store.profiles.some((p) => p.name.toLowerCase() === ON_FOOT.name.toLowerCase());
+    const id = newId();
+    store.profiles.push({ id, name: taken ? `${ON_FOOT.name} (radar)` : ON_FOOT.name, foot: true, settings: { d3d11: oneSlot(d3d11, true) } });
+    store.ships[ON_FOOT.key] = id;
+  }
+  store.footMade = true;
+  write();
 }
 
 /** A copy of the one in use, and in use from now on. @param {string} raw @param {boolean} forShip */
@@ -314,27 +391,27 @@ async function create(raw, forShip) {
   await windowsBack();
   if (store.half.length) await bringActive();
   await keepActive();
-  let n = 1;
-  while (store.profiles.some((p) => p.id === "p" + n)) n++;
-  const id = "p" + n;
-  store.profiles.push({ id, name, settings: active().settings });
+  const id = newId();
+  const p = { id, name, settings: settingsOf(active()) };
+  store.profiles.push(p);
   const at = here();
   if (at && forShip) giveShip(at.key, id);
   arrive(); // before the new one is in use: what was is what they come back to
-  store.active = id;
-  const p = active();
-  const scanner = at?.key.startsWith("screen:") && forShip && goneInScanner(p);
-  if (scanner && p.settings) {
-    p.settings = forScanner(p.settings);
-    store.half = ["d3d11"];
-    tries = 0;
-  }
+  const d = p.settings?.d3d11;
+  const other = !!at && isExtra(at.key) && forShip && !!d && goneThere(p, at.key);
+  const foot = !!at && isSuit(at.key);
+  if (other) p.settings = { ...p.settings, d3d11: oneSlot(d, foot) };
+  use(id, other ? ["d3d11"] : []);
   write();
-  if (scanner) await bringActive();
+  if (other) await bringActive();
   else window.dispatchEvent(new Event("edexo:hud-profile"));
   say(
     `From now on your changes go into ${name} alone.` +
-      (scanner ? " A scanner has only the game's Comms and Info panels: the cockpit HUD starts with one slot under Comms, with your Exo candidates." : ""),
+      (!other
+        ? ""
+        : foot
+          ? " On foot there are no game panels: the cockpit HUD starts with one slot at the right edge of the screen, with the radar."
+          : " A scanner has only the game's Comms and Info panels: the cockpit HUD starts with one slot under Comms, with your Exo candidates."),
   );
 }
 
@@ -343,15 +420,17 @@ async function remove(id) {
   const gone = store.profiles.find((p) => p.id === id);
   if (!gone || id === DEFAULT) return;
   await windowsBack();
+  if (active().foot) await keepActive(); // what was changed over the game is the ship's, not the one's that goes
   for (const [key, its] of Object.entries(store.ships)) if (its === id) delete store.ships[key];
   store.profiles = store.profiles.filter((p) => p !== gone);
   if (store.from?.id === id) store.from.id = ofShip(store.from.key ?? "");
+  if (store.over === id) {
+    store.over = withOwnHud(store.profiles, [store.from?.id, wanted()?.id]);
+    if (active().foot) use(store.active); // stays in use, with another one's over the game: that is not set yet
+  }
   const back = arrive();
-  if (store.active === id) {
-    store.active = back ?? wanted()?.id ?? DEFAULT;
-    store.half = [...PARTS];
-    tries = 0;
-  } else if (back) await change(back);
+  if (store.active === id) use(back ?? wanted()?.id ?? DEFAULT);
+  else if (back) await change(back);
   write();
   if (store.half.length) await bringActive();
   say(`${gone.name} is deleted. ${active().name} is in use.`);
@@ -386,9 +465,10 @@ function shipRow(v) {
     void inTurn(async () => {
       const before = inOrder(wanted());
       giveShip(v.key, id);
+      if (v.key === store.last && !wanted()) store.last = null; // they are out of it: the next time they get in, it takes this
       const to = inOrder(wanted()) === before ? null : (arrive() ?? wanted()?.id);
       write();
-      say(await scannerHint(v, id));
+      say(await placeHint(v, id));
       if (!to) return;
       await windowsBack();
       await change(to);
@@ -414,7 +494,7 @@ function renderShips() {
   owned.replaceChildren(...(vessels?.ships ?? []).map(shipRow));
   list.replaceChildren(
     ...part("Vehicles", vessels?.vehicles ?? []),
-    ...part("On foot", [{ ...ON_FOOT, name: "Any suit" }, ...SUITS], "Off: the HUDs stay as they were. On foot there is no cockpit, so the HUD over the game shows, also if you hide it in your ship."),
+    ...part("On foot", [{ ...ON_FOOT, name: "Any suit" }, ...SUITS], "Off: the HUDs stay as they were. On foot there are no game panels: with a profile the cockpit HUD lies on the screen there, behind the suit's own."),
     ...part("Scanners", SCREENS, "Off: the HUDs stay as they were."),
   );
 }
@@ -423,29 +503,28 @@ function render() {
   if (!el("hudProfiles")) return;
   const p = active();
   const own = p.id !== DEFAULT;
-  const more = store.profiles.length > 1;
+  const more = store.profiles.some((x) => x.id !== DEFAULT && !x.foot); // with "On foot" alone no ship has anything to choose
   const at = here();
   fill(select("hudProf"), p.id);
   show("hudProfOwn", own);
-  show("hudProfHereRow", more && form !== "new");
+  show("hudProfHereRow", (more || own) && form !== "new");
   show("hudProfAlways", !!at);
   show("hudProfOwned", more && !!vessels?.ships.length);
-  show("hudProfShipsFold", more && !!vessels);
+  show("hudProfShipsFold", store.profiles.length > 1 && !!vessels);
   if (at) {
     const always = input("hudProfHere");
-    always.checked = (isExtra(at.key) ? store.ships[at.key] : ofShip(at.key)) === p.id;
+    const giver = giverOf(at);
+    always.checked = (isExtra(at.key) ? store.ships[giver.key] : ofShip(at.key)) === p.id;
     always.disabled = always.checked && !own && !isExtra(at.key); // Default is what a ship without one takes: nothing to untick
-    /** @type {HTMLElement} */ (el("hudProfHereName")).textContent = whereText(at);
+    /** @type {HTMLElement} */ (el("hudProfHereName")).textContent = whereText(always.checked ? giver : at); // what unticking is for
     /** @type {HTMLElement} */ (el("hudProfUseName")).textContent = whereText(at);
   }
   show("hudProfForm", form !== null);
   show("hudProfUseRow", form === "new" && !!at);
   const n = Object.keys(store.ships).filter((key) => isExtra(key) || vessels?.vehicles.some((v) => v.key === key)).length;
-  show("ckFootHint", Object.entries(store.ships).some(([key, id]) => id === p.id && key.startsWith("suit")));
-  setScanners(
-    SCREENS.filter((s) => store.ships[s.key] === p.id).map((s) => s.key.slice("screen:".length).toUpperCase()),
-    forScannersAlone(p.id),
-  );
+  const scanners = SCREENS.filter((s) => store.ships[s.key] === p.id).map((s) => s.key.slice("screen:".length).toUpperCase());
+  const foot = Object.entries(store.ships).some(([key, id]) => id === p.id && isSuit(key));
+  setUse({ scanners, foot, alone: (foot || scanners.length > 0) && forThese(p.id, foot) });
   /** @type {HTMLElement} */ (el("hudProfShipsOut")).textContent = n ? `${n} with ${n === 1 ? "its" : "their"} own` : "";
   renderShips();
 }
@@ -505,10 +584,12 @@ export function start() {
     void inTurn(async () => {
       if (!at) return;
       const extra = isExtra(at.key);
-      giveShip(at.key, on ? store.active : extra ? "" : DEFAULT);
-      const back = extra ? arrive() : null; // off: the HUDs go back to what they were before it
+      if (on) giveShip(at.key, store.active);
+      else giveShip(giverOf(at).key, extra ? "" : DEFAULT);
+      const its = wanted(); // off for this suit: any suit's, where there is one
+      const back = extra ? (arrive() ?? (its?.key === at.key ? its.id : null)) : null; // off: the HUDs go back to what they were before it
       write();
-      say(on ? await scannerHint(at, store.active) : extra ? "" : `From the next time you get in, the ${at.name} takes Default.`);
+      say(on ? await placeHint(at, store.active) : extra ? "" : `From the next time you get in, the ${at.name} takes Default.`);
       if (back) await change(back);
     });
   });
@@ -543,8 +624,9 @@ export function start() {
     const other = inOrder(v) !== inOrder(vessels);
     vessels = v;
     if (other) render();
-    follow();
-    // started in the middle of a scanner, or on foot
-    if (!following && (screenNow() !== toldScreen || footNow() !== toldFoot)) void inTurn(async () => {});
+    if (other && !store.footMade) void inTurn(makeFoot).then(follow);
+    else follow();
+    // in and out of the ship with the same profile, or started in the middle of a scanner
+    if (!following && screenNow() !== toldScreen) void inTurn(async () => {});
   });
 }

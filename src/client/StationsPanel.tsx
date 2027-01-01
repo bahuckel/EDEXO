@@ -55,9 +55,6 @@ interface AlongRoute {
   lengthLy: number;
 }
 
-/** Fired when new station data is in place (StationsPanel), for the galaxy map's layer and lists. */
-export const STATIONS_CHANGED_EVENT = "edexo-stations-changed";
-
 interface StationsStatus {
   present: boolean;
   stations: number | null;
@@ -166,6 +163,8 @@ export function StationsPanel({
   */
   const [name, setName] = useState("");
   const [named, setNamed] = useState<StationRow[] | null>(null);
+  /** Counts the jumps made while they are measured from the ship: each asks again (below), for the new distances. */
+  const [jumps, setJumps] = useState(0);
   useEffect(() => {
     const q = name.trim();
     if (q.length < 3) return setNamed(null);
@@ -182,7 +181,7 @@ export function StationsPanel({
       ac.abort();
       clearTimeout(t);
     };
-  }, [name, fromParams]);
+  }, [name, fromParams, jumps]);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -195,18 +194,6 @@ export function StationsPanel({
   useEffect(() => {
     void loadStatus();
   }, [loadStatus]);
-  /*
-    A download that just finished: the galaxy map reads its Stations layer and station lists again (review 1.2.16: a
-    layer fetched before the download stayed empty all session).
-  */
-  const wasDownloading = useRef(false);
-  useEffect(() => {
-    if (status?.downloading) wasDownloading.current = true;
-    else if (wasDownloading.current && status?.present) {
-      wasDownloading.current = false;
-      window.dispatchEvent(new Event(STATIONS_CHANGED_EVENT));
-    }
-  }, [status]);
   // While a download runs, its progress every second.
   useEffect(() => {
     if (!status?.downloading) return;
@@ -294,6 +281,8 @@ export function StationsPanel({
   // Near the ship: the nearest ones are others after a jump (near a picked point nothing moves).
   const inFront = useTabInFront();
   useAfterJump(() => void search(), inFront && !along && !fromKey);
+  // The ones found by name too, which are listed near the ship and along a route alike.
+  useAfterJump(() => setJumps((n) => n + 1), inFront && !fromKey);
   // Nothing to answer yet, and EDEXO-API may only be starting: looked at again while the tab is in front.
   const nothing = !!status && !ready && !status.downloading;
   useEffect(() => {

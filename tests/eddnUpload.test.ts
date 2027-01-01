@@ -11,6 +11,7 @@ import {
   buildEddnMarket,
   buildEddnMessage,
   buildEddnNavRoute,
+  EDDN_MIN_GAP_MS,
   EDDN_RETRY_DELAY_MS,
   EDDN_SOFTWARE_NAME,
   EDDN_SOFTWARE_VERSION,
@@ -490,5 +491,28 @@ describe("the uploader", () => {
     expect(sent).toHaveLength(3);
     expect(uploader.stats.failed).toBe(1);
     expect(uploader.pending).toBe(0);
+  });
+});
+
+describe("EDEXO closes with messages still waiting", () => {
+  it("sends them all at once, but not the one EDDN asked to send later", async () => {
+    const { uploader, sent, clock } = harness({ replies: [503] });
+    uploader.offer(JUMP);
+    await uploader.idle();
+    for (let i = 1; i <= 20; i++) uploader.offer(line({ ...SCAN, BodyID: i }));
+    const t = clock.t;
+    await uploader.close();
+    expect(sent).toHaveLength(21);
+    expect(uploader.pending).toBe(1);
+    expect(clock.t - t).toBeLessThanOrEqual(EDDN_MIN_GAP_MS);
+  });
+
+  it("does not wait for an EDDN that gives no answer", async () => {
+    const uploader = new EddnUploader({ isEnabled: () => true, cmdrName: () => "TestCmdr", post: () => new Promise(() => {}) });
+    for (const l of [FILEHEADER, LOADGAME]) uploader.observe(l);
+    uploader.offer(JUMP);
+    const t0 = Date.now();
+    await uploader.close(30);
+    expect(Date.now() - t0).toBeLessThan(1_000);
   });
 });

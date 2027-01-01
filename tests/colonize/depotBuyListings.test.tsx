@@ -15,15 +15,17 @@ const { useDepotBuyListings } = await import("../../src/client/colonize/planner/
 type Result = ReturnType<typeof useDepotBuyListings>;
 
 let seen: Result | null = null;
-function Probe() {
+type Args = Parameters<typeof useDepotBuyListings>[0];
+function Probe({ depotNeeds = [], dockMarket = null }: Partial<Args>) {
   seen = useDepotBuyListings({
-    depotNeeds: [],
+    depotNeeds,
     activeDepots: [],
     constructionRefSystems: ["Hub"],
     constructionSiteSystems: ["Site"],
     homeSystem: "",
     systemDistanceLy: {},
     buyIndexRefreshToken: 0,
+    dockMarket,
   });
   return null;
 }
@@ -53,5 +55,26 @@ describe("Saved sellers", () => {
     listings.mockRejectedValue(new Error("The server answered 503."));
     await act(async () => seen!.fetchMissingMaterialLocally(item));
     expect(seen!.localFetchNotice).toBe("Could not look up Steel: The server answered 503.");
+  });
+});
+
+describe("a market opened while the plan is open", () => {
+  it("is read into the sellers once: not again on leaving it, nor when nothing in it changed", async () => {
+    const needs: Args["depotNeeds"] = [{ id: "steel", name: "Steel", nameLocalised: "Steel", quantityTons: 400 }];
+    const shop = { systemName: "Nervi", stationName: "Near Port", stations: [] };
+    listings.mockResolvedValue({ ok: true, listings: [{ id: "steel", label: "Steel", stations: [] }] });
+    await act(async () => root.render(<Probe depotNeeds={needs} />));
+    expect(listings).toHaveBeenCalledTimes(1);
+    expect(seen!.listings[0]!.stations).toHaveLength(0);
+
+    const market = { marketId: "1", stationName: "Near Port", starSystem: "Nervi", timestamp: "2026-09-01T10:00:00Z", rowCount: 9 };
+    listings.mockResolvedValue({ ok: true, listings: [{ id: "steel", label: "Steel", stations: [shop] }] });
+    await act(async () => root.render(<Probe depotNeeds={needs} dockMarket={market} />));
+    expect(listings).toHaveBeenCalledTimes(2);
+    expect(seen!.listings[0]!.stations).toHaveLength(1);
+
+    await act(async () => root.render(<Probe depotNeeds={needs} dockMarket={{ ...market }} />));
+    await act(async () => root.render(<Probe depotNeeds={needs} dockMarket={null} />));
+    expect(listings).toHaveBeenCalledTimes(2);
   });
 });

@@ -4,12 +4,13 @@
  * both. More sellers cannot help here; the hold of the ship he hauls with can.
  */
 import { useState } from "react";
+import { typedWhole } from "../../../shared/typedNumber";
 import { HOLD_PRESETS } from "../../holdPresets";
 import { BTN, BTN_GO, Panel } from "./ui";
 
 export function HoldNeeded({ onHold }: { onHold: (tons: number) => void }) {
   const [own, setOwn] = useState("");
-  const tons = Math.floor(Number(own));
+  const tons = Math.floor(typedWhole(own) ?? 0);
   return (
     <Panel k="plan-no-hold" title="No hold to fill">
       <div className="cz-stack">

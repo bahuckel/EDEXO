@@ -1,4 +1,6 @@
 import { dedupeBuyStationHits } from "../buyStationMerge";
+import { mergeAvailability } from "../carrierStock";
+import { buildSites, enrichMaterialListingsGalaxyLy } from "../galaxyDistanceTargets";
 import { finalizeMaterialBuyListings, ensureListingRowsForNeeds } from "../materialShopPurchases";
 import type { MaterialBuyListing } from "../materialBuyIndexTypes";
 import { mergeMaterialListings } from "../mergeCheckoutPlans";
@@ -15,17 +17,18 @@ import { type BannedStation } from "../stationBans";
 import {
   collectConstructionSystems,
   isLargePadStationType,
+  matchesDockedStation,
   normSystemName,
   stationNamesMatch,
   type MinLandingPad,
   type StationKindFilter,
 } from "../stationFilter";
-import { applySystemDistanceMap, buildStationCatalog, injectShopHistoryIntoCatalog, pruneUnprovenOffers, removeConstructionDepotsFromCatalog } from "./catalog";
-import { buildDepotNeedStates, collectPlannerNeeds, makeDeliverStops, seedTripAllocationFromCargo, sumCargo, totalNeedTons } from "./needs";
+import { applySystemDistanceMap, buildStationCatalog, dropOffersTooFar, injectShopHistoryIntoCatalog, pruneUnprovenOffers, removeConstructionDepotsFromCatalog } from "./catalog";
+import { buildDepotNeedStates, collectPlannerNeeds, loadFromCarrier, makeDeliverStops, seedTripAllocationFromCargo, sumCargo, totalNeedTons, usableCargo } from "./needs";
 import type { SystemCoordsByNorm } from "./legLy";
 import { packAtStation } from "./packing";
 import { orderBuyStopsForTrip, pickNextBuyStation, primaryDeliverSystem, pruneSurfaceStations, sumBuyRouteLy } from "./routing";
-import { buildBuyStationPreference, hasPrimaryNeedAtStation, rankSellersByCommodity, stationFillTons, stationLy } from "./stationFacts";
+import { buildBuyStationPreference, hasPrimaryNeedAtStation, rankSellersByCommodity, stationFillTons, stationInHistory, stationLy } from "./stationFacts";
 import { stationKey, stationSellsCommodity } from "./stationKeys";
 import type { HaulTrip, LogisticsPlan, MaterialBuyStationFilter, MissingBuyIndexedItem, PackAllocCtx, PackLine, PackRouteContext, PickBuyStationArgs, PlannerStation, TripAllocationMap, TripBuyLine, TripStop } from "./types";
 
@@ -37,7 +40,13 @@ import type { HaulTrip, LogisticsPlan, MaterialBuyStationFilter, MissingBuyIndex
 export function buildLogisticsPlan(args: {
   checkouts: BasketCheckoutResult[];
   activeDepots: DepotSnapshot[];
+  /** Aboard: what is in the ship's hold, and nothing else. It is the first trip's load and takes its room. */
   cargoByKey: Map<string, number>;
+  /**
+   * On the commander's carriers that are switched on: bought already, so no trip buys it, but it is not aboard. It
+   * takes no room in the hold until a trip with room to spare fetches it.
+   */
+  carrierByKey?: Map<string, number>;
   cargoCapacity: number | null;
   wing: WingMember[];
   shopHistory: ShopHistoryEntry[];
@@ -90,10 +99,16 @@ export function buildLogisticsPlan(args: {
     warnings.push("Cargo capacity unknown — click Capacity unknown in the logistics planner to enter your hold size.");
   }
 
-  const needs = collectPlannerNeeds(args.activeDepots, args.cargoByKey, args.wing);
+  const owned = mergeAvailability(args.cargoByKey, args.carrierByKey ?? new Map<string, number>());
+  const needs = collectPlannerNeeds(args.activeDepots, owned, args.wing);
   const totalRemainingTons = totalNeedTons(needs);
+  // What the sites want in all is what is left to buy, plus these two: aboard, and on the carriers.
+  const depotStates = buildDepotNeedStates(args.activeDepots, args.wing);
+  const aboard = usableCargo(depotStates, args.cargoByKey);
+  const carrierLeft = usableCargo(depotStates, args.carrierByKey ?? new Map<string, number>(), aboard);
 
-  if (totalRemainingTons <= 0) {
+  // Nothing to buy is not nothing to haul: the last load may be aboard already.
+  if (totalRemainingTons <= 0 && !aboard.size && !carrierLeft.size) {
     return {
       homeSystem: args.homeSystem,
       capacity,
@@ -116,16 +131,22 @@ export function buildLogisticsPlan(args: {
     label: need.label,
     quantityTons: need.tons,
   }));
-  const materialListings = useIndexListings
-    ? args.buyListings!.map((m) => ({ ...m, stations: dedupeBuyStationHits(m.stations) }))
-    : finalizeMaterialBuyListings({
-        listings: ensureListingRowsForNeeds(mergeMaterialListings(args.checkouts), needRows),
-        shopHistory,
-        depots: args.activeDepots,
-        constructionSite,
-        constructionSites: constructionRefs,
-        distanceMap,
-      });
+  const sites = buildSites(args.activeDepots, constructionRefs);
+  const materialListings = enrichMaterialListingsGalaxyLy(
+    useIndexListings
+      ? args.buyListings!.map((m) => ({ ...m, stations: dedupeBuyStationHits(m.stations) }))
+      : finalizeMaterialBuyListings({
+          listings: ensureListingRowsForNeeds(mergeMaterialListings(args.checkouts), needRows),
+          shopHistory,
+          depots: args.activeDepots,
+          constructionSite,
+          constructionSites: constructionRefs,
+          distanceMap,
+        }),
+    sites,
+    distanceMap,
+    shopHistory,
+  );
   const buyPreference = buildBuyStationPreference(materialListings);
   const { catalog, proof } = buildStationCatalog(args.checkouts, materialListings);
   if (!useIndexListings) {
@@ -163,7 +184,16 @@ export function buildLogisticsPlan(args: {
     }
   }
   if (constructionSite && Object.keys(distanceMap).length) {
-    applySystemDistanceMap(catalog, distanceMap, constructionSite);
+    applySystemDistanceMap(catalog, distanceMap, sites);
+    if (sites.all.length > 1 && args.maxDistanceLy != null && Number.isFinite(args.maxDistanceLy)) {
+      dropOffersTooFar(
+        catalog,
+        distanceMap,
+        sites,
+        args.maxDistanceLy,
+        (st) => matchesDockedStation(st, args.dockedStation) || stationInHistory(shopHistory, st),
+      );
+    }
   }
   removeConstructionDepotsFromCatalog(catalog, args.activeDepots);
   pruneSurfaceStations(
@@ -202,8 +232,6 @@ export function buildLogisticsPlan(args: {
     catalog,
     proof,
     stationFilterArgs,
-    constructionSite,
-    distanceMap,
     order === "cheapest",
   );
   const preferredBuyStationByCommodity = new Map([...sellersByCommodity].map(([id, keys]) => [id, keys[0]!]));
@@ -220,10 +248,12 @@ export function buildLogisticsPlan(args: {
     missingTripEligible.push({ id, label: need.label, quantityTons: need.tons });
   }
 
-  if (catalog.size === 0) {
+  if (catalog.size === 0 && totalRemainingTons > 0) {
     warnings.push(
       "No qualifying stations — refresh after docking at your supplier, unban a station, or wait for live scan. Your dock history + Market.json are used when Spansh omits a seller.",
     );
+  }
+  if (catalog.size === 0 && !aboard.size && !carrierLeft.size) {
     return {
       homeSystem: args.homeSystem,
       capacity,
@@ -254,7 +284,7 @@ export function buildLogisticsPlan(args: {
   }
 
   const deliverSystem = primaryDeliverSystem(args.activeDepots);
-  const depotStates = buildDepotNeedStates(args.activeDepots, args.wing);
+  const aboardTons = sumCargo(aboard);
   const trips: HaulTrip[] = [];
   // What the plan has bought off each shelf, and whose preferred seller ran dry: across every trip (packing.ts).
   const supplyLeft = new Map<string, number>();
@@ -266,20 +296,22 @@ export function buildLogisticsPlan(args: {
   /** Hard stop so a pathological plan cannot loop; hitting it is reported, not silent. */
   const MAX_TRIPS = 80;
 
-  while (totalNeedTons(needs) > 0.01 && tripNumber < MAX_TRIPS) {
+  const haulLeft = () => totalNeedTons(needs) > 0.01 || carrierLeft.size > 0 || (tripNumber === 0 && aboardTons > 0);
+  while (haulLeft() && tripNumber < MAX_TRIPS) {
     tripNumber++;
     const tripStops: TripStop[] = [];
     const tripAllocation: TripAllocationMap = new Map();
     const allocCtx: PackAllocCtx = { tripAllocation, depotStates };
     const visited = new Set<string>();
     let stopIndex = 0;
-    let holdTons = tripNumber === 1 ? cargoOnHand : 0;
+    // A hold full of something no site wants has to be emptied before any trip: the first one starts with it empty.
+    let holdTons = tripNumber === 1 && (aboardTons > 0 || cargoOnHand < capacity) ? cargoOnHand : 0;
     let free = capacity - holdTons;
     let lastStopLy: number | null = null;
     let lastStopSystem: string | null = null;
 
-    if (tripNumber === 1 && cargoOnHand > 0) {
-      seedTripAllocationFromCargo(tripAllocation, depotStates, args.cargoByKey);
+    if (tripNumber === 1 && aboardTons > 0) {
+      seedTripAllocationFromCargo(tripAllocation, depotStates, aboard);
     }
 
     if (free <= 0 && holdTons > 0) {
@@ -292,6 +324,7 @@ export function buildLogisticsPlan(args: {
         capacity,
         buyRouteLy: 0,
         stops: tripStops,
+        aboardTons,
       });
       continue;
     }
@@ -434,7 +467,10 @@ export function buildLogisticsPlan(args: {
     flushActiveStop();
 
     const buyStops = tripStops.filter((s) => s.kind === "buy");
-    if (!buyStops.length) {
+    // The carriers' stock last: it waits where it is, and the room the buys left is flown anyway.
+    const carrierLoads = loadFromCarrier(tripAllocation, depotStates, carrierLeft, free);
+    holdTons += carrierLoads.reduce((sum, l) => sum + l.tons, 0);
+    if (!tripAllocation.size) {
       warnings.push("Could not pack more materials — check unresolved checkout items or station supply.");
       break;
     }
@@ -453,6 +489,8 @@ export function buildLogisticsPlan(args: {
       capacity,
       buyRouteLy: sumBuyRouteLy(tripStops, args.systemCoords),
       stops: tripStops,
+      ...(tripNumber === 1 && aboardTons > 0 ? { aboardTons } : {}),
+      ...(carrierLoads.length ? { carrierLoads } : {}),
     });
   }
 
@@ -471,27 +509,44 @@ export function buildLogisticsPlan(args: {
         if (stop.kind !== "buy") continue;
         if (stationKey(stop.systemName, stop.stationName) !== dockKey) continue;
         if (!stationNamesMatch(stop.stationName, args.dockedStation.stationName)) continue;
-        dockBuys = stop.buys.map((b) => ({
-          ...b,
-          buyTons: Math.min(b.buyTons, cargoFree > 0 ? cargoFree : 0),
-        })).filter((b) => b.buyTons > 0);
+        // One hold for all of them: a later trip's buys can be more than the room left in it now.
+        let room = cargoFree;
+        dockBuys = stop.buys.map((b) => {
+          const buyTons = Math.min(b.buyTons, room);
+          room -= buyTons;
+          return { ...b, buyTons };
+        }).filter((b) => b.buyTons > 0);
         break;
       }
       if (dockBuys.length) break;
     }
 
-    if (!dockBuys.length && cargoFree > 0) {
-      const st = catalog.get(dockKey) ?? [...catalog.values()].find((s) =>
-        stationNamesMatch(s.stationName, args.dockedStation!.stationName),
-      );
-      if (st) {
-        const needsCopy = collectPlannerNeeds(args.activeDepots, args.cargoByKey, args.wing);
-        const pack = packAtStation(st, proof, needsCopy, cargoFree);
-        dockBuys = pack.map((p) => ({
-          ...p,
-          stillNeedTotal: needsCopy.get(p.commodityId)?.tons ?? 0,
-        }));
-      }
+    const st = catalog.get(dockKey) ?? [...catalog.values()].find((s) =>
+      stationNamesMatch(s.stationName, args.dockedStation!.stationName),
+    );
+    if (!dockBuys.length && cargoFree > 0 && st) {
+      const needsCopy = collectPlannerNeeds(args.activeDepots, owned, args.wing);
+      const pack = packAtStation(st, proof, needsCopy, cargoFree);
+      dockBuys = pack.map((p) => ({
+        ...p,
+        stillNeedTotal: needsCopy.get(p.commodityId)?.tons ?? 0,
+      }));
+    }
+    dockBuys = dockBuys.map((b) => ({ ...b, aboardTons: aboard.get(b.commodityId) ?? 0 }));
+    // Sold here, aboard, and nothing more of it to take: a line with 0 t to buy, which the window shows as loaded.
+    const firstDrops = trips[0]?.stops.flatMap((s) => s.deliveries ?? []) ?? [];
+    for (const [id, tons] of aboard) {
+      const offer = st && stationSellsCommodity(proof, st.key, id) ? st.offers.get(id) : undefined;
+      if (!offer || dockBuys.some((b) => b.commodityId === id)) continue;
+      dockBuys.push({
+        commodityId: id,
+        label: offer.label,
+        buyTons: 0,
+        buyPrice: offer.buyPrice,
+        forDepots: firstDrops.filter((d) => d.materials.some((m) => m.commodityId === id)).map((d) => d.depotLabel),
+        stillNeedTotal: needs.get(id)?.tons ?? 0,
+        aboardTons: tons,
+      });
     }
   }
 
@@ -508,7 +563,10 @@ export function buildLogisticsPlan(args: {
    * Not when the loop stopped at MAX_TRIPS (owner, 2026-10-22: an 80 t hold listed every material as "sellers are
    * known, but none fits" while the trips bought them): what is left then is simply beyond the planned trips.
    */
-  const capped = tripNumber >= MAX_TRIPS && totalNeedTons(needs) > 0.01;
+  // What nobody sells is in a list of its own: no trip after these would bring it either.
+  const unsold = [...missingBuyIndexed, ...missingTripEligible].reduce((sum, m) => sum + (needs.get(m.id)?.tons ?? 0), 0);
+  const beyondTrips = totalNeedTons(needs) - unsold + sumCargo(carrierLeft);
+  const capped = tripNumber >= MAX_TRIPS && beyondTrips > 0.01;
   if (!capped) {
     for (const [id, need] of needs) {
       if (need.tons <= 0.01) continue;
@@ -520,7 +578,7 @@ export function buildLogisticsPlan(args: {
 
   if (capped) {
     warnings.push(
-      `Plan stopped at ${MAX_TRIPS} trips with ${Math.round(totalNeedTons(needs)).toLocaleString("en-US")} t still outstanding — raise cargo capacity or narrow the active sites.`,
+      `Plan stopped at ${MAX_TRIPS} trips with ${Math.round(beyondTrips).toLocaleString("en-US")} t still outstanding — raise cargo capacity or narrow the active sites.`,
     );
   }
 
@@ -536,6 +594,7 @@ export function buildLogisticsPlan(args: {
     missingTripEligible,
     dockBuys,
     buyStationKeyByCommodityId: Object.fromEntries(preferredBuyStationByCommodity),
-    afterTripsTons: capped ? totalNeedTons(needs) : 0,
+    afterTripsTons: capped ? beyondTrips : 0,
+    startCargo: Object.fromEntries(owned),
   };
 }

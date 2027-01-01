@@ -12,6 +12,7 @@ import type { GalaxyEngine } from "../src/client/galaxy3d/GalaxyEngine.js";
 import { placeLabels } from "../src/client/galaxy3d/labelPlacement.js";
 import { LABEL_H, labelWidth } from "../src/client/galaxy3d/mapConstants.js";
 import { NeonLayer } from "../src/client/galaxy3d/neonLines.js";
+import { mapRoom } from "../src/client/galaxyMap/useGalaxyEngine.js";
 import { PIN_PX, edgeArrow, makeChosenMark, makeShipMark } from "../src/client/galaxy3d/pointers.js";
 
 const W = 1600;
@@ -73,6 +74,28 @@ describe("the arrow at the map's edge", () => {
     const left = edgeArrow({ x: -2000, y: 1200, behind: false }, ROOM, view)!;
     expect(left.x).toBe(20);
     expect(left.turn).toBeLessThan(-90);
+  });
+  it("is there for a system that lies under the open panel, or the open menu", () => {
+    const covers = [
+      { left: 0, top: 80, right: 300, bottom: 500 },
+      { left: 1220, top: 0, right: W, bottom: H },
+    ];
+    const room = { left: 410, top: 80, right: 1110, bottom: 824, covers };
+    expect(edgeArrow({ x: 1500, y: 452, behind: false }, room, view)).toEqual({ x: 1110, y: 452, turn: 90 });
+    expect(edgeArrow({ x: 200, y: 452, behind: false }, room, view)).toMatchObject({ x: 410, turn: -90 });
+    // Below the menu, and beside the panel, it can be seen.
+    expect(edgeArrow({ x: 200, y: 700, behind: false }, room, view)).toBeNull();
+    expect(edgeArrow({ x: 1180, y: 452, behind: false }, room, view)).toBeNull();
+  });
+  it("knows the side panel and the menu as they are on the page", () => {
+    const at = (x: number, y: number, panel: boolean, menu: boolean) => {
+      const drawer = { offsetLeft: 10, offsetTop: 80, offsetWidth: 290, offsetHeight: 420 };
+      const screen = { querySelector: () => (menu ? drawer : null), style: { getPropertyValue: () => "64px" } };
+      const el = { clientWidth: W, clientHeight: H, parentElement: screen } as unknown as HTMLElement;
+      return edgeArrow({ x, y, behind: false }, mapRoom(el, panel), view);
+    };
+    expect([at(1500, 450, true, false), at(200, 450, false, true)]).toEqual([expect.objectContaining({ turn: 90 }), expect.objectContaining({ x: 410 })]);
+    expect([at(1500, 450, false, true), at(200, 450, true, false), at(200, 700, true, true)]).toEqual([null, null, null]);
   });
   it("is there for a system behind the camera even where its place falls on the screen", () => {
     expect(edgeArrow({ x: 800, y: 450, behind: true }, ROOM, view)).not.toBeNull();

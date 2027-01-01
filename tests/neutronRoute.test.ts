@@ -270,6 +270,27 @@ describe("neutron route", () => {
     expect(r.hops[1]).toMatchObject({ scoopOnWay: true, jumpsLeft: 4 });
   });
 
+  it("counts the way with almost nothing aboard as it is flown once scooped, not at the last drops' range", async () => {
+    // 50 ly with a full tank; under a jump's fuel (4 t) the drive reaches as far as what is left takes it.
+    const law = {
+      tankT: 32,
+      perJumpT: 4,
+      rangeLy: (t: number) => ((50 * 332) / (300 + t)) * Math.min(1, t / 4) ** (1 / 2.45),
+      fuelT: (ly: number, t: number) => 4 * Math.min(1, (ly * (300 + t)) / (50 * 332)) ** 2.45,
+    };
+    const plan = (fuelNowT: number, starAt = 100_000) =>
+      planNeutronRoute(line(starAt, starAt, 1), [A, { name: "B", x: 1000, y: 0, z: 0 }], {
+        rangeLy: 50, jumpsPerTank: 8, jumpsNow: Math.floor(fuelNowT / 4), fuelNowT, law, fsdHealth: 0.004, wearPerBoost: 0.01,
+      });
+    const jumps = async (fuelNowT: number, starAt?: number) => (await plan(fuelNowT, starAt)).jumps;
+    const full = await jumps(32);
+    expect(full).toBe(21);
+    expect([await jumps(2), await jumps(0.2), await jumps(0)]).toEqual([full, full, full]);
+    // At a neutron star: the supercharge and the rest, and the drive's health stops at nothing.
+    expect(await jumps(0, 0)).toBe(await jumps(32, 0));
+    expect((await plan(0, 0)).hops[1]).toMatchObject({ boosted: 1, scoopOnWay: true, fsdHealth: 0 });
+  });
+
   it("takes the plain plot where no neutron star helps", async () => {
     const idx = line(100_000, 100_000, 1);
     const r = await planNeutronRoute(idx, [A, { name: "B", x: 1000, y: 0, z: 0 }], {

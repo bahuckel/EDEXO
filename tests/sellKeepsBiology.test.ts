@@ -218,6 +218,17 @@ describe("back on a body with a plant finished there before", () => {
     expect(says(j({ ...(scanOrganic as object), ScanType: "Log" }))).toMatchObject({ app: "seen", complete: false, live: "1/3" });
   });
 
+  it("does not say it was seen when only others logged it there", () => {
+    const m = { entry: { displayName: "Stratum tectonicas" } } as Parameters<typeof rowProgress>[0];
+    const lock = { speciesLocalised: "Stratum Tectonicas", source: "spansh" as const };
+    const both = (...locks: object[]) => [
+      rowProgress(m, { live: null, locks } as unknown as RowContextValue)?.text,
+      speciesProgress(m as never, { organicGenusLocks: locks } as never, undefined, KEY)?.text,
+    ];
+    expect(both(lock)).toEqual([undefined, undefined]);
+    expect(both(lock, { ...lock, source: "codex" })).toEqual(["seen", "seen"]);
+  });
+
   it("asks for the samples again when they were lost before the sale, and not when they were sold", () => {
     expect(says(scanOrganic, died)).toMatchObject({ app: "seen", complete: false });
     expect(says(scanOrganic, sellOrganic, died)).toMatchObject({ app: "sold", complete: true });

@@ -518,6 +518,12 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
             loadRef.current(null);
             return;
           }
+          // "This session" is the new one now: its list and its cards start again together.
+          if (d.login && range.session) {
+            loadRef.current(null);
+            setStatsAsk((n) => n + 1);
+            return;
+          }
           if (d.rows.length) {
             // A line written while the page was read can come both ways: keep it once.
             setRows((old) => {
@@ -542,7 +548,7 @@ export function SessionLogModal({ onClose }: { log: SessionLogDTO | null; onClos
       stopped = true;
       clearTimeout(t);
     };
-  }, [inFront, live, head, loading, q, range.to, tick]);
+  }, [inFront, live, head, loading, q, range.session, range.to, tick]);
 
   const grouped = useMemo(() => groupRows(rows), [rows]);
 

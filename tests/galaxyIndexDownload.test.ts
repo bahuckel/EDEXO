@@ -66,6 +66,17 @@ describe("the galaxy index download", () => {
     expect(st.error).toBeNull();
   });
 
+  it("shows as downloading at once, and a second press starts nothing beside it", async () => {
+    let asked = 0;
+    const release = serve();
+    const counted = ((url: string, init?: RequestInit) => (asked++, release(url, init))) as unknown as typeof fetch;
+    const first = downloadGalaxyIndex(() => {}, counted);
+    expect(galaxyIndexStatus().downloading).toMatchObject({ name: "bio-index.bin", done: 0 });
+    await Promise.all([first, downloadGalaxyIndex(() => {}, counted)]);
+    expect(asked).toBe(3); // the listing and the two files, once each
+    expect(galaxyIndexStatus()).toMatchObject({ present: true, downloading: null, error: null });
+  });
+
   it("a failed file leaves no half file and says why", async () => {
     let done = 0;
     await downloadGalaxyIndex(() => (done += 1), serve("system-traits.bin.gz"));

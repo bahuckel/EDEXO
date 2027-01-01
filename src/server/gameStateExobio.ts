@@ -41,6 +41,20 @@ export function ownBodyForAnalyse(s: GameStateStore, line: JournalLine): Journal
   return { ...line, SystemAddress: runSa, Body: runBody } as JournalLine;
 }
 
+/**
+ * The unfinished runs are over: another plant was sampled (`except` is the run that goes on), or the ship left the
+ * planet. The next one of that species there is a new one, with its own clock and count. A run with both its samples in
+ * still waits for its `Analyse` (see {@link ownBodyForAnalyse}).
+ */
+export function endUnfinishedRuns(s: GameStateStore, except?: string): void {
+  for (const key of s.organicRunStartedAt.keys()) {
+    const count = s.organicAnalyseByKey.get(key)?.count ?? 0;
+    if (key === except || count === 2) continue;
+    s.organicRunStartedAt.delete(key);
+    if (count < 2) s.organicAnalyseByKey.delete(key);
+  }
+}
+
 /** True when journal shows three organic analyses for this database row on this body. */
 export function isOrganicAnalysisCompleteForEntry(s: GameStateStore, bodyStateKey: string, entry: SpeciesEntry): boolean {
   const prefix = `${bodyStateKey}::`;

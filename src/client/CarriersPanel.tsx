@@ -232,6 +232,16 @@ export function CarriersPanel({
     second opinion shown next to the first, never a correction applied over it.
   */
   const [live, setLive] = useState<Record<string, CarrierLiveFixDTO | { error: string } | "loading">>({});
+  /*
+    They hold a distance from where they were asked, and what differs from the list as it was: gone with either. One
+    still on its way is for the old place too, so it is counted out.
+  */
+  const liveSeq = useRef(0);
+  const forgetLive = useCallback(() => {
+    liveSeq.current += 1;
+    setLive({});
+  }, []);
+  useEffect(() => forgetLive(), [fromKey, forgetLive]);
   const [searchInput, setSearchInput] = useState("");
   /*
     The query the server actually sees, a beat behind the box.
@@ -282,11 +292,17 @@ export function CarriersPanel({
     }
   }, [services, maxSeen, dssaOnly, networkKey, search, fromKey, compact]);
 
+  // As it is asked now: a download takes its time, and the filters can change meanwhile.
+  const loadNow = useRef(load);
   useEffect(() => {
+    loadNow.current = load;
     void load();
   }, [load]);
   // Near the ship: the nearest ones are others after a jump (near a picked point nothing moves).
-  useAfterJump(() => void load(), useTabInFront() && !fromKey);
+  useAfterJump(() => {
+    forgetLive();
+    void load();
+  }, useTabInFront() && !fromKey);
 
   const fetchFromEdastro = async () => {
     setBusy(true);
@@ -294,8 +310,10 @@ export function CarriersPanel({
     try {
       const res = await sendJson("/api/carriers/fetch", {});
       const body = (await res.json()) as { ok?: boolean; error?: string };
+      await loadNow.current();
+      forgetLive();
+      // After the list: reading it clears the line.
       if (!body.ok) setError(body.error ?? "EDAstro fetch failed.");
-      await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -304,16 +322,20 @@ export function CarriersPanel({
   };
 
   const checkSpansh = async (row: CarrierRowDTO) => {
+    const seq = liveSeq.current;
     setLive((prev) => ({ ...prev, [row.callsign]: "loading" }));
     const params = new URLSearchParams({ callsign: row.callsign, system: row.system });
+    if (fromKey) fromKey.split(",").forEach((v, i) => params.set("xyz"[i]!, v));
     try {
       const res = await fetch(`/api/carriers/live?${params.toString()}`);
       const body = (await res.json()) as { ok?: boolean; fix?: CarrierLiveFixDTO; error?: string };
+      if (seq !== liveSeq.current) return;
       setLive((prev) => ({
         ...prev,
         [row.callsign]: body.ok && body.fix ? body.fix : { error: body.error ?? "Lookup failed." },
       }));
     } catch (e) {
+      if (seq !== liveSeq.current) return;
       setLive((prev) => ({
         ...prev,
         [row.callsign]: { error: e instanceof Error ? e.message : String(e) },

@@ -136,8 +136,9 @@ function Distance({ d, waiting = false }: { d: HudSnapshot; waiting?: boolean })
     pill3 = e.sampleCount === 2 ? e.nearestSampleMeetsMin : undefined;
     // The run timer: first Log/Sample of this species on this body to now (frozen on completion).
     const startMs = e.runStartedIso ? Date.parse(e.runStartedIso) : NaN;
+    const endMs = e.runEndedIso ? Date.parse(e.runEndedIso) : NaN;
     muted.timer = !isFinite(startMs);
-    timer = isFinite(startMs) ? fmtClock(Date.now() - startMs) : "—";
+    timer = isFinite(startMs) ? fmtClock((isFinite(endMs) ? endMs : Date.now()) - startMs) : "—";
     if (e.phase === "celebrate") {
       pay =
         e.finalCredits != null ? (

@@ -3,6 +3,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CarriersModal } from "../src/client/CarriersModal";
+import { InTabContext } from "../src/client/tabs/TabHost";
 import { mount, stubFetch } from "./helpers/engFixture";
 
 const HIT = { name: "Far Away", x: 10, y: 20, z: 30, addr: "4242" };
@@ -127,6 +128,26 @@ describe("Carriers & Stations, looking around", () => {
     const asked = nearest().length;
     await wait(2_000);
     expect(nearest()).toHaveLength(asked);
+  });
+
+  it.each([
+    ["as a pop-up, which it closes", null, 1],
+    ["in a tab, which stays", "carriers" as const, 0],
+  ])("Escape never goes back to the ship: %s", async (_where, tab, closes) => {
+    const onClose = vi.fn();
+    view.render(
+      <InTabContext.Provider value={tab}>
+        <CarriersModal onClose={onClose} />
+      </InTabContext.Provider>,
+    );
+    await wait();
+    await type("far");
+    key("Enter");
+    // A browser empties a search box on Escape, unless it is told not to.
+    const ev = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    act(() => void box().dispatchEvent(ev));
+    if (!ev.defaultPrevented) await type("");
+    expect([box().value, onClose.mock.calls.length]).toEqual(["Far Away", closes]);
   });
 
   it("is the same system in every tab, and still there when the window opens again", async () => {

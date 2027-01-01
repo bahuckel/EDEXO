@@ -78,8 +78,8 @@ export function speciesProgress(
     return { text: n + "/3", cls: "live", confirmed: true };
   }
   for (const lock of st?.organicGenusLocks || []) {
-    // Not a sibling moon's species copied here as a hint (2026-10-03): nobody saw it on this body.
-    if (!lock.fromSibling && norm(lock.speciesLocalised) === name) return { text: "seen", cls: "seen", confirmed: true };
+    // Not a sibling moon's species copied here as a hint (2026-10-03), nor what others logged (Spansh).
+    if (!lock.fromSibling && lock.source !== "spansh" && norm(lock.speciesLocalised) === name) return { text: "seen", cls: "seen", confirmed: true };
   }
   return null;
 }

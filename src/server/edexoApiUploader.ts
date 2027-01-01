@@ -10,8 +10,13 @@
  * When the service can't be reached the batch waits and the gap grows (1 min, doubling to 30 min); at most 2,000
  * messages wait, the oldest go first. A batch is as big as the service takes: after a long outage 200 markets are 10 MB,
  * which it refuses.
+ *
+ * EDEXO closing (or starting again for another commander) sends one batch more if it can; what still waits is kept in
+ * the commander's folder ({@link EdexoApiUploadDeps.keepFile}) and sent by the next start.
  */
+import { readFileSync, rmSync } from "node:fs";
 import type { JournalLine } from "../shared/types.js";
+import { writeFileAtomic } from "./atomicWrite.js";
 import {
   EDDN_SOFTWARE_VERSION,
   eddnGameIsLive,
@@ -51,6 +56,8 @@ export interface EdexoApiUploadDeps {
   onResult?: (ok: boolean, count: number) => void;
   /** The install token everything goes under. */
   install: Pick<EdexoApiInstall, "send">;
+  /** Where what waits is kept while EDEXO is closed; without one it is not. */
+  keepFile?: string;
   now?: () => number;
   /** Tests drive the clock: no timers. */
   noTimers?: boolean;
@@ -62,17 +69,43 @@ interface Waiting {
   bytes: number;
 }
 
+/** The messages an earlier run kept; empty when there is no file, or none that can be read. */
+function readKept(file: string): Waiting[] {
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { messages?: unknown };
+    const list = (Array.isArray(raw.messages) ? raw.messages : []) as (Partial<EddnEnvelope> | null)[];
+    return list
+      .filter((e): e is EddnEnvelope => !!e && typeof e.$schemaRef === "string" && !!e.header && typeof e.message === "object" && e.message !== null)
+      .slice(-QUEUE_MAX)
+      .map((envelope) => ({ envelope, bytes: Buffer.byteLength(JSON.stringify(envelope)) }));
+  } catch {
+    return [];
+  }
+}
+
 export class EdexoApiUploader {
   readonly state: EddnSessionState = newEddnSessionState();
   readonly stats = { sent: 0, failed: 0, dropped: 0 };
   private queue: Waiting[] = [];
-  private sending = false;
+  /** What of the queue the file holds: it goes when the last of them has gone. */
+  private onDisk = new Set<Waiting>();
+  /** How many messages the file holds, those sent since with them. */
+  private filed = 0;
+  private sending: Promise<void> | null = null;
   private notBefore = 0;
   private backoff = 0;
   private firstQueuedAt = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private readonly deps: EdexoApiUploadDeps) {}
+  constructor(private readonly deps: EdexoApiUploadDeps) {
+    if (!deps.keepFile) return;
+    this.queue = readKept(deps.keepFile);
+    if (!this.queue.length) return;
+    this.onDisk = new Set(this.queue);
+    this.filed = this.queue.length;
+    this.firstQueuedAt = (deps.now ?? Date.now)();
+    this.arm(BATCH_MS);
+  }
 
   observe(line: JournalLine): void {
     observeEddnLine(this.state, line);
@@ -95,7 +128,7 @@ export class EdexoApiUploader {
     const built = buildEddnForLine(this.state, line, this.deps.readStatus, this.deps.readNavRoute, this.deps.readMarket);
     if (!built || !edexoApiWants(built.schema, String(built.message.event ?? (built.schema.startsWith("navroute/") ? "NavRoute" : "")))) return;
     if (this.queue.length >= QUEUE_MAX) {
-      this.queue.shift();
+      this.take([this.queue[0]!]);
       this.stats.dropped++;
     }
     const now = (this.deps.now ?? Date.now)();
@@ -137,54 +170,97 @@ export class EdexoApiUploader {
     return this.queue.slice(0, n);
   }
 
-  /** Out of the queue, sent or refused. By message: the oldest may have been dropped for a new one meanwhile. */
+  /** Out of the queue: sent, refused or dropped. By message: the oldest may have been dropped for a new one meanwhile. */
   private take(batch: Waiting[]): void {
     const gone = new Set(batch);
     this.queue = this.queue.filter((w) => !gone.has(w));
+    if (!this.onDisk.size) return;
+    for (const w of batch) this.onDisk.delete(w);
+    if (!this.onDisk.size) this.forget();
+  }
+
+  private forget(): void {
+    this.onDisk.clear();
+    this.filed = 0;
+    try {
+      rmSync(this.deps.keepFile!, { force: true });
+    } catch {
+      /* held by another program: those go a second time at the next start */
+    }
+  }
+
+  /**
+   * What waits, written to the commander's folder; nothing when the file holds just that already. With some of it sent
+   * since, the file holds more than what waits: left so, those went again at the next start.
+   */
+  keep(): void {
+    const { keepFile } = this.deps;
+    if (!keepFile || !this.queue.length || !this.deps.isEnabled()) return;
+    if (this.filed === this.queue.length && this.queue.every((w) => this.onDisk.has(w))) return;
+    try {
+      writeFileAtomic(keepFile, JSON.stringify({ messages: this.queue.map((w) => w.envelope) }));
+      this.onDisk = new Set(this.queue);
+      this.filed = this.queue.length;
+    } catch (e) {
+      console.warn("[edexo-api] what still waits could not be kept:", e);
+    }
+  }
+
+  /** EDEXO is closing: one batch more, its answer waited for this long; what then still waits is kept for the next start. */
+  async close(waitMs = 1_500): Promise<void> {
+    // Before the answer: EDEXO can be ended while it waits.
+    this.keep();
+    const rest = async (): Promise<void> => {
+      await this.sending;
+      await this.flush();
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([rest().catch(() => undefined), new Promise<void>((done) => (timer = setTimeout(done, waitMs)))]);
+    clearTimeout(timer);
+    this.keep();
   }
 
   /** Send what is waiting (one batch). The timer calls this; tests call it directly. */
   async flush(): Promise<void> {
     if (this.sending || this.queue.length === 0) return;
     const now = this.deps.now ?? Date.now;
-    if (!this.deps.isEnabled()) {
-      this.queue = [];
-      return;
-    }
+    if (!this.deps.isEnabled()) return this.take(this.queue);
     if (now() < this.notBefore) return this.arm(this.notBefore - now());
-    this.sending = true;
+    this.sending = this.sendBatch();
     try {
-      let batch = this.nextBatch();
-      let r = await this.send(batch);
-      // Too big all the same: its first half, down to one message.
-      while (r.status === 413 && batch.length > 1) {
-        // Switched off while the answer was on its way: nothing more goes.
-        if (!this.deps.isEnabled()) {
-          this.queue = [];
-          return;
-        }
-        batch = batch.slice(0, Math.ceil(batch.length / 2));
-        r = await this.send(batch);
-      }
-      const refused = r.status === 400 || r.status === 413;
-      if (r.status !== 200 && !refused) return this.fail();
-      this.take(batch);
-      if (refused) {
-        // Not retried: the batch itself is wrong; dropped rather than sent again forever.
-        this.stats.failed += batch.length;
-      } else {
-        this.stats.sent += batch.length;
-        this.backoff = 0;
-      }
-      this.deps.onResult?.(!refused, batch.length);
-      if (this.queue.length) {
-        this.firstQueuedAt = now();
-        // More than a batch still waits: the next goes at once, unless this one was refused.
-        const full = this.queue.length >= BATCH_MAX || this.nextBatch().length < this.queue.length;
-        this.arm(full && !refused ? 0 : BATCH_MS);
-      }
+      await this.sending;
     } finally {
-      this.sending = false;
+      this.sending = null;
+    }
+  }
+
+  private async sendBatch(): Promise<void> {
+    const now = this.deps.now ?? Date.now;
+    let batch = this.nextBatch();
+    let r = await this.send(batch);
+    // Too big all the same: its first half, down to one message.
+    while (r.status === 413 && batch.length > 1) {
+      // Switched off while the answer was on its way: nothing more goes.
+      if (!this.deps.isEnabled()) return this.take(this.queue);
+      batch = batch.slice(0, Math.ceil(batch.length / 2));
+      r = await this.send(batch);
+    }
+    const refused = r.status === 400 || r.status === 413;
+    if (r.status !== 200 && !refused) return this.fail();
+    this.take(batch);
+    if (refused) {
+      // Not retried: the batch itself is wrong; dropped rather than sent again forever.
+      this.stats.failed += batch.length;
+    } else {
+      this.stats.sent += batch.length;
+      this.backoff = 0;
+    }
+    this.deps.onResult?.(!refused, batch.length);
+    if (this.queue.length) {
+      this.firstQueuedAt = now();
+      // More than a batch still waits: the next goes at once, unless this one was refused.
+      const full = this.queue.length >= BATCH_MAX || this.nextBatch().length < this.queue.length;
+      this.arm(full && !refused ? 0 : BATCH_MS);
     }
   }
 

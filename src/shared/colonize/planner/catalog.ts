@@ -6,7 +6,8 @@ import { type ShopHistoryEntry } from "../shopHistory";
 import { commodityNeedMatchesLabel } from "../commodityKey";
 import { isCommanderBuyOffer } from "../stationSellOffer";
 import { shopEntryBoughtNeed } from "../shopHistory";
-import { galaxyLyFromSite, isKnownLy, nearerLy, toLy } from "../systemDistanceLy";
+import { sellerLyForNeed, type BuildSites } from "../galaxyDistanceTargets";
+import { bestGalaxyLyFromSites, isKnownLy, nearerLy, toLy, type Ly } from "../systemDistanceLy";
 import { isConstructionDepotStation } from "../constructionDepot";
 import { isSurfaceStationLabel, isSurfaceStationType } from "../stationFilter";
 import { catalogStationKey, markStationSells, stationSellsCommodity } from "./stationKeys";
@@ -76,16 +77,41 @@ export function buildStationCatalog(
   return { catalog, proof };
 }
 
+/** A station's distance: the shortest of those the commodities it sells have to go (sellerLyForNeed). */
 export function applySystemDistanceMap(
   catalog: Map<string, PlannerStation>,
   distanceBySystem: Record<string, number>,
-  constructionSite: string,
+  sites: BuildSites,
 ): void {
-  const site = constructionSite.trim();
-  if (!site) return;
   for (const st of catalog.values()) {
-    const mapped = galaxyLyFromSite(st.systemName, site, distanceBySystem);
+    let mapped: Ly = null;
+    for (const id of st.offers.keys()) {
+      if (sites.needing.has(id)) mapped = nearerLy(mapped, sellerLyForNeed(st.systemName, id, sites, distanceBySystem));
+    }
+    mapped ??= bestGalaxyLyFromSites(st.systemName, sites.all, distanceBySystem);
     if (mapped != null) st.distanceLy = mapped;
+  }
+}
+
+/**
+ * With sites far apart, a seller can be near enough for one commodity and too far for another that only a distant site
+ * needs. The trips judge a station as a whole, so the second one is taken off its shelf here. Where the commander is
+ * docked or has docked before, the distance limit does not count (stationEligible), so nothing is taken there.
+ */
+export function dropOffersTooFar(
+  catalog: Map<string, PlannerStation>,
+  distanceBySystem: Record<string, number>,
+  sites: BuildSites,
+  maxDistanceLy: number,
+  exempt: (st: PlannerStation) => boolean,
+): void {
+  for (const [key, st] of catalog) {
+    if (exempt(st)) continue;
+    for (const id of [...st.offers.keys()]) {
+      const ly = sellerLyForNeed(st.systemName, id, sites, distanceBySystem);
+      if (ly != null && ly > maxDistanceLy) st.offers.delete(id);
+    }
+    if (st.offers.size === 0) catalog.delete(key);
   }
 }
 

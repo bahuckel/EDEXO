@@ -227,9 +227,9 @@ export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
       .then((n) => n && setShip((s) => (s ? { ...s, netlog: n } : s)))
       .catch(() => undefined);
 
-  // The current system's view is read again when the commander's systems move (a jump, a scan) or the ship reaches
-  // another body (the route starts there).
-  const rev = stop.addr == null ? `${route?.system ?? ""}|${route?.mineRev ?? ""}|${ship?.atId ?? ""}` : "";
+  // The current system's view is read again when the commander's systems move (a jump, a scan), a plant is finished, or
+  // the ship reaches another body (the route starts there).
+  const rev = stop.addr == null ? `${route?.system ?? ""}|${route?.mineRev ?? ""}|${ship?.plantsRev ?? ""}|${ship?.atId ?? ""}` : "";
   // The shown system's skipped stops; the current one's address comes with the ship.
   const addrNow = stop.addr != null ? String(stop.addr) : (ship?.addr ?? (typeof view === "object" ? view.addr : null));
   const skip = addrNow ? skipParam(addrNow, skippedIn(skips, addrNow)) : "";
@@ -269,7 +269,8 @@ export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
     const t = setTimeout(() => {
       const v = Math.max(0, Number(minText) || 0);
       setMin(v);
-      keep(MIN_KEY, String(v));
+      // Only a change is kept: opening the screen must not pass its defaults on as one.
+      if (v !== readMin()) keep(MIN_KEY, String(v));
     }, 400);
     return () => clearTimeout(t);
   }, [minText]);
@@ -277,7 +278,7 @@ export function ScanRouteScreen({ onClose, bodyTabKeys, onGoToBioBody }: {
     const t = setTimeout(() => {
       const v = Math.max(0, Number(bioMinText) || 0);
       setBioMin(v);
-      keep(BIO_MIN_KEY, String(v));
+      if (v !== readNum(BIO_MIN_KEY, 0)) keep(BIO_MIN_KEY, String(v));
     }, 400);
     return () => clearTimeout(t);
   }, [bioMinText]);

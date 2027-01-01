@@ -93,6 +93,17 @@ describe("the header's search", () => {
     expect(host.querySelector("input")).not.toBeNull();
   });
 
+  it('"/" opens it while a dialog is open only in a tab behind this one', () => {
+    show();
+    const pane = document.createElement("div");
+    pane.hidden = true;
+    pane.innerHTML = '<div aria-modal="true"></div>';
+    document.body.appendChild(pane);
+    key("/", "Slash", document.body);
+    expect(host.querySelector("input")).not.toBeNull();
+    pane.remove();
+  });
+
   it('"/" opens it, but not while another field is being typed in', () => {
     show();
     const other = document.createElement("input");

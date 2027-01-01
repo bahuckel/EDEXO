@@ -49,6 +49,24 @@ export function onRouteSettings(cb: () => void): () => void {
   };
 }
 
+/** Whether this browser keeps settings of its own: one the app was never used in has only the defaults. */
+function keepsRouteSettings(): boolean {
+  try {
+    return ROUTE_KEYS.some((k) => localStorage.getItem(k) != null);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Tells the server the settings, now and at every change. At the start only where it has none of its own (`ifUnset`):
+ * the app opened in another browser must not put that browser's settings in place of the ones in use.
+ */
+export function tellRouteSettings(send: (body: { route: BodyRouteSettings; ifUnset?: true }) => void): () => void {
+  if (keepsRouteSettings()) send({ route: keptRouteSettings(), ifUnset: true });
+  return onRouteSettings(() => send({ route: keptRouteSettings() }));
+}
+
 /** [system address, body ids], the system changed last at the end. */
 export type Skips = readonly (readonly [string, readonly number[]])[];
 

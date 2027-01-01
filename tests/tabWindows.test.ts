@@ -68,7 +68,7 @@ class FakeWindow {
   }
 }
 
-function setup(states: Record<string, unknown> = {}) {
+function setup(states: Record<string, unknown> = {}, openMain = true) {
   FakeWindow.made = [];
   const linked: unknown[] = [];
   const on = new Map<string, Handler>();
@@ -92,7 +92,7 @@ function setup(states: Record<string, unknown> = {}) {
     attachLinks: (w: unknown) => linked.push(w),
   });
   const main = new FakeWindow({});
-  tw.attachMain(main);
+  if (openMain) tw.attachMain(main);
   return { tw, main, on, handle, states: () => written, linked };
 }
 
@@ -188,6 +188,63 @@ describe("tab windows", () => {
     const again = setup({ tabWindows: [key] });
     again.tw.restore();
     expect(FakeWindow.made[1]!.webContents.url).toBe(`http://127.0.0.1:7111/?tabwin=${key}`);
+  });
+
+  const keyOf = (w: FakeWindow) => new URL(w.webContents.url).searchParams.get("tabwin")!;
+  const tearOff = async (handle: Map<string, Handler>, from: FakeWindow, kind: string) => {
+    await handle.get("edexo:tab-detach")!({ sender: from.webContents }, { kind, x: 0, y: 0 });
+    return FakeWindow.made.at(-1)!;
+  };
+
+  it("closing the app window leaves Colonize, Trader and what was torn off them open", async () => {
+    const { tw, main, handle, states } = setup();
+    const colonize = new FakeWindow({});
+    const trader = new FakeWindow({});
+    tw.attachColonize(colonize);
+    tw.attachTrader(trader);
+    const own = await tearOff(handle, main, "stats");
+    const ownToo = await tearOff(handle, own, "poi");
+    const theirs = await tearOff(handle, colonize, "galaxy");
+    main.close();
+    expect([own, ownToo, colonize, trader, theirs].map((w) => w.destroyed)).toEqual([true, true, false, false, false]);
+    // All three come back with the next app window.
+    expect([...(states().tabWindows as string[])].sort()).toEqual([own, ownToo, theirs].map(keyOf).sort());
+    theirs.close();
+    expect([...(states().tabWindows as string[])].sort()).toEqual([own, ownToo].map(keyOf).sort());
+    const before = FakeWindow.made.length;
+    tw.attachMain(new FakeWindow({}));
+    tw.restore();
+    expect(FakeWindow.made.slice(before + 1).map(keyOf).sort()).toEqual([own, ownToo].map(keyOf).sort());
+  });
+
+  it("goes on remembering torn-off windows after the app window's close was called off", async () => {
+    const { main, handle, states } = setup();
+    const first = await tearOff(handle, main, "stats");
+    main.emit("close"); // the question came up, and the answer was Cancel: no "closed" follows
+    first.close();
+    expect(states().tabWindows).toEqual([]);
+    const second = await tearOff(handle, main, "galaxy");
+    expect(states().tabWindows).toEqual([keyOf(second)]);
+  });
+
+  it("a tab dragged out of Colonize, with the app window not opened yet, keeps the windows from last time", async () => {
+    const { tw, main, handle, states } = setup({ tabWindows: ["wlast1", "trader", "wlast2"] }, false);
+    const colonize = new FakeWindow({});
+    tw.attachColonize(colonize);
+    const torn = await tearOff(handle, colonize, "galaxy");
+    expect(states().tabWindows).toEqual(["wlast1", "wlast2", keyOf(torn)]);
+    tw.attachMain(main);
+    tw.restore();
+    expect(FakeWindow.made.slice(-2).map(keyOf)).toEqual(["wlast1", "wlast2"]);
+  });
+
+  it("quitting keeps the list, whichever window closes first", async () => {
+    const { tw, main, handle, states } = setup();
+    const own = await tearOff(handle, main, "stats");
+    tw.freeze();
+    own.close();
+    main.close();
+    expect(states().tabWindows).toEqual([keyOf(own)]);
   });
 
   // Review 2026-11-10 D4 / D6: a detached window gets the app window's links and navigation guard; the tab channels

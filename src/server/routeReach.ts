@@ -19,6 +19,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // routes/galaxyRoutes.ts
   "GET /api/galaxy/layers": "lan",
   // routes/galaxyDataRoutes.ts
+  "GET /api/galaxy/map-data": "lan",
   "GET /api/galaxy/points": "lan",
   "GET /api/galaxy/traits": "lan",
   "GET /api/galaxy/star-classes": "lan",
@@ -332,6 +333,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // routes/exoDataRoutes.ts
   "POST /api/exo-data-alerts/fix": "pc",
   // routes/hudRoutes.ts
+  "GET /api/hud-read": "pc",
   "POST /api/hud-pitch": "pc",
   "POST /api/hud-target-distance": "pc",
   "GET /api/hud/next-dice": "lan", // the Next jump HUD's info grid; the phone's HUD asks too

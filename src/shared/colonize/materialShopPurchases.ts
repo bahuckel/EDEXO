@@ -1,5 +1,4 @@
 import { commodityNeedMatchesLabel } from "./commodityKey";
-import { enrichMaterialListingsGalaxyLy } from "./galaxyDistanceTargets";
 import { isConstructionDepotStation, type ConstructionDepotRef } from "./constructionDepot";
 import type { MaterialBuyListing, MaterialBuyStationHit } from "./materialBuyIndexTypes";
 import { bestGalaxyLyFromSites, isKnownLy, type Ly } from "./systemDistanceLy";
@@ -203,10 +202,7 @@ export type FinalizeMaterialBuyListingsArgs = {
   distanceMap?: Record<string, number>;
 };
 
-/**
- * Purchase history → galaxy 3D Ly from construction site.
- * Always run this instead of piecemeal enrich calls.
- */
+/** Purchase history. The plan then sets each seller's Ly from the sites that need it (enrichMaterialListingsGalaxyLy). */
 export function finalizeMaterialBuyListings(args: FinalizeMaterialBuyListingsArgs): MaterialBuyListing[] {
   const sites = (args.constructionSites ?? (args.constructionSite ? [args.constructionSite] : []))
     .map((s) => s.trim())
@@ -214,7 +210,7 @@ export function finalizeMaterialBuyListings(args: FinalizeMaterialBuyListingsArg
   const site = sites[0] ?? "";
   const distanceMap = args.distanceMap ?? {};
   const depots = args.depots ?? [];
-  let out = enrichMaterialListingsFromShopPurchases(
+  return enrichMaterialListingsFromShopPurchases(
     args.listings,
     args.shopHistory,
     depots,
@@ -222,8 +218,4 @@ export function finalizeMaterialBuyListings(args: FinalizeMaterialBuyListingsArg
     distanceMap,
     sites,
   );
-  if (site && Object.keys(distanceMap).length) {
-    out = enrichMaterialListingsGalaxyLy(out, site, distanceMap, args.shopHistory);
-  }
-  return out;
 }

@@ -2,7 +2,7 @@
  * When backups run (src/server/backupService.ts): a minute after Shutdown, every N hours, after a
  * crash once the journal is quiet and the game is gone, and never two at once.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -139,6 +139,28 @@ describe("restore logs from backup (plan-1.4.6 §59)", () => {
     const r = await svc.restoreMissingLogs(false);
     expect(r).toMatchObject({ backup: before.file, logs: { written: 3 } });
     expect(old.every((n) => existsSync(path.join(journals, n)))).toBe(true);
+  });
+
+  it("in a folder shared with another PC, this PC's own backups come first, and the other's do not count as its last", async () => {
+    const laptop = setup();
+    const desk = setup();
+    desk.svc.setSettings({ folder: laptop.out });
+    const mine = await laptop.svc.runNow("test");
+    for (const n of ["Journal.2026-09-20T100000.01.log", "Journal.2026-09-21T100000.01.log"]) writeFileSync(path.join(desk.journals, n), "{}\n");
+    desk.advance(3_600_000);
+    const theirs = await desk.svc.runNow("test");
+    const lost = path.join(laptop.journals, "Journal.2026-09-29T100000.01.log");
+    rmSync(lost);
+    expect(await laptop.svc.restoreMissingLogs(false)).toMatchObject({ backup: mine.file, logs: { written: 1 } });
+    expect(existsSync(lost)).toBe(true);
+    // A start later: the newest in the folder is the other PC's, this one's last backup is its own.
+    laptop.svc.setSettings({ folder: desk.out });
+    laptop.svc.setSettings({ folder: laptop.out });
+    expect((await laptop.svc.status()).last?.file).toBe(mine.file);
+    // A PC set up again has a new id: the backups from before are still found.
+    rmSync(path.join(laptop.root, "app", "edexo-backup-pc.json"));
+    for (const n of readdirSync(laptop.journals)) rmSync(path.join(laptop.journals, n));
+    expect(await laptop.svc.restoreMissingLogs(true)).toMatchObject({ backup: theirs.file, logs: { written: 3 } });
   });
 
   it("says so when there is no backup yet", async () => {

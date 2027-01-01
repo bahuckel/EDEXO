@@ -13,14 +13,17 @@ import {
 import { SectorMapCell, SectorSystem, cellTotals, systemTotals } from "@shared/sectorMapFile.js";
 import { useEffect, useMemo, useState } from "react";
 
-export function SectorReadout({ cell, taxon }: { cell: SectorMapCell | null; taxon: string }) {
+/** What the map is filtered by, as GalaxySectorMap.tsx has it: undefined is no filter, an empty set shows nothing. */
+type FilterTaxa = ReadonlySet<string> | undefined;
+
+export function SectorReadout({ cell, taxa }: { cell: SectorMapCell | null; taxa: FilterTaxa }) {
   if (!cell) {
     return (
       <p className="galaxy-map__readout galaxy-map__readout--empty">Hover a sector, or search for one.</p>
     );
   }
-  const totals = cellTotals(cell, taxon || undefined);
-  const matching = Object.entries(cell.taxa).filter(([t]) => !taxon || t === taxon);
+  const totals = cellTotals(cell, taxa);
+  const matching = Object.entries(cell.taxa).filter(([t]) => !taxa || taxa.has(t));
   const rows = matching
     .map(([t, v]) => ({ taxon: t, confirmed: v[0] ?? 0, genus: v[1] ?? 0, signal: v[2] ?? 0 }))
     .sort((a, b) => b.confirmed + b.genus + b.signal - (a.confirmed + a.genus + a.signal))
@@ -64,12 +67,12 @@ export function SectorReadout({ cell, taxon }: { cell: SectorMapCell | null; tax
  */
 export function SectorSystems({
   cell,
-  taxon,
+  taxa,
   commander,
   onClose,
 }: {
   cell: SectorMapCell;
-  taxon: string;
+  taxa: FilterTaxa;
   /** The ship, when it is inside *this* cell. Null otherwise — the caller decides. */
   commander: CommanderCell | null;
   onClose: () => void;
@@ -107,9 +110,9 @@ export function SectorSystems({
   const shown = useMemo(() => {
     if (!systems) return [];
     return systems
-      .map((s) => ({ system: s, totals: systemTotals(s, taxon || undefined) }))
+      .map((s) => ({ system: s, totals: systemTotals(s, taxa) }))
       .filter((r) => r.totals.bodies > 0);
-  }, [systems, taxon]);
+  }, [systems, taxa]);
 
   const bounds = useMemo(() => {
     const xs = shown.map((r) => r.system.x);
@@ -152,7 +155,7 @@ export function SectorSystems({
       {!systems && !error ? <p className="galaxy-map__more">Loading systems…</p> : null}
 
       {systems && shown.length === 0 ? (
-        <p className="galaxy-map__more">No systems here for that selection{taxon ? ` (${taxon})` : ""}.</p>
+        <p className="galaxy-map__more">No systems here for that selection{taxa?.size === 1 ? ` (${[...taxa][0]})` : ""}.</p>
       ) : null}
 
       {/*
@@ -219,7 +222,7 @@ ${evidenceSummary(totals)}`}</title>
               </g>
             ) : null}
           </svg>
-          <SystemReadout system={hover ?? pinned} taxon={taxon} pinned={pinned !== null && !hover} />
+          <SystemReadout system={hover ?? pinned} taxa={taxa} pinned={pinned !== null && !hover} />
         </>
       ) : null}
     </section>
@@ -237,11 +240,11 @@ ${evidenceSummary(totals)}`}</title>
  */
 function SystemReadout({
   system,
-  taxon,
+  taxa,
   pinned,
 }: {
   system: SectorSystem | null;
-  taxon: string;
+  taxa: FilterTaxa;
   pinned: boolean;
 }) {
   if (!system) {
@@ -253,7 +256,7 @@ function SystemReadout({
   }
 
   const bodies = (system.bodies ?? []).filter(
-    (b) => !taxon || b.species.includes(taxon) || b.genuses.includes(taxon) || taxon === "*",
+    (b) => !taxa || [...b.species, ...b.genuses].some((t) => taxa.has(t)),
   );
 
   return (

@@ -22,6 +22,7 @@ import type { RegionalRarity } from "../shared/speciesRarity.js";
 import type { EstimatedSurfaceTempBand, PlanetScan, SpeciesMatchContext } from "../shared/types.js";
 import type { EncyclopediaCardVerdict } from "../shared/speciesSpawnConditionCards.js";
 import type {
+  HudReadDTO,
   AchievementDetailDTO,
   AchievementsDTO,
   AppSnapshot,
@@ -186,6 +187,8 @@ export interface HttpServerOptions {
   markWhatsNewSeen?: () => void;
   /** For GET /api/hud-dll: what the DLL's update by itself has to tell about a game folder (hudDllAutoUpdate.ts). */
   hudDllAuto?: (folder: HudDllFolderDTO) => HudDllAutoDTO | null;
+  /** For GET /api/hud-read: the numbers on the game's HUD through EDEXO's DLL (hudRead.ts). */
+  hudReadNow?: () => HudReadDTO;
   /** The launcher's Uninstall took the DLL out of this game folder: the update by itself forgets it. */
   hudDllUninstalled?: (dir: string) => void;
   /** The game's graphics beyond its menu, and the copies of its settings (gameSettings.ts). */
@@ -281,8 +284,8 @@ export interface HttpServerOptions {
   setCollectionFocus?: (raw: unknown) => CollectionFocusConfig;
   /** POST /api/settings/exo-filter — the exobiology filter (shared/exoFilter.ts); returns it as stored. */
   setExoFilter?: (raw: unknown) => ExoFilter;
-  /** POST /api/settings/body-sort — `{ mode?, route? }`, the order under "BODY" (shared/bodySort.ts); true when it changed. */
-  setBodySort?: (raw: { mode?: unknown; route?: unknown }) => boolean;
+  /** POST /api/settings/body-sort — `{ mode?, route?, ifUnset? }`, the order under "BODY" (shared/bodySort.ts); true when it changed. */
+  setBodySort?: (raw: { mode?: unknown; route?: unknown; ifUnset?: boolean }) => boolean;
   setIncludeExplorationScanData?: (value: boolean) => void;
   /** POST /api/settings/pranav-antal-bonus — `{ value: boolean }`. */
   setPranavAntalBonus?: (value: boolean) => void;

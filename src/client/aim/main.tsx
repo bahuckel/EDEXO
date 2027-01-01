@@ -4,12 +4,15 @@
  * (electron/aimWindow.cjs), fed by the HUD's own socket: the radar's frame (exoMinimap) at the Status.json rate.
  * The maths is project.ts. Later (owner): the hexagon holds a per-genus outline, animated open. With the launcher's
  * pitch reader on, this page also reads the HUD's pitch off the screen while there are plants to point at
- * (pitchCapture.ts): local only. With the launcher's distance reader on, it reads the target's distance in supercruise
+ * (pitchCapture.ts): local only. With "through EDEXO's DLL" on, the server reads it from the game itself
+ * (server/hudRead.ts) and sends each reading here; those go before the page's own. With the launcher's distance reader
+ * on, it reads the target's distance in supercruise
  * for the Scan route (useDistanceReader.ts); opened for that alone (`?marks=0`, aimWindow.cjs), it draws nothing.
  */
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { ExoMinimapDTO } from "@shared/types";
+import { steadyPitch } from "@shared/steadyReadings";
+import type { ExoMinimapDTO, HudPitchFrameDTO } from "@shared/types";
 import { glidedMap, nextGlide, type GlideState } from "./glide";
 import { openMark, projectMarks, viewOf, type ScreenMark, type View } from "./project";
 import { startPitchCapture, type PitchCapture, type PitchRead } from "./pitchCapture";
@@ -47,6 +50,7 @@ function useMinimap(): {
   readDistance: boolean;
   look: "default" | "xml";
   caps: boolean;
+  fromDll: ReaderState | null;
 } {
   const [glide, setGlide] = useState<GlideState | null>(null);
   const [reader, setReader] = useState(false);
@@ -55,7 +59,19 @@ function useMinimap(): {
   // The launcher's HUD colours choice for the pitch reader (default, or the XML's matrix).
   const [look, setLook] = useState<"default" | "xml">("default");
   const [caps, setCaps] = useState(true);
+  // The pitch as the server reads it through EDEXO's DLL, each as it comes; null while none does.
+  const [fromDll, setFromDll] = useState<ReaderState | null>(null);
   useEffect(() => {
+    const steady = steadyPitch<PitchRead>();
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    const dllRead = (r: HudPitchFrameDTO | null) => {
+      const now = Date.now();
+      steady.take(r, now);
+      // Nothing more from there (the option off, the game closed): the page's own reader again.
+      clearTimeout(quiet);
+      quiet = setTimeout(() => setFromDll(null), HOLD_FRESH_MS);
+      setFromDll(readState(steady.last, now));
+    };
     let ws: WebSocket | null = null;
     let retry = 1000;
     let stopped = false;
@@ -64,11 +80,13 @@ function useMinimap(): {
       ws = new WebSocket(`${proto}//${location.host || "127.0.0.1:7111"}/ws?channel=hud`);
       ws.onopen = () => {
         retry = 1000;
-        ws?.send(JSON.stringify({ type: "hello", channel: "hud" }));
+        ws?.send(JSON.stringify({ type: "hello", channel: "hud", ...(MARKS ? { reads: true } : {}) }));
       };
       ws.onmessage = (ev) => {
         try {
-          const msg = JSON.parse(String(ev.data)) as {
+          const any = JSON.parse(String(ev.data)) as { type?: string; payload?: unknown };
+          if (any.type === "hudPitch") return dllRead((any.payload as HudPitchFrameDTO | null) ?? null);
+          const msg = any as {
             type?: string;
             payload?: {
               exoMinimap?: MiniMap;
@@ -102,10 +120,11 @@ function useMinimap(): {
     connect();
     return () => {
       stopped = true;
+      clearTimeout(quiet);
       ws?.close();
     };
   }, []);
-  return { glide, reader, distance, readDistance, look, caps };
+  return { glide, reader, distance, readDistance, look, caps, fromDll };
 }
 
 /** Re-render four times a second while the marks glide between Status.json writes (glide.ts). */
@@ -130,6 +149,18 @@ type ReaderState =
   | { kind: "read"; pitchDeg: number | null; headingDeg: number | null; last: (PitchRead & { atMs: number }) | null; heldMs: number };
 
 /**
+ * Held: the last good pitch stays until the next good one, however long; dropped after 3 s it put the marks on a level
+ * nose, off the bottom of the screen. Only the heading goes back to Status.json's after that (Aim).
+ */
+const readState = (last: (PitchRead & { atMs: number }) | null, now: number): ReaderState => ({
+  kind: "read",
+  pitchDeg: last?.pitchDeg ?? null,
+  headingDeg: last?.headingDeg ?? null,
+  last,
+  heldMs: last ? now - last.atMs : 0,
+});
+
+/**
  * The pitch reader running while it is wanted: switched on in the launcher and a composition-scanned plant on the
  * planet underfoot or flown over. Stops 10 s after it is no longer wanted, so a moment without a frame does not
  * restart the capture.
@@ -141,34 +172,13 @@ function usePitchReader(wanted: boolean): ReaderState {
   want.current = wanted;
   const [state, setState] = useState<ReaderState>({ kind: "off" });
   useEffect(() => {
-    /*
-      Steady (owner, 2026-11-04: the dot "teleports away as soon as the reader has trouble reading the numbers"): a frame
-      not read keeps the last good reading; a reading that jumps more than 4 deg of pitch or 6 of heading from the last
-      within a second is held until the next one agrees with it (a misread digit, 0 for 8, is one frame, a turn is not);
-      a heading not read keeps the last one.
-      Held (owner, 2026-11-04: "as soon as it cant read the numbers, the marker gets teleported outside of the screen"):
-      the last good pitch stays until the next good one, however long; dropping it after 3 s put the marks on a level
-      nose, off the bottom of the screen. Only the heading goes back to Status.json's after 3 s (main.tsx Aim).
-    */
-    let accepted: (PitchRead & { atMs: number }) | null = null;
-    let pending: PitchRead | null = null;
-    const turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
-    const jumped = (a: PitchRead, b: PitchRead) =>
-      Math.abs(a.pitchDeg - b.pitchDeg) > 4 || (a.headingDeg != null && b.headingDeg != null && turn(a.headingDeg, b.headingDeg) > 6);
+    const steady = steadyPitch<PitchRead>();
     const post = (raw: PitchRead | null) => {
       const now = Date.now();
-      let r = raw;
-      if (r && accepted && r.headingDeg == null && now - accepted.atMs < 3000) r = { ...r, headingDeg: accepted.headingDeg };
-      if (r && accepted && now - accepted.atMs < 1000 && jumped(r, accepted)) {
-        const confirmed = pending && !jumped(r, pending);
-        pending = confirmed ? null : r;
-        if (!confirmed) r = null;
-      } else pending = null;
-      if (r) accepted = { ...r, atMs: now };
-      const heldMs = accepted ? now - accepted.atMs : 0;
-      setState({ kind: "read", pitchDeg: accepted?.pitchDeg ?? null, headingDeg: accepted?.headingDeg ?? null, last: accepted, heldMs });
+      const r = steady.take(raw, now);
+      setState(readState(steady.last, now));
       if (r) {
-        const body = { pitchDeg: r.pitchDeg, rollDeg: r.rollDeg };
+        const body = { pitchDeg: r.pitchDeg, rollDeg: r.rollDeg, headingDeg: r.headingDeg };
         void sendJson("/api/hud-pitch", body).catch(() => {});
       }
     };
@@ -351,7 +361,12 @@ function Aim() {
   useDistanceReader(!DEMO && live.distance && live.readDistance);
   const map = !MARKS ? null : (DEMO ?? glidedMap(live.glide, Date.now()));
   // Near a planet in the ship (the first scan needs the pitch too, before there is any mark).
-  const reader = usePitchReader(MARKS && !DEMO && live.reader && live.glide?.map.altitudeM != null);
+  const near = MARKS && !DEMO && live.glide?.map.altitudeM != null;
+  // The screen's own runs on beside the DLL's while both are on, so the launcher can show the two next to each other.
+  const fromScreen = usePitchReader(near && live.reader);
+  // It also stands in while the DLL's pictures come with no pitch to be read in them.
+  const readNow = (s: ReaderState) => s.kind === "read" && !!s.last && Date.now() - s.last.atMs < HOLD_FRESH_MS;
+  const reader = near && live.fromDll && (readNow(live.fromDll) || !readNow(fromScreen)) ? live.fromDll : fromScreen;
   const { view: baseView, matrix, colour: xmlColour, managed } = useView();
   // What the readers can do with the launcher's HUD colours choice (owner 2026-11-06: default, the XML, or EDHM).
   const colour = useHudLook(managed ? "xml" : live.look, matrix, xmlColour);

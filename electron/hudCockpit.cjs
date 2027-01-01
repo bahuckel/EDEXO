@@ -5,10 +5,10 @@
   The HUD in the cockpit (spec-hud-float-14122026 §13, step 3; ships from 1.4.8, plan-1.4.8 item 17).
 
   edexo_hud.dll (native/edexo-hud) sits in the game's d3d11 chain and draws a picture into a cockpit panel's own
-  surface, so it rides the cockpit as the game's panels do. With `image = live` in its settings file it takes that
-  picture from here: EDEXO's own HUD page, the same page and theme as the overlay windows, drawn off screen, each frame
-  sent down a local pipe. Nothing runs while the settings file does not say `live` (checked every few seconds), and
-  nothing is read from the game: the pipe only carries pictures out.
+  surface, so it rides the cockpit as the game's panels do; on foot, where there is none, flat on the screen. With
+  `image = live` in its settings file it takes that picture from here: EDEXO's own HUD page, the same page and theme as
+  the overlay windows, drawn off screen, each frame sent down a local pipe. Nothing runs while the settings file does not
+  say `live` (checked every few seconds), and nothing is read from the game: the pipe only carries pictures out.
 
   Frame on the pipe: a 24-byte header (magic "EDXH", version 1, width, height, flags, byte count; little endian), then
   width x height BGRA pixels, alpha premultiplied (Chromium's off-screen frames). HUD slots (owner, 2026-12-15): each
@@ -27,7 +27,25 @@ const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { HUD_MERGED_PAGE, HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH, hudSectionsOf } = require("./hudGeometry.cjs");
-const { PLACE_KEYS, placeIn, slotsInScanner, ownText, ownFrom, isForScanner, isHidden, isShown } = require("./hudScannerSlots.cjs");
+const { MAX_SLOTS, ON_SCREEN, PLACE_KEYS, placeIn, slotsAt, ownText, ownFrom, hasOwn, isHidden, isShown } = require("./hudSlotPlaces.cjs");
+const {
+  CSS_WIDTH,
+  CSS_HEIGHT,
+  ZOOM,
+  MAX_SIDE,
+  DETAIL_DEFAULT,
+  DETAILS,
+  MEASURE_PAGE,
+  cockpitWindowSize,
+  pageFits,
+  pageWide,
+  steadyZoom,
+  steadyTall,
+  pageMaxHeight,
+  zoomThatFits,
+  readSeenWidths,
+  readSeenTall,
+} = require("./hudPageSize.cjs");
 const { writeFileAtomic } = require("./atomicWrite.cjs");
 
 const PIPE_NAME = "\\\\.\\pipe\\edexo-hud";
@@ -53,10 +71,6 @@ const HELLO_MAGIC = 0x43584445; // "EDXC": the DLL's hello
 const HELLO_BYTES = 8;
 /** How often the settings file is looked at (a changed `image` line starts or stops the feed). */
 const CHECK_MS = 3000;
-/** The page's own width (the overlay's), drawn 1.5 times over so the cockpit copy stays sharp. */
-const CSS_WIDTH = 404;
-const CSS_HEIGHT = 667;
-const ZOOM = 1.5;
 const FRAME_RATE = 30;
 /** How often a second the DLL moves the radar's sweep on: however fast the game runs, never more. */
 const SWEEP_RATE = 30;
@@ -74,9 +88,8 @@ const LOAD_MS = 15_000;
 /** After that process went away, its pages wait this long: a page that brings it down does not do so every few seconds. */
 const GONE_REST_MS = 30_000;
 /*
-  The page's own size, as the overlay windows get it (owner, 2026-12-14: "HUD OVERLAY BY EDEXO part is also not
-  visible even on max height limit": the page was cut at a fixed 667 css px). Its height follows the content, its width
-  the HUD's Size setting (the windows widen by it too); looked at once a second.
+  The page's own size, as the overlay windows get it, or a long page would be cut. Its height follows the content, its
+  width the HUD's Size setting (the windows widen by it too); looked at once a second.
 */
 const FIT_MS = 1000;
 /*
@@ -95,167 +108,8 @@ const MEASURED_MS = 2000;
 const HOLD_MOST_MS = 5000;
 /** Places whose measurements are kept: a ship's profile and a scanner's, back and forth. */
 const MOST_PLACES = 60;
-const MAX_CSS_HEIGHT = 3000;
-/** The largest side of a picture the DLL takes (overlay.cpp): on a larger one it hangs up, and every slot's HUD goes. */
-const MAX_SIDE = 4096;
 /**
- * The page's content height and HUD size (theme.ts puts the size on the root's font size, in %), the size of its window as
- * it sees it, whether it has the game's data, and whether something in it is still moving to its place (the distance
- * tracker folds away for half a second after loading; what blinks on and on does not count).
- */
-const MEASURE_PAGE = `(() => {
-  const s = document.querySelector(".shell");
-  if (!s) return null;
-  const sc = parseFloat(document.documentElement.style.fontSize) / 100;
-  const data = !!(window.HUD && window.HUD.lastSnapshot);
-  const moving = document.getAnimations().some((a) => a.playState === "running" && a.effect && a.effect.getTiming().iterations !== Infinity);
-  return { h: Math.ceil(s.getBoundingClientRect().height) + 2, sc: sc > 0 ? sc : 1, w: innerWidth, wh: innerHeight, data, moving };
-})()`;
-
-/** The page's HUD size as measured (`sc`), within what theme.ts allows. @param {unknown} sc */
-function pageScale(sc) {
-  const n = Number(sc);
-  return Number.isFinite(n) && n > 0 ? Math.min(2, Math.max(0.5, n)) : 1;
-}
-
-/**
- * The off-screen window's size for a page measured as `m` (device pixels: css px times the page zoom).
- * @param {{ h?: unknown, sc?: unknown } | null | undefined} m
- * @param {number} [zoom] the slot's page zoom (slotZoom), 1.5 until the DLL has measured the slot
- * @returns {{ width: number, height: number } | null}
- */
-function cockpitWindowSize(m, zoom = ZOOM) {
-  const h = Number(m && m.h);
-  if (!Number.isFinite(h) || h <= 0) return null;
-  return {
-    width: Math.min(MAX_SIDE, Math.round(CSS_WIDTH * pageScale(m && m.sc) * zoom)),
-    height: Math.min(MAX_SIDE, Math.round(pageHeight(h) * zoom)),
-  };
-}
-
-/**
- * The page as asked for: the game's data is in it, nothing moves, and its zoom and its window's size have both arrived.
- * @param {{ h?: unknown, sc?: unknown, w?: unknown, wh?: unknown, data?: unknown, moving?: unknown } | null | undefined} m
- */
-function pageFits(m) {
-  if (!m || m.data !== true || m.moving) return false;
-  return pageWide(m) && Math.abs(Number(m.wh) - pageHeight(Number(m.h))) <= 6;
-}
-/** Laid out as wide as a page is: at another zoom than its window's the text is drawn too small, or cut. @param {{ sc?: unknown, w?: unknown }} m */
-function pageWide(m) {
-  return Math.abs(Number(m.w) - CSS_WIDTH * pageScale(m.sc)) <= 3;
-}
-
-/** A page's content height as drawn. @param {number} h */
-function pageHeight(h) {
-  return Math.min(MAX_CSS_HEIGHT, Math.max(40, h));
-}
-
-/*
-  A texel per screen pixel (owner 2026-12-15: the d3d11 HUD far softer than the Electron one; its picture was 970 px
-  shown ~530 px wide, shrunk through mips). edexo_hud.dll measures how wide each slot shows (an occlusion query, its
-  turn allowed for) and writes `slotK = <px>` to edexo_hud.seen beside its settings; each slot's page is drawn at the
-  zoom that makes its picture that wide, so Chromium draws the text at the size it is seen.
-*/
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 3;
-/*
-  Steady (owner 2026-12-15: "the entire HUD jumps once every few seconds"; his log: 65 zoom changes in 5 minutes,
-  0.5x to 1.16x, each one a new page size and a new picture in the DLL). The measured width follows the view: smaller
-  when he looks away (the panel partly off screen is not counted) or sits back. So a slot is drawn for the largest width
-  of the last minute, grows only when that is 15 % more for 3 s running, and shrinks only once a whole minute was 15 %
-  smaller.
-*/
-const HOLD_MS = 60_000;
-const ZOOM_BAND = 0.15;
-const GROW_TICKS = 3;
-/**
- * The picture drawn this much wider than it shows (owner 2026-12-15: "numbers misaligned, some higher others lower": the
- * slot shows at a slant, and crisp text one texel per pixel steps along a slanted line). 1 = sharpest; more = smoother
- * and softer. The d3d11 Look's Detail.
- */
-const DETAIL_DEFAULT = 2; // owner 2026-12-18: "1.25 good but best at 2.0"
-const DETAILS = [1, 1.25, 1.5, 2];
-
-/**
- * One slot's zoom, steadied (see HOLD_MS): `st` keeps the widths seen in the last minute, the zoom in use and how long a
- * bigger one has been wanted. Returns the new zoom when it should change, else null.
- * @param {{ seen: { t: number, w: number }[], zoom: number | null, grow: number }} st
- * @param {number | undefined} width  the DLL's latest measurement (px on screen)
- * @param {unknown} sc  the page's HUD size
- * @param {number} detail
- * @param {number} now
- * @returns {number | null}
- */
-function steadyZoom(st, width, sc, detail, now) {
-  if (width && width > 0) st.seen.push({ t: now, w: width });
-  st.seen = st.seen.filter((e) => now - e.t <= HOLD_MS);
-  if (!st.seen.length) return null;
-  const most = Math.max(...st.seen.map((e) => e.w));
-  const z = slotZoom(Math.round((most * detail) / 8) * 8, sc);
-  if (!z) return null;
-  if (st.zoom == null) {
-    st.zoom = z;
-    st.grow = 0;
-    return z;
-  }
-  if (z > st.zoom * (1 + ZOOM_BAND)) {
-    if (++st.grow < GROW_TICKS) return null;
-  } else if (!(z < st.zoom / (1 + ZOOM_BAND))) {
-    st.grow = 0;
-    return null;
-  }
-  st.zoom = z;
-  st.grow = 0;
-  return z;
-}
-
-/*
-  No list past the edge of the screen (owner, 2026-12-23: "HUD goes outside of the screen"). The DLL also measures how
-  tall each slot can be before it leaves the screen, by its width (`slotK.tall`, in thousandths); the page is told and
-  shows fewer rows (src/client/hud/fitRows.ts). Where that edge lies moves as he looks around, so the middle value of the
-  last minute counts, and only a real change of it moves the list.
-*/
-/** Under the edge: the DLL writes a new measurement only once it has moved by 4 %. */
-const TALL_ROOM = 0.96;
-/**
- * @param {{ seen: { t: number, r: number }[], use: number | null }} st
- * @param {number | undefined} ratio  the DLL's latest measurement (height by width)
- * @param {number} now
- * @returns {number | null} the ratio to keep to; null until something was measured
- */
-function steadyTall(st, ratio, now) {
-  if (ratio && ratio > 0) st.seen.push({ t: now, r: ratio });
-  st.seen = st.seen.filter((e) => now - e.t <= HOLD_MS);
-  if (!st.seen.length) return st.use;
-  const sorted = st.seen.map((e) => e.r).sort((a, b) => a - b);
-  const mid = /** @type {number} */ (sorted[Math.floor((sorted.length - 1) / 2)]);
-  if (st.use == null || mid < st.use * 0.99 || mid > st.use * 1.08) st.use = mid;
-  return st.use;
-}
-
-/** The page's greatest height (css px at HUD size 1) in a slot that can be `ratio` times as tall as wide. @param {number} ratio */
-function pageMaxHeight(ratio) {
-  return Math.max(80, Math.min(MAX_CSS_HEIGHT, Math.floor(ratio * CSS_WIDTH * TALL_ROOM)) - 2);
-}
-
-/**
- * The zoom a page is drawn at: the slot's (steadyZoom), smaller when the page is so tall that its picture would pass
- * MAX_SIDE. In tenths, and back up only for ZOOM_BAND more, so a line coming or going does not redraw it at a new size.
- * @param {number} wanted  the slot's zoom
- * @param {unknown} h  the page's content height
- * @param {number} current  the zoom in use; 0 when the slot's own has just changed, which is taken as it is
- */
-function zoomThatFits(wanted, h, current) {
-  const n = Number(h);
-  const most = n > 0 ? Math.floor((MAX_SIDE / pageHeight(n)) * 10) / 10 : Infinity;
-  const z = Math.min(wanted, most);
-  return z > current && z <= current * (1 + ZOOM_BAND) ? current : z;
-}
-
-/**
- * The d3d11 HUD's own Look (owner 2026-12-15: "the electron controls are also affecting all of the d3d11 panels"):
- * one set for every slot, in the shape of the launcher's HUD settings (theme.ts serverPref reads it over them), kept
+ * The d3d11 HUD's own Look, apart from that of the HUD over the game: one set for every slot, in the shape of the launcher's HUD settings (theme.ts serverPref reads it over them), kept
  * only what is valid. Not in the DLL's file: the launcher keeps it and hands it over at start and on each change.
  * @typedef {{ theme?: { preset?: string, accent?: string, text?: string }, opacity?: number,
  *   compact?: boolean, caps?: boolean, hudType?: string, credit?: string, detail?: number }} CockpitLook
@@ -289,40 +143,6 @@ function cleanCockpitLook(o) {
   if (v.credit === "off" || v.credit === "top" || v.credit === "bottom") out.credit = v.credit;
   if (typeof v.detail === "number" && DETAILS.includes(v.detail)) out.detail = v.detail;
   return out;
-}
-
-/** `slotK = <px>` lines -> slot index (0-based) -> width. @param {string} text */
-function readSeenWidths(text) {
-  return readSeen(text, /^\s*slot(\d+)\s*=\s*(\d+)\s*$/);
-}
-
-/** `slotK.tall = <thousandths>` lines -> slot index (0-based) -> height by width. @param {string} text */
-function readSeenTall(text) {
-  return new Map([...readSeen(text, /^\s*slot(\d+)\.tall\s*=\s*(\d+)\s*$/)].map(([k, v]) => [k, v / 1000]));
-}
-
-/** @param {string} text @param {RegExp} form */
-function readSeen(text, form) {
-  /** @type {Map<number, number>} */
-  const out = new Map();
-  for (const line of String(text || "").split(/\r?\n/)) {
-    const m = form.exec(line);
-    if (!m) continue;
-    const k = Number(m[1]) - 1;
-    const w = Number(m[2]);
-    if (k >= 0 && k < MAX_SLOTS && w > 0) out.set(k, w);
-  }
-  return out;
-}
-
-/**
- * The page zoom that draws a page of HUD size `sc` `width` device pixels wide (two decimals), or null without a width.
- * @param {number | undefined} width @param {unknown} sc
- */
-function slotZoom(width, sc) {
-  if (!width || !(width > 0)) return null;
-  const z = width / (CSS_WIDTH * pageScale(sc));
-  return Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z)) * 100) / 100;
 }
 
 /**
@@ -471,8 +291,7 @@ function iniValues(text) {
 
 /** @typedef {CockpitHudSettings} CockpitSettings  the cockpit HUD's settings, as the launcher's d3d11 tab shows them */
 
-const MAX_SLOTS = 8;
-const COCKPIT_SURFACES = ["2048x1280", "1024x1534", "2200x1800", "3072x660"];
+const COCKPIT_SURFACES = ["2048x1280", "1024x1534", "2200x1800", "3072x660", ON_SCREEN];
 
 /** @type {Readonly<CockpitSlot>} */
 const SLOT_DEFAULTS = Object.freeze({
@@ -539,13 +358,17 @@ function cleanSections(v) {
 function cleanSlot(patch, base) {
   const p = patch && typeof patch === "object" ? patch : {};
   const has = (/** @type {string} */ k) => Object.prototype.hasOwnProperty.call(p, k);
+  const surface = has("surface") && COCKPIT_SURFACES.includes(String(p.surface)) ? String(p.surface) : base.surface;
+  // on the screen x and y go from edge to edge (overlay.cpp SpotOf); on a panel a slot can be beside it
+  const flat = surface === ON_SCREEN;
+  const [lo, hi, widest, tallest] = flat ? [0, 1, 1, 1] : [-4, 5, 3, 5];
   return {
     sections: has("sections") ? cleanSections(p.sections) : [...base.sections],
-    surface: has("surface") && COCKPIT_SURFACES.includes(String(p.surface)) ? String(p.surface) : base.surface,
-    x: has("x") ? clampNumber(p.x, -4, 5, base.x) : base.x,
-    y: has("y") ? clampNumber(p.y, -4, 5, base.y) : base.y,
-    width: has("width") ? clampNumber(p.width, 0.02, 3, base.width) : base.width,
-    height: has("height") ? clampNumber(p.height, 0.02, 5, base.height) : base.height,
+    surface,
+    x: clampNumber(has("x") ? p.x : base.x, lo, hi, base.x),
+    y: clampNumber(has("y") ? p.y : base.y, lo, flat ? 0.95 : hi, base.y),
+    width: clampNumber(has("width") ? p.width : base.width, 0.02, widest, base.width),
+    height: clampNumber(has("height") ? p.height : base.height, 0.02, tallest, base.height),
     turn: has("turn") ? clampNumber(p.turn, -80, 80, base.turn) : base.turn,
     tiltMode:
       has("tiltMode") && (p.tiltMode === "turn" || p.tiltMode === "slant" || p.tiltMode === "rotate")
@@ -570,8 +393,8 @@ function cleanSlot(patch, base) {
 const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "pitch", "yaw", "roll", "depth", "brightness", "opacity", "shadow", "behind", "hidden"];
 
 /**
- * A new slot beside the last one: its size, look and panels, moved to the left by its width, showing the first
- * section no slot names yet (nor `taken`: what slot 1 shows when it follows the overlay windows).
+ * A new slot beside the last one: its size, look and panels, moved to the left by its width (on the screen to the next
+ * free place from the right, where there is no room left of it), showing the first section no slot names yet (nor `taken`: what slot 1 shows when it follows the overlay windows).
  * @param {CockpitSlot[]} slots @param {string[]} taken
  * @returns {CockpitSlot}
  */
@@ -579,7 +402,14 @@ function newSlot(slots, taken) {
   const last = slots[slots.length - 1] ?? SLOT_DEFAULTS;
   const used = new Set([...taken, ...slots.flatMap((s) => s.sections)]);
   const free = Object.keys(HUD_PATH_BY_SECTION).find((k) => !used.has(k)) ?? "notices";
-  return cleanSlot({ sections: [free], hidden: false, x: Math.round((last.x - last.width - 0.05) * 1000) / 1000 }, { ...last, sections: [] });
+  let x = last.x - last.width - 0.05;
+  if (last.surface === ON_SCREEN && last.width < 1) {
+    // on the screen x is a share of what the HUD leaves free: this clears the last one on every screen from 16:9 up
+    const step = (last.width + 0.02) / (1 - last.width);
+    const open = (/** @type {number} */ at) => at >= 0 && !slots.some((s) => s.surface === ON_SCREEN && Math.abs(s.x - at) < step - 0.005);
+    x = [last.x - step, ...slots.map((_, i) => 1 - i * step)].find(open) ?? last.x - step;
+  }
+  return cleanSlot({ sections: [free], hidden: false, x: Math.round(x * 1000) / 1000 }, { ...last, sections: [] });
 }
 
 /**
@@ -721,9 +551,9 @@ const num = (n) => String(Math.round(n * 1000) / 1000);
  * The DLL's settings file for these settings (the whole file, with its explanations; CRLF, as the DLL writes its own).
  * @param {CockpitSettings} s
  * @param {number | null} [light]  the game's HUD brightness as saved last (gameHudLight.cjs), for `gameLight`; null: not known
- * @param {boolean} [scanner]  the slots as a scanner shows them (slotsInScanner)
+ * @param {import("./hudSlotPlaces.cjs").Where} [where]  the slots as they show there (slotsAt)
  */
-function cockpitIniText(s, light = null, scanner = false) {
+function cockpitIniText(s, light = null, where = "ship") {
   /** The game's own, for every slot; null: each slot's own. */
   const same = s.gameLight && light !== null ? Math.max(DARKEST, AS_THE_GAME * light) : null;
   /** The DLL's turn. @param {CockpitSlot} slot */
@@ -764,8 +594,9 @@ function cockpitIniText(s, light = null, scanner = false) {
     "; place: panel (a panel of ours, placed through the nearest game panel; the rect may go past 0..1) or texture",
     ";   (drawn into the panel's own picture; slot 1 only). colour auto | linear | screen.",
     "; slotmode: 1 draws every HUD slot, 0 slot 1 only. edit: the slot with a green dotted outline (0 none).",
-    "; Slot 1 is the top-level keys, slot K the slotK. ones: surface (which panel surface, by its shape at 4K); rect",
-    ";   x y width height in that surface's units (the HUD keeps its shape from the width, cut at the height); turn,",
+    "; Slot 1 is the top-level keys, slot K the slotK. ones: surface (which panel surface, by its shape at 4K; or screen:",
+    ";   flat on the screen, on foot, x and y from 0 to 1, edge to edge, the width by that of a 16:9 screen); rect x y",
+    ";   width height in that surface's units (the HUD keeps its shape from the width, cut at the height); turn,",
     ";   pitch, roll in degrees (3D rotate; 0 otherwise); depth toward the viewer in the surface's widths; brightness",
     ";   0..2; opacity 0..1; shadow 0..1 (a dark backing behind it, 0 none); behind 1 = behind the game's own HUD",
     ";   (place = panel); sections (EDEXO's pick; slot 1 empty = the open overlays'); tiltmode turn | slant | rotate,",
@@ -777,8 +608,10 @@ function cockpitIniText(s, light = null, scanner = false) {
     "; hidefocus: 1 fades the HUD out while the game shows a panel, a map or a menu (EDEXO's; the DLL skips it).",
     "; gamelight: 1 draws every slot as bright as the game's own HUD is at the moment, brightness where that cannot be",
     ";   told; ownbrightness is the slot's own meanwhile (EDEXO's; the DLL skips it).",
+    "; scanner: 1 while the slots are a scanner's (FSS, DSS): the DLL fades them out as soon as the cockpit is back.",
+    "; where: what the slots are placed for now: ship, foot, suit (on foot with its own profile) or scanner (EDEXO's).",
     "; ownorder: 1 shows each slot's sections in the order they are listed (EDEXO's; the DLL skips it).",
-    "; own: where the slot is outside the scanner that is open now (EDEXO's; the DLL skips it).",
+    "; own: where the slot is set, while it shows elsewhere or not at all (EDEXO's; the DLL skips it).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,
     "image = live",
@@ -790,8 +623,10 @@ function cockpitIniText(s, light = null, scanner = false) {
     `giants = ${s.giants ? 1 : 0}`,
     `hidefocus = ${s.hideFocus ? 1 : 0}`,
     `gamelight = ${s.gameLight ? 1 : 0}`,
+    `scanner = ${where === "scanner" ? 1 : 0}`,
+    `where = ${where}`,
     `ownorder = ${s.ownOrder ? 1 : 0}`,
-    ...(scanner ? slotsInScanner(s) : s.slots).flatMap((slot, i) => slotLines(slot, i === 0 ? "" : `slot${i + 1}.`, s.slots[i] ?? slot)),
+    ...slotsAt(where, s).flatMap((slot, i) => slotLines(slot, i === 0 ? "" : `slot${i + 1}.`, s.slots[i] ?? slot)),
     "",
   ].join("\r\n");
 }
@@ -831,15 +666,20 @@ function sectionOrderOf(keys) {
   return out;
 }
 
-/** The DLL's settings file (log.cpp: %LOCALAPPDATA%\ED Exo Compare\hud-dll). */
+/**
+ * The DLL's settings file (log.cpp: %LOCALAPPDATA%\ED Exo Compare\hud-dll). Another folder for tests and trials, as for
+ * the server (hudDllInstall.ts dllSettingsFile): a running game follows the real file at once.
+ */
 function defaultIniPath() {
+  const own = process.env.EDEXO_HUD_DLL_DIR;
+  if (own) return path.join(own, "edexo_hud.ini");
   const base = process.env.LOCALAPPDATA;
   return base ? path.join(base, "ED Exo Compare", "hud-dll", "edexo_hud.ini") : null;
 }
 
 /**
- * The pages the cockpit shows, by slot (0-based), for the slots it has (isShown). A slot's own pick is in its own order (withOwnOrder); slot 1 without one follows the overlays and their card
- * order.
+ * The pages the cockpit shows, by slot (0-based), for the slots it has (isShown). A slot's own pick is in its own order
+ * (withOwnOrder); slot 1 without one follows the overlays and their card order.
  * @param {CockpitSettings} s @param {string[]} pathnames @param {string[]} [order]  the card order
  * @returns {Map<number, string>}
  */
@@ -869,7 +709,7 @@ function cockpitPages(s, pathnames, order = []) {
 function createHudCockpit(deps) {
   const log = deps.log ?? (() => {});
   const iniPath = deps.iniPath === undefined ? defaultIniPath() : deps.iniPath;
-  const pipeName = deps.pipeName ?? PIPE_NAME;
+  const pipeName = deps.pipeName ?? (process.env.EDEXO_HUD_PIPE || PIPE_NAME); // the variable: the DLL's own (overlay.cpp), for tests
   const every = deps.setInterval ?? setInterval;
 
   /**
@@ -915,12 +755,14 @@ function createHudCockpit(deps) {
   let iniStamp = "";
   /** The game's HUD brightness that the file was last written for (`gameLight`). @type {number | null} */
   let lightWritten = null;
-  /** The settings as they are seen now: in a scanner with its places for the slots (slotsInScanner). @type {CockpitSettings} */
+  /** The settings as they are seen now: with the places the slots have where they are (slotsAt). @type {CockpitSettings} */
   let settings = readCockpitSettings("");
   /** The settings as they are made. @type {CockpitSettings} */
   let chosen = settings;
-  /** The file has a scanner's places. */
+  /** The file has slots elsewhere than they are set; it has them for a scanner; and for where ("": an older file). */
+  let elsewhere = false;
   let forScanner = false;
+  let writtenFor = "";
   let timer = /** @type {any} */ (null);
   /**
    * Another EDEXO (a dev run beside the installed app) already serves the pipe: wait a minute before trying again, and
@@ -937,6 +779,8 @@ function createHudCockpit(deps) {
   let gameFront = false;
   /** The scanner (its `GuiFocus`) whose own HUD profile is in use, as the launcher says; 0: none (hudProfiles.js). */
   let screen = 0;
+  /** On foot, as the launcher says: with the HUD of the ship, or with a suit's own profile. @type {"" | "foot" | "suit"} */
+  let onFoot = "";
   /** The launcher is changing the profile (`hold`), and it was done a moment ago (PLACED_MS): their timers. */
   let held = /** @type {any} */ (null);
   let placing = /** @type {any} */ (null);
@@ -1016,8 +860,16 @@ function createHudCockpit(deps) {
       lookAway();
     }, PLACED_MS);
   }
-  /** Whether the file has to have a scanner's places. @param {CockpitSettings} s */
-  const wantsScanner = (s) => screen !== 0 && s.enabled && slotsInScanner(s) !== s.slots;
+  const where = () => onFoot || (screen ? "scanner" : "ship");
+  /** Where the file has the slots for: a HUD that is off is not written again with every scanner. @param {CockpitSettings} s */
+  const placeFor = (s) => (s.enabled ? where() : "ship");
+  /** Whether the file has to have slots elsewhere than they are set. @param {CockpitSettings} s */
+  const wantsElsewhere = (s) => slotsAt(placeFor(s), s) !== s.slots;
+  /** The file is for another place than they are in. */
+  const outdated = () =>
+    wantsElsewhere(chosen) !== elsewhere ||
+    (placeFor(chosen) === "scanner") !== forScanner ||
+    (elsewhere && writtenFor !== "" && writtenFor !== placeFor(chosen));
   /** A timer that keeps nothing running. @param {() => void} fn @param {number} ms */
   function later(fn, ms) {
     const t = setTimeout(fn, ms);
@@ -1431,8 +1283,10 @@ function createHudCockpit(deps) {
       return; // still loading, or gone
     }
     if (w !== sp.win || w.isDestroyed()) return;
-    const detail = look && typeof look.detail === "number" ? look.detail : DETAIL_DEFAULT;
-    const picked = steadyZoom(sp.steady, measured?.widths.get(sp.slot), m && m.sc, detail, at);
+    // On the screen it lies straight, a texel on a pixel: more than that would only make it soft.
+    const flat = settings.slots[sp.slot]?.surface === ON_SCREEN;
+    const detail = flat ? 1 : look && typeof look.detail === "number" ? look.detail : DETAIL_DEFAULT;
+    const picked = steadyZoom(sp.steady, measured?.widths.get(sp.slot), m && m.sc, detail, at, flat);
     const z = zoomThatFits(sp.steady.zoom ?? sp.start, m && m.h, picked ? 0 : sp.zoom);
     sp.fits = z === sp.zoom && pageFits(m) ? sp.fits + 1 : 0;
     if (z !== sp.zoom) {
@@ -1488,8 +1342,10 @@ function createHudCockpit(deps) {
       if (next.enabled !== settings.enabled) log(`cockpit: ${next.enabled ? "on" : "off"} (the DLL's settings)`);
       const placed = settings.edit !== next.edit;
       chosen = next;
-      forScanner = isForScanner(text);
-      settings = forScanner ? { ...next, slots: slotsInScanner(next) } : next;
+      elsewhere = hasOwn(text);
+      forScanner = /^scanner *= *1/m.test(text);
+      writtenFor = /^where *= *(\w+)/m.exec(text)?.[1] ?? "";
+      settings = elsewhere ? { ...next, slots: slotsAt(placeFor(next), next) } : next;
       slotsMoved();
       if (placed) for (const sp of pages.values()) if (sp.clear) repaint(sp.slot);
     }
@@ -1520,7 +1376,7 @@ function createHudCockpit(deps) {
       stopPipe();
     }
     lookAway(); // with the pages that are to come
-    if (!held && wantsScanner(chosen) !== forScanner) setSettings({}); // EDEXO ended in a scanner, or the launcher never said they left
+    if (!held && outdated()) setSettings({}); // EDEXO ended in a scanner or on foot, or the launcher never said they left
   }
 
   /** Empty when it is not there; null: it is, and another program holds it. Taken for empty, everything set would be gone. @returns {string | null} */
@@ -1556,8 +1412,11 @@ function createHudCockpit(deps) {
   function setSettings(patch) {
     if (patch && Object.prototype.hasOwnProperty.call(patch, "screen")) {
       const { screen: to, ...rest } = patch;
+      const was = where();
       screen = Number(to) || 0;
-      if (!Object.keys(rest).length && wantsScanner(chosen) === forScanner) {
+      onFoot = to === "foot" || to === "suit" ? to : "";
+      const same = where() === was || (!elsewhere && !wantsElsewhere(chosen));
+      if (!Object.keys(rest).length && same && !outdated()) {
         lookAway();
         return { ok: true };
       }
@@ -1589,12 +1448,12 @@ function createHudCockpit(deps) {
     const before = readFile();
     if (before === null) return { ok: false, error: "another program holds the settings file; try again" };
     const was = readCockpitSettings(before);
-    // One moved in a scanner goes from where it is seen, and the others stay beside it: now they are all there on purpose.
+    // One moved where it was lent a place goes from there, and the others stay beside it: now they are all there on purpose.
     const moves = patch && (patch.addSlot === true || (patch.slot !== undefined && PLACE_KEYS.some((k) => patch[k] !== undefined)));
-    if (moves && wantsScanner(was)) was.slots = slotsInScanner(was).map((x, i) => ({ .../** @type {CockpitSlot} */ (was.slots[i]), ...placeIn(x) }));
+    if (moves && wantsElsewhere(was)) was.slots = slotsAt(placeFor(was), was).map((x, i) => ({ .../** @type {CockpitSlot} */ (was.slots[i]), ...placeIn(x) }));
     const next = withOwnOrder(cleanCockpitSettings(patch, basisFor(was, patch)), cardOrder());
-    const scanner = wantsScanner(next);
-    const text = cockpitIniText(next, next.gameLight ? gameLight() : null, scanner);
+    const lent = wantsElsewhere(next);
+    const text = cockpitIniText(next, next.gameLight ? gameLight() : null, placeFor(next));
     if (text !== before)
       try {
         fs.mkdirSync(path.dirname(iniPath), { recursive: true });
@@ -1602,17 +1461,18 @@ function createHudCockpit(deps) {
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
-    if (scanner !== isForScanner(before)) waitPlaced();
+    if (lent !== hasOwn(before)) waitPlaced();
     check();
     for (const sp of pages.values()) void sendLook(sp); // a slot's angle
     return { ok: true, settings: told(next) };
   }
 
-  /** What the launcher hears: the settings, and in a scanner where its panels have the slots now. @param {CockpitSettings} s */
+  /** What the launcher hears: the settings, and out of the cockpit where the slots show now. @param {CockpitSettings} s */
   function told(s) {
-    if (!screen) return { ...s, look };
-    const seen = wantsScanner(s) ? slotsInScanner(s) : s.slots;
-    return { ...s, look, inScanner: seen.map((x, i) => (x.surface === s.slots[i]?.surface ? null : placeIn(x))) };
+    const at = where();
+    if (at === "ship") return { ...s, look };
+    const seen = slotsAt(placeFor(s), s);
+    return { ...s, look, where: at, lent: seen.map((x, i) => (x.surface === s.slots[i]?.surface ? null : placeIn(x))) };
   }
 
   return {
@@ -1683,13 +1543,6 @@ module.exports = {
   readCockpitSettings,
   cleanCockpitSettings,
   cockpitIniText,
-  cockpitWindowSize,
-  readSeenWidths,
-  readSeenTall,
-  slotZoom,
-  steadyZoom,
-  steadyTall,
-  pageMaxHeight,
   cleanCockpitLook,
   COCKPIT_DEFAULTS,
   MAX_SLOTS,

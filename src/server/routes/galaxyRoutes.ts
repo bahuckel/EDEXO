@@ -12,6 +12,7 @@ import { clearGalaxyCatalogueCache, clearGalaxySystemValues } from "../galaxyVal
 import { clearSystemTraits, loadSystemTraitsAsync } from "../galaxyTraits.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
 import { galaxyLayer, type GalaxyLayerKind } from "../galaxyLayers.js";
+import { mapDataFiles } from "../mapDataFiles.js";
 import { GALAXY_LAYER_KINDS } from "../../shared/galaxyLayers.js";
 import { clearBarrenTable } from "../boxelBarren.js";
 import { clearStationsIndex } from "../stationsFile.js";
@@ -41,6 +42,9 @@ export function registerGalaxyRoutes(
     }
     res.json(galaxyLayer(kind, opts.bookmarks, Date.now(), opts.ownGreenGiants, ctx.root));
   });
+  // Which of their downloads the map has to ask for again (ahead of the middleware too: it reads no map data).
+  app.get("/api/galaxy/map-data", (_req, res) => void res.json(mapDataFiles()));
+  ctx.watchTopic("map-data", mapDataFiles);
 
   /**
    * The vendored region map, for the galaxy backdrop.

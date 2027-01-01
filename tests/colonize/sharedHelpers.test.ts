@@ -8,7 +8,8 @@ import { basketItemId, itemLabel, resourceNeedId } from "../../src/shared/coloni
 import { errText, formatTons } from "../../src/shared/colonize/formatPrice";
 import { coordsDistanceLy, galaxyDistanceLy3d } from "../../src/shared/colonize/galaxyDistanceCompute";
 import { measuredLegLy } from "../../src/shared/colonize/planner/legLy";
-import { galaxyDistancePairKey, galaxyLyFromSite } from "../../src/shared/colonize/systemDistanceLy";
+import { sellerLyForNeed } from "../../src/shared/colonize/galaxyDistanceTargets";
+import { galaxyDistancePairKey } from "../../src/shared/colonize/systemDistanceLy";
 
 describe("formatTons", () => {
   it("is whole tons, grouped the English way", () => {
@@ -66,11 +67,13 @@ describe("distances", () => {
     expect(coordsDistanceLy("A", "C", (k) => coords[k])).toBeNull();
   });
 
-  it("a seller's distance from one site: that site's pair only, 0 in its own system, nothing without a site", () => {
+  it("a seller's distance: from the nearest site that needs the commodity, else the nearest site, 0 in its own system", () => {
     const map = { [galaxyDistancePairKey("Site", "Seller")]: 14.2, [galaxyDistancePairKey("Other", "Seller")]: 3 };
-    expect(galaxyLyFromSite("Seller", "Site", map)).toBe(14.2);
-    expect(galaxyLyFromSite("site", "Site", map)).toBe(0);
-    expect(galaxyLyFromSite("Seller", "Elsewhere", map)).toBeNull();
-    expect(galaxyLyFromSite("Seller", " ", map)).toBeNull();
+    const sites = { all: ["Site", "Other"], needing: new Map([["steel", ["Site"]], ["water", ["Elsewhere"]]]) };
+    expect(sellerLyForNeed("Seller", "steel", sites, map)).toBe(14.2);
+    expect(sellerLyForNeed("Seller", "water", sites, map)).toBe(3);
+    expect(sellerLyForNeed("site", "steel", sites, map)).toBe(0);
+    expect(sellerLyForNeed("Nobody", "steel", sites, map)).toBeNull();
+    expect(sellerLyForNeed("Seller", "steel", { all: [" "], needing: new Map() }, map)).toBeNull();
   });
 });

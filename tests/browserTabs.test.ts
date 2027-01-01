@@ -31,6 +31,7 @@ const {
     handle: (e: { sender: FakeContents }, a: unknown) => Promise<Record<string, unknown>>;
     isBrowserContents: (wc: unknown) => boolean;
     reloadShown: () => boolean;
+    changed: () => void;
   };
   resolveTyped: (t: string, s: (q: string) => string) => string | null;
   isLocalHost: (h: string) => boolean;
@@ -234,6 +235,33 @@ interface FakeSessionState {
   check: CheckHandler | null;
   before: BeforeHandler | null;
   headers: HeadersHandler | null;
+  download: ((e: unknown, item: FakeDownload) => void) | null;
+}
+/** Electron's DownloadItem, half way through a file of 200 bytes. */
+class FakeDownload {
+  handlers = new Map<string, (e: unknown, state: string) => void>();
+  resumable = true;
+  done: string[] = [];
+  getFilename = () => "star map.zip";
+  getSavePath = () => "";
+  setSaveDialogOptions() {}
+  getTotalBytes = () => 200;
+  getReceivedBytes = () => 100;
+  on(ev: string, cb: (e: unknown, state: string) => void) {
+    this.handlers.set(ev, cb);
+  }
+  once(ev: string, cb: (e: unknown, state: string) => void) {
+    this.on(ev, cb);
+  }
+  is(ev: "updated" | "done", state: string) {
+    this.handlers.get(ev)!({}, state);
+  }
+  canResume = () => this.resumable;
+  resume = () => void this.done.push("resume");
+  cancel = () => {
+    this.done.push("cancel");
+    this.is("done", "cancelled");
+  };
 }
 function fakeSession() {
   const s: FakeSessionState = {
@@ -243,6 +271,7 @@ function fakeSession() {
     check: null,
     before: null,
     headers: null,
+    download: null,
   };
   return Object.assign(s, {
     setUserAgent(u: string) {
@@ -261,7 +290,9 @@ function fakeSession() {
       onBeforeRequest: (h: BeforeHandler) => (s.before = h),
       onBeforeSendHeaders: (h: HeadersHandler) => (s.headers = h),
     },
-    on() {},
+    on(ev: string, cb: (e: unknown, item: FakeDownload) => void) {
+      if (ev === "will-download") s.download = cb;
+    },
     clearData(o?: unknown) {
       s.cleared.push(o ?? null);
       return Promise.resolve();
@@ -540,6 +571,73 @@ describe("the toolbar's calls", () => {
     vi.advanceTimersByTime(5000);
     expect(FakeView.made[0]!.webContents.closed).toBe(true);
     expect(t.blocker.release).toHaveBeenCalled();
+  });
+});
+
+describe("the blocklists coming in while the browser is on screen", () => {
+  it("open a start page once the blocker is ready, and none after the Browser tab went", async () => {
+    vi.useFakeTimers();
+    const t = setup();
+    let ready = false;
+    t.blocker.status = () => ({ ready });
+    const open = async () => ((await t.call({ op: "state" })).tabs as { startPage: boolean }[]).map((x) => x.startPage);
+    await t.call({ op: "start" });
+    t.tabs.changed();
+    expect(await open()).toEqual([]);
+    ready = true;
+    t.tabs.changed();
+    expect(await open()).toEqual([true]);
+    t.tabs.changed();
+    expect(await open()).toEqual([true]);
+    await t.call({ op: "stop" });
+    vi.advanceTimersByTime(5000);
+    t.tabs.changed();
+    expect(await open()).toEqual([]);
+  });
+});
+
+describe("a download that stops on the way", () => {
+  async function started() {
+    const t = setup();
+    await t.call({ op: "start" });
+    await t.call({ op: "open", text: "https://maps.example/" });
+    const item = new FakeDownload();
+    t.ses.download!({}, item);
+    const list = async () => (await t.call({ op: "state" })).downloads as { id: number; state: string; canResume: boolean }[];
+    return { ...t, item, list, id: (await list())[0]!.id };
+  }
+
+  it("says so, and goes on where it was when asked", async () => {
+    const t = await started();
+    expect(await t.list()).toEqual([{ id: t.id, name: "star map.zip", state: "progressing", received: 0, total: 200, canResume: false }]);
+    t.item.is("updated", "interrupted");
+    expect(await t.list()).toMatchObject([{ state: "interrupted", received: 100, canResume: true }]);
+    expect(await t.call({ op: "downloadResume", id: t.id })).toEqual({ ok: true });
+    expect(t.item.done).toEqual(["resume"]);
+    expect(await t.list()).toMatchObject([{ state: "progressing", canResume: false }]);
+    t.item.is("done", "completed");
+    expect(await t.list()).toMatchObject([{ state: "completed" }]);
+  });
+
+  it("is given up when asked, and is then off the list", async () => {
+    const t = await started();
+    t.item.is("updated", "interrupted");
+    await t.call({ op: "downloadCancel", id: t.id });
+    expect(t.item.done).toEqual(["cancel"]);
+    expect(await t.list()).toEqual([]);
+  });
+
+  it("does not go on when it cannot", async () => {
+    const t = await started();
+    t.item.resumable = false;
+    t.item.is("updated", "interrupted");
+    expect(await t.list()).toMatchObject([{ state: "interrupted", canResume: false }]);
+    expect(await t.call({ op: "downloadResume", id: t.id })).toHaveProperty("error");
+    t.item.is("done", "interrupted");
+    expect(await t.call({ op: "downloadResume", id: t.id })).toHaveProperty("error");
+    await t.call({ op: "downloadCancel", id: t.id });
+    expect(t.item.done).toEqual([]);
+    expect(await t.list()).toEqual([]);
   });
 });
 

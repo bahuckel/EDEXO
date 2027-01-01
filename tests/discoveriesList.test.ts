@@ -16,7 +16,7 @@ let server: Server;
 let base: string;
 beforeAll(async () => {
   const app = express();
-  registerDiscoveriesRoutes(app, { getDiscoveries: () => all } as never, {} as never);
+  registerDiscoveriesRoutes(app, { getDiscoveries: () => all } as never, { watchTopic: () => {} } as never);
   ({ server, base } = await listenLocal(app));
 });
 afterAll(() => new Promise<void>((r) => server.close(() => r())));

@@ -16,10 +16,14 @@ import { activeSections, hudPaths, sectionsLine, shownSections } from "./hudOver
 const LS_TAB = "edexoOverlayTab";
 /** The owner's spot (2026-12-14): top right, through the right one of the two big upright panels. */
 const DEFAULT_POSITION = { x: 1.25, y: -0.45, width: 0.29, height: 0.79, turn: 0 };
-/** In a scanner: under the Comms panel's title (electron/hudCockpit.cjs LENT). */
-const SCANNER_POSITION = { surface: "1024x1534", x: 0.09, y: 0.08, width: 0.91, height: 0.84, turn: 0 };
-/** The game's panels that are there in a scanner too, by their surface: Comms and Info. */
+const FLAT = { depth: 0, turn: 0, tiltMode: "turn", tilt: 0, slant: 0, pitch: 0, yaw: 0, roll: 0, behind: false };
+/** In a scanner: under the Comms panel's title (electron/hudSlotPlaces.cjs COMMS). */
+export const SCANNER_POSITION = { surface: "1024x1534", x: 0.09, y: 0.08, width: 0.91, height: 0.84, ...FLAT };
+/** On foot: at the right edge of the screen (electron/hudSlotPlaces.cjs SCREEN_EDGE). */
+export const FOOT_POSITION = { surface: "screen", x: 1, y: 0.07, width: 0.19, height: 0.66, ...FLAT };
+/** What there is to hang a slot on, by its surface: Comms and Info in a scanner, the screen itself on foot. */
 export const SCANNER_PANELS = ["1024x1534", "3072x660"];
+export const FOOT_PANELS = ["screen"];
 /** A slider's change is sent once it rests this long (dragging sends a few, not one per pixel). */
 const SEND_MS = 120;
 /** What an arrow or a joystick moves goes out this often while it is held; the DLL follows as fast (overlay.cpp). */
@@ -247,30 +251,72 @@ function renderShown(s) {
   if (text) text.textContent = on ? "The cockpit HUD is shown" : "The cockpit HUD is hidden";
 }
 
-/** The scanners that have the profile in use ("FSS"), and whether it is for anything else too (hudProfiles.js). @type {{ names: string[], alone: boolean }} */
-let scanners = { names: [], alone: false };
-/** @param {string[]} names @param {boolean} alone */
-export function setScanners(names, alone) {
-  scanners = { names, alone };
-  if (current) showScannerHint(current);
+/**
+ * What the profile in use is for (hudProfiles.js): the scanners that have it ("FSS"), whether a suit has it, and whether
+ * anything else has too.
+ * @type {{ scanners: string[], foot: boolean, alone: boolean }}
+ */
+let usedFor = { scanners: [], foot: false, alone: false };
+/** @param {typeof usedFor} use */
+export function setUse(use) {
+  usedFor = use;
+  if (current) showPlaceHints(current);
 }
-/** Said for as long as it is so: which slots a scanner has no panel for, and what it does with them. @param {CockpitSettings} s */
-function showScannerHint(s) {
-  const hint = el("ckScannerHint");
-  if (!hint) return;
+/**
+ * Said for as long as it is so: which slots have nothing to hang on where the profile is used, and what becomes of them
+ * there (electron/hudSlotPlaces.cjs slotsAt).
+ * @param {CockpitSettings} s
+ */
+function showPlaceHints(s) {
   const shows = s.slots.map((slot, i) => ({ slot, k: i + 1 })).filter(({ slot, k }) => !(s.slotMode && slot.hidden) && (k === 1 || (s.slotMode && slot.sections.length > 0)));
-  const gone = shows.filter(({ slot }) => !SCANNER_PANELS.includes(slot.surface)).map(({ k }) => k);
-  const where = "In the " + scanners.names.join(" and the ");
-  const why = "a scanner has only the game's Comms and Info panels";
-  const many = gone.length > 1;
-  hint.hidden = !scanners.names.length || !gone.length;
-  hint.textContent =
-    gone.length < shows.length
-      ? `${where}, ${many ? `slots ${gone.slice(0, -1).join(", ")} and ${gone.at(-1)} do` : `slot ${gone[0]} does`} not show: ${why} (Position, Placed on).`
-      : `${where}, ${many ? "these slots show side by side" : "this shows"} under Comms: ${why}. ` +
-        (scanners.alone
-          ? `Move ${many ? "one" : "it"} while you are in there, and ${many ? "they stay where they are then" : "it stays where you put it"}.`
-          : "To choose the place yourself, give the scanner a profile of its own.");
+  const without = (/** @type {string[]} */ panels) => shows.filter(({ slot }) => !panels.includes(slot.surface)).map(({ k }) => k);
+  const named = (/** @type {number[]} */ ks) => (ks.length > 1 ? `slots ${ks.slice(0, -1).join(", ")} and ${ks.at(-1)} do` : `slot ${ks[0]} does`);
+  /** @param {number[]} gone @param {{ where: string, why: string, many: string, one: string, there: string, own: string }} t */
+  const text = (gone, t) => {
+    const many = gone.length > 1;
+    if (gone.length < shows.length) return `${t.where}, ${named(gone)} not show: ${t.why} (Position, Placed on).`;
+    return (
+      `${t.where}, ${many ? t.many : t.one}: ${t.why}. ` +
+      (usedFor.alone ? `Move ${many ? "one" : "it"} while you are ${t.there}, and ${many ? "they stay where they are then" : "it stays where you put it"}.` : t.own)
+    );
+  };
+  const say = (/** @type {string} */ id, /** @type {string} */ what) => {
+    const hint = el(id);
+    if (!hint) return;
+    hint.hidden = !what;
+    hint.textContent = what;
+  };
+  const inScanner = usedFor.scanners.length ? without(SCANNER_PANELS) : [];
+  say(
+    "ckScannerHint",
+    inScanner.length
+      ? text(inScanner, {
+          where: "In the " + usedFor.scanners.join(" and the "),
+          why: "a scanner has only the game's Comms and Info panels",
+          many: "these slots show side by side under Comms",
+          one: "this shows under Comms",
+          there: "in there",
+          own: "To choose the place yourself, give the scanner a profile of its own.",
+        })
+      : "",
+  );
+  const onFoot = usedFor.foot ? without(FOOT_PANELS) : [];
+  const onScreen = usedFor.foot && usedFor.alone ? [] : shows.filter(({ slot }) => slot.surface === "screen").map(({ k }) => k);
+  say(
+    "ckFootHint",
+    onFoot.length
+      ? text(onFoot, {
+          where: "On foot",
+          why: "there are no game panels there",
+          many: "these slots show at the edges of the screen",
+          one: "this shows at the right edge of the screen",
+          there: "on foot",
+          own: "To choose the place yourself, give On foot a profile of its own.",
+        })
+      : onScreen.length
+        ? `In a ship, ${s.slotMode ? named(onScreen) : "this does"} not show: on the screen is for on foot (Position, Placed on).`
+        : "",
+  );
 }
 
 /** @param {CockpitSettings} s */
@@ -278,8 +324,9 @@ function render(s) {
   current = s;
   if (!s.slotMode) picked = 1;
   if (picked > s.slots.length) picked = s.slots.length;
-  // in a scanner, where its panels have it: that is what an arrow moves on from
-  const slot = /** @type {CockpitSlot} */ ({ ...s.slots[picked - 1], ...s.inScanner?.[picked - 1] });
+  // in a scanner or on foot, where it shows there: that is what an arrow moves on from
+  const slot = /** @type {CockpitSlot} */ ({ ...s.slots[picked - 1], ...s.lent?.[picked - 1] });
+  const flat = slot.surface === "screen";
   const on = /** @type {HTMLInputElement | null} */ (el("ckOn"));
   if (on) on.checked = s.enabled;
   const setup = el("ckSetup");
@@ -294,7 +341,7 @@ function render(s) {
   if (light) light.checked = s.gameLight === true;
   renderShown(s);
   renderSlotBar(s);
-  showScannerHint(s);
+  showPlaceHints(s);
   // slot 1 may follow the windows; another slot always has its own pick
   const follow = /** @type {HTMLInputElement | null} */ (el("ckFollow"));
   if (follow) {
@@ -309,6 +356,11 @@ function render(s) {
   const grid = el("ckSections");
   if (grid) grid.hidden = following;
   if (!following) drawCards(slot);
+  // the screen ends at its edges; beside a panel there is room
+  for (const [id, min, max] of /** @type {[string, string, string][]} */ (flat ? [["ckX", "0", "1"], ["ckY", "0", "0.95"]] : [["ckX", "-2", "3"], ["ckY", "-2", "2"]])) {
+    const input = /** @type {HTMLInputElement | null} */ (el(id));
+    if (input) [input.min, input.max] = [min, max];
+  }
   for (const [id, key, fmt] of SLIDERS) {
     const input = /** @type {HTMLInputElement | null} */ (el(id));
     const out = el(id + "Out");
@@ -327,14 +379,18 @@ function render(s) {
   if (ownOut && s.gameLight) ownOut.textContent = "the game's";
   // the angle: swing, slant or 3D rotate, the picked one's sliders shown; a hint when swing / slant lack the Elite Style
   const tiltMode = /** @type {HTMLSelectElement | null} */ (el("ckTiltMode"));
-  const angle = slot.tiltMode === "slant" || slot.tiltMode === "rotate" ? slot.tiltMode : "turn";
-  if (tiltMode) tiltMode.value = angle;
+  const angle = slot.tiltMode === "slant" || (slot.tiltMode === "rotate" && !flat) ? slot.tiltMode : "turn";
+  if (tiltMode) {
+    tiltMode.value = angle;
+    for (const o of tiltMode.options) if (o.value === "rotate") o.disabled = flat; // in the cockpit only
+  }
   for (const [id, on] of /** @type {[string, boolean][]} */ ([
     ["ckTiltRow", angle === "turn"],
     ["ckSlantRow", angle === "slant"],
     ["ckPitchRow", angle === "rotate"],
     ["ckYawRow", angle === "rotate"],
     ["ckRollRow", angle === "rotate"],
+    ["ckDepthRow", !flat],
   ])) {
     const row = el(id);
     if (row) row.hidden = !on;
@@ -346,19 +402,31 @@ function render(s) {
   if (colour) colour.value = s.colour;
   const place = /** @type {HTMLSelectElement | null} */ (el("ckPlace"));
   if (place) {
-    place.value = s.slotMode ? "panel" : s.place;
-    place.disabled = s.slotMode; // slots are panels of their own
+    place.value = s.slotMode || flat ? "panel" : s.place;
+    place.disabled = s.slotMode || flat; // slots are panels of their own
   }
   const behind = /** @type {HTMLInputElement | null} */ (el("ckBehind"));
   if (behind) {
-    behind.checked = slot.behind === true;
-    behind.disabled = !s.slotMode && s.place === "texture"; // drawn into a game panel's picture: part of that panel
+    behind.checked = slot.behind === true || flat; // on the screen always: the suit's HUD is drawn after it
+    behind.disabled = flat || (!s.slotMode && s.place === "texture"); // drawn into a game panel's picture: part of that panel
   }
   const surface = /** @type {HTMLSelectElement | null} */ (el("ckSurface"));
   if (surface) surface.value = slot.surface;
   const file = el("ckFile");
   if (file)
     file.textContent = s.file ? "Settings file: " + s.file + (s.fileFound ? "" : " (made on the first change)") : "";
+}
+
+/** Slot 1 at the top right of the cockpit, another slot in a row leftward from there. @param {number} k */
+const cockpitSpot = (k) => ({ ...DEFAULT_POSITION, x: Math.round((DEFAULT_POSITION.x - (k - 1) * 0.34) * 100) / 100 });
+/** From the screen's edges inward: the middle stays free for as long as it can. */
+const SCREEN_COLUMNS = [1, 0, 0.74, 0.26, 0.5];
+/** On the screen, in the first column no other slot is in, or a slot would lie on top of it; with all taken, a step lower. @param {number} k */
+function screenSpot(k) {
+  const taken = (current?.slotMode ? current.slots : []).map((s, i) => ({ ...s, ...current?.lent?.[i] })).filter((s, i) => i !== k - 1 && s.surface === "screen");
+  const x = SCREEN_COLUMNS.find((c) => !taken.some((s) => Math.abs(s.x - c) < 0.2));
+  if (x !== undefined) return { ...FOOT_POSITION, x };
+  return { ...FOOT_POSITION, y: Math.round((FOOT_POSITION.y + taken.length * 0.03) * 100) / 100 };
 }
 
 /** The shown slot's angle: 3D rotate needs no Elite Style (the DLL turns the picture). */
@@ -703,13 +771,19 @@ export function start() {
   const behind = /** @type {HTMLInputElement | null} */ (el("ckBehind"));
   if (behind) behind.addEventListener("change", () => void send({ slot: picked, behind: behind.checked }));
   const surface = /** @type {HTMLSelectElement | null} */ (el("ckSurface"));
-  if (surface) surface.addEventListener("change", () => void send({ slot: picked, surface: surface.value }));
+  if (surface)
+    surface.addEventListener("change", () => {
+      // between the cockpit and the screen: from the one's own spot, a place on the other is none here
+      const was = { ...current?.slots[picked - 1], ...current?.lent?.[picked - 1] }.surface;
+      const to = surface.value;
+      const spot = to === "screen" ? screenSpot(picked) : was === "screen" ? cockpitSpot(picked) : {};
+      void send({ slot: picked, ...spot, surface: to });
+    });
   const reset = el("ckPosReset");
   if (reset)
     reset.addEventListener("click", function () {
-      // slot 1 back to the top right; another slot to its place in a row leftward from there
       const k = picked;
-      if (current?.inScanner) return void send({ slot: k, ...SCANNER_POSITION });
-      void send({ slot: k, ...DEFAULT_POSITION, x: Math.round((DEFAULT_POSITION.x - (k - 1) * 0.34) * 100) / 100 });
+      const at = { ...current?.slots[k - 1], ...current?.lent?.[k - 1] };
+      void send({ slot: k, ...(current?.where === "scanner" ? SCANNER_POSITION : at.surface === "screen" ? screenSpot(k) : cockpitSpot(k)) });
     });
 }

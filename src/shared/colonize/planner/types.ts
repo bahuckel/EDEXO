@@ -37,6 +37,8 @@ export type TripBuyLine = {
   forDepots: string[];
   /** Global tons still needed after this buy is loaded. */
   stillNeedTotal: number;
+  /** Only on the buys for the station you are docked at: what the hold has of it already, `buyTons` comes on top. */
+  aboardTons?: number;
 };
 
 export type TripDeliverMaterial = {
@@ -85,6 +87,10 @@ export type HaulTrip = {
   /** Approx. one-way Ly to all buy stops on this trip (nearest-neighbor order). */
   buyRouteLy: number;
   stops: TripStop[];
+  /** Tons of this trip's deliveries that were in the hold when the plan was made (the first trip only). */
+  aboardTons?: number;
+  /** What this trip fetches from the commander's own carriers: bought already, so on no buy stop. */
+  carrierLoads?: TripDeliverMaterial[];
 };
 
 export type MissingBuyIndexedItem = {
@@ -111,6 +117,12 @@ export type LogisticsPlan = {
   buyStationKeyByCommodityId?: Record<string, string>;
   /** Tons still to haul after the last planned trip, when the plan stopped at its trip limit (a small hold). */
   afterTripsTons?: number;
+  /**
+   * What the commander had when the plan was made, in the hold and on the carriers switched on, by commodity. The
+   * trips' buys come on top of it, so only what is there beyond it counts as bought (tripPlanProgress.ts). Missing in
+   * a plan saved by an earlier build: nothing was there then.
+   */
+  startCargo?: Record<string, number>;
 };
 
 /** Rank / distance from the buy-stations list (lower rank = nearer recommendation). */

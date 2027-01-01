@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CodexGapsDTO, CodexNearestDTO } from "@shared/types";
 import { CopySystemButton } from "./CopySystemButton";
 import { jsonOrNull } from "./http";
+import { onServerChange } from "./serverChanges";
 import { Disclosure } from "./ui/glyphs";
 
 const SHOWN = 12;
@@ -42,16 +43,29 @@ export function CodexGapsList({
     setFailed(false);
     setAll(false);
     setPicked(null);
-    fetch(`/api/codex/gaps?region=${encodeURIComponent(region)}`)
-      .then(jsonOrNull<CodexGapsDTO>)
-      .then((d) => {
-        if (!live) return;
-        if (d) setData(d);
-        else setFailed(true);
-      })
-      .catch(() => live && setFailed(true));
+    let asked = 0;
+    let have = false;
+    const read = () => {
+      const mine = ++asked;
+      const got = (d: CodexGapsDTO | null) => {
+        if (!live || mine !== asked) return;
+        if (d) {
+          have = true;
+          setData(d);
+        }
+        // A later read that fails leaves the list as it is.
+        setFailed(!have);
+      };
+      fetch(`/api/codex/gaps?region=${encodeURIComponent(region)}`)
+        .then(jsonOrNull<CodexGapsDTO>)
+        .then(got, () => got(null));
+    };
+    read();
+    // An entry logged while the list is open leaves it.
+    const stop = onServerChange("codex", read);
     return () => {
       live = false;
+      stop();
     };
   }, [region]);
 

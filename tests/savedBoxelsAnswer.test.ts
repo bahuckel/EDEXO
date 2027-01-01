@@ -4,6 +4,7 @@
  */
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { GameStateStore } from "../src/server/gameState.js";
 import { createHttpServer } from "../src/server/httpServer.js";
 import { createSavedBoxels } from "../src/server/savedBoxels.js";
 import type { BoxelTableDTO, SavedBoxelDTO } from "../src/shared/boxel.js";
@@ -14,7 +15,7 @@ afterEach(async () => {
   for (const c of closers.splice(0)) await c();
 });
 
-async function start() {
+async function start(store?: GameStateStore) {
   const boxels = createSavedBoxels({ filePath: null });
   const shortest = boxels.add("Eol Prou AB-C d1-30")!.id;
   boxels.setShortest(shortest, true);
@@ -25,6 +26,7 @@ async function start() {
     bindHost: "127.0.0.1",
     lanKey: "test-lan-key-0123456789",
     savedBoxels: boxels,
+    ...(store ? { getJournalStore: () => store } : {}),
     getSnapshot: () => ({ port: 7111 }) as unknown as AppSnapshot,
     getStatus: () => ({ ok: true }) as never,
     getCommanderPosition: () => null,
@@ -34,7 +36,11 @@ async function start() {
   closers.push(() => new Promise((r) => server.close(() => r())));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const get = async <T,>(p: string): Promise<T> => (await (await fetch(base + p)).json()) as T;
-  return { shortest, byNumber, get };
+  const patch = async (id: string, body: object) => {
+    const r = await fetch(`${base}/api/boxels/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: r.status, items: ((await r.json()) as { items: SavedBoxelDTO[] }).items };
+  };
+  return { shortest, byNumber, get, patch };
 }
 
 describe("the saved boxels as the screen reads them", () => {
@@ -59,6 +65,19 @@ describe("the saved boxels as the screen reads them", () => {
     expect(rest).toEqual(listed);
     expect([...order!.map((o) => o.n)].sort((a, b) => a - b)).toEqual(Array.from({ length: 31 }, (_, n) => n).filter((n) => n !== 4));
     if (listed.placed) expect(listed.next).toBe(`${listed.prefix}${order![0]!.n}`);
+  });
+
+  it("skips any system it lists, past the saved end too once one further on was flown", async () => {
+    const store = new GameStateStore();
+    store.visitedSystems.set(4242424242421, "Eol Prou AB-C c1-16");
+    const { byNumber, patch } = await start(store);
+    const of = (items: SavedBoxelDTO[]) => items.find((x) => x.id === byNumber)!;
+    const skipped = await patch(byNumber, { skip: 14 });
+    expect(skipped.status).toBe(200);
+    expect(of(skipped.items)).toMatchObject({ end: 16, skipped: [14] });
+    expect(of((await patch(byNumber, { skip: 14, on: false })).items).skipped).toEqual([]);
+    // Not in the list: still refused.
+    expect((await patch(byNumber, { skip: 17 })).status).toBe(400);
   });
 
   it("a boxel flown by number has none there either", async () => {

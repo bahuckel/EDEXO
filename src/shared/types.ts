@@ -18,6 +18,7 @@ export * from "./dto/discoveries.js";
 export * from "./dto/exomastery.js";
 export * from "./dto/footCatalog.js";
 export * from "./dto/app.js";
+export * from "./dto/hudRead.js";
 export * from "./dto/galaxy.js";
 export * from "./dto/carriers.js";
 export * from "./dto/hud.js";

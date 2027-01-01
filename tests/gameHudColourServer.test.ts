@@ -235,6 +235,20 @@ describe("in the running game, through EDEXO's DLL", () => {
     expect(readFileSync(ini(), "utf8")).toContain(matrixForColour("#00ff88")!.flat().join(" "));
   });
 
+  it("still waits for the game's next start when the session goes on in a second journal file", async () => {
+    const moment = () => new Promise((r) => setTimeout(r, 40));
+    writeFileSync(override, OWN);
+    await moment();
+    expect(setGameHudColour(display, journals, GAME_HUD_PRESETS.red, Date.now(), null).pending).toBe(true);
+    const own = parseHudColourMatrix(OWN);
+    await moment();
+    writeFileSync(path.join(journals, "Journal.2026-12-20T100000.02.log"), "{}\n");
+    expect(gameHudColourStatus(display, journals, null).pending).toBe(true);
+    expect(effectiveHudMatrix(display, journals, matrixForColour(GAME_HUD_PRESETS.red))).toEqual({ matrix: own, managed: true });
+    writeFileSync(path.join(journals, "Journal.2026-12-20T180000.01.log"), "{}\n");
+    expect(gameHudColourStatus(display, journals, null).pending).toBe(false);
+  });
+
   it("knows from the DLL what is on the screen, and that nothing waits for the next start", () => {
     writeFileSync(override, '<?xml version="1.0" encoding="UTF-8" ?>\r\n<GraphicsConfig />\r\n');
     const later = Date.now() + 60_000;

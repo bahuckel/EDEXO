@@ -7,7 +7,11 @@ import type { BasketCheckoutResult } from "../../../../shared/colonize/types";
 export type PlannerInputs = {
   checkouts: BasketCheckoutResult[];
   buyListings: MaterialBuyListing[];
-  cargoByKey: Map<string, number>;
+  /** Aboard: the ship's hold. */
+  shipCargoByKey: Map<string, number>;
+  /** On the carriers that are switched on, and which those are: bought already, not aboard. */
+  carrierByKey: Map<string, number>;
+  haulingCarrierIds: ReadonlySet<string>;
   shopHistory: ShopHistoryEntry[];
   systemDistanceLy: Record<string, number>;
 };
@@ -22,10 +26,10 @@ export type PlannerInputs = {
  * is either fully current or uniformly one step behind while React works on the update.
  */
 export function useDeferredPlannerInputs(inputs: PlannerInputs): PlannerInputs {
-  const { checkouts, buyListings, cargoByKey, shopHistory, systemDistanceLy } = inputs;
+  const { checkouts, buyListings, shipCargoByKey, carrierByKey, haulingCarrierIds, shopHistory, systemDistanceLy } = inputs;
   const bundle = useMemo(
-    () => ({ checkouts, buyListings, cargoByKey, shopHistory, systemDistanceLy }),
-    [checkouts, buyListings, cargoByKey, shopHistory, systemDistanceLy],
+    () => ({ checkouts, buyListings, shipCargoByKey, carrierByKey, haulingCarrierIds, shopHistory, systemDistanceLy }),
+    [checkouts, buyListings, shipCargoByKey, carrierByKey, haulingCarrierIds, shopHistory, systemDistanceLy],
   );
   return useDeferredValue(bundle);
 }

@@ -6,35 +6,41 @@
 import { parseStatusJsonFootFix, type FootTravelFix } from "./footTravelStatus.js";
 import type { GameStateStore } from "./gameState.js";
 import { normStatusBodyName } from "./organicSampleSessionFile.js";
+import { noteExactFix } from "./hudPlace.js";
 import { regroupCodexMarks } from "./surfaceMarksFile.js";
 import { FlightPathPitch } from "../shared/scanLocate.js";
 
 const pitchByStore = new WeakMap<GameStateStore, FlightPathPitch>();
 
 /**
- * The pitch read off the game's HUD (aim/ capture, shared/hudPitchReader.ts; owner 2026-11-04, a launcher option):
- * read every 2 s while the screen marker has plants to show, and better than the flight-path estimate while fresh.
+ * The pitch read off the game's HUD, each a launcher option: through EDEXO's DLL (hudRead.ts), or from a capture of the
+ * screen by the screen marker's page (aim/, shared/hudPitchReader.ts). Better than the flight-path estimate while fresh.
  */
 interface HudPitch {
   pitchDeg: number;
   rollDeg: number;
+  headingDeg: number | null;
   atMs: number;
 }
-const hudPitchByStore = new WeakMap<GameStateStore, HudPitch>();
-/** A HUD reading this old no longer stands for the nose (the reader reads every 2 s). */
+type HudPitchRead = { pitchDeg: number; rollDeg: number; headingDeg?: number | null };
+const hudPitchByStore = { dll: new WeakMap<GameStateStore, HudPitch>(), screen: new WeakMap<GameStateStore, HudPitch>() };
+/** A HUD reading this old no longer stands for the nose. */
 export const HUD_PITCH_FRESH_MS = 3500;
 
-/** A reading from the HUD (or null: the reader could not read it), as the screen marker's page posts it. */
-export function setHudPitch(store: GameStateStore, r: { pitchDeg: number; rollDeg: number } | null, nowMs = Date.now()): void {
-  if (r) hudPitchByStore.set(store, { ...r, atMs: nowMs });
-  else hudPitchByStore.delete(store);
+/** A reading from the HUD, or null: it could not be read. */
+export function setHudPitch(store: GameStateStore, r: HudPitchRead | null, nowMs = Date.now(), from: "dll" | "screen" = "screen"): void {
+  if (r) hudPitchByStore[from].set(store, { pitchDeg: r.pitchDeg, rollDeg: r.rollDeg, headingDeg: r.headingDeg ?? null, atMs: nowMs });
+  else hudPitchByStore[from].delete(store);
 }
 
-/** The HUD's reading while fresh. */
-export function freshHudPitch(store: GameStateStore, nowMs = Date.now()): HudPitch | null {
-  const r = hudPitchByStore.get(store);
-  return r && nowMs - r.atMs <= HUD_PITCH_FRESH_MS ? r : null;
-}
+const fresh = (r: HudPitch | undefined, nowMs: number) => (r && nowMs - r.atMs <= HUD_PITCH_FRESH_MS ? r : null);
+
+/** The HUD's reading while fresh, the DLL's first. */
+export const freshHudPitch = (store: GameStateStore, nowMs = Date.now()): HudPitch | null =>
+  fresh(hudPitchByStore.dll.get(store), nowMs) ?? screenHudPitch(store, nowMs);
+
+/** The screen capture's own while fresh, to compare the two. */
+export const screenHudPitch = (store: GameStateStore, nowMs = Date.now()): HudPitch | null => fresh(hudPitchByStore.screen.get(store), nowMs);
 
 export function applyLiveFix(store: GameStateStore, fix: FootTravelFix | null, nowMs = Date.now()): void {
   let pitch = pitchByStore.get(store);
@@ -49,6 +55,7 @@ export function applyLiveFix(store: GameStateStore, fix: FootTravelFix | null, n
     regroupOnThisBody(store, fix);
   } else pitch.reset();
   store.exoOrganicLastFix = fix;
+  noteExactFix(store, fix, nowMs);
 }
 
 /**

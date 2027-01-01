@@ -3,10 +3,13 @@
  * (src/server/changeTopics.ts, the `events` sockets in httpServer.ts, client/serverChanges.ts).
  */
 import type { AddressInfo } from "node:net";
+import express from "express";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { ChangeTopics } from "../src/server/changeTopics.js";
+import { GameStateStore } from "../src/server/gameState.js";
 import { createHttpServer } from "../src/server/httpServer.js";
+import { registerDiscoveriesRoutes } from "../src/server/routes/discoveriesRoutes.js";
 import type { AppSnapshot } from "../src/shared/types.js";
 
 describe("ChangeTopics", () => {
@@ -44,6 +47,23 @@ describe("ChangeTopics", () => {
     t.baseline("ui-mirror");
     rev = 2;
     expect(t.changed(["ui-mirror"])).toEqual(["ui-mirror"]);
+  });
+});
+
+describe("the codex topic", () => {
+  it("tells the open Codex drawer of an entry new to its region, not of one logged there before", () => {
+    const s = new GameStateStore();
+    const t = new ChangeTopics();
+    registerDiscoveriesRoutes(express(), { getCodexMapLogged: () => s.codexMapLogged } as never, { watchTopic: (topic: string, read: () => unknown) => t.watch(topic, read) } as never);
+    t.baseline("codex");
+    const log = (Name: string, Region: string) => {
+      s.apply({ timestamp: "2026-10-02T10:00:00Z", event: "CodexEntry", Name, Region_Localised: Region, SystemAddress: 5, BodyID: 1 } as never);
+      return t.changed(["codex"]);
+    };
+    expect(log("$Codex_Ent_Osseus_02_Name;", "Inner Orion Spur")).toEqual(["codex"]);
+    expect(log("$Codex_Ent_Osseus_02_Name;", "Inner Orion Spur")).toEqual([]);
+    expect(log("$Codex_Ent_Osseus_03_Name;", "Inner Orion Spur")).toEqual(["codex"]);
+    expect(log("$Codex_Ent_Osseus_02_Name;", "Temple")).toEqual(["codex"]);
   });
 });
 

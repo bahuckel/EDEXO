@@ -111,15 +111,17 @@ function sendLine(s: ApiService, row: ApiActivityRow | undefined, snap: AppSnaps
   if (s.id === "inara" && snap.inaraUpload?.error) return { tone: "err", text: snap.inaraUpload.error };
   const line = activityLine(row?.sent, now, { done: "call", none: "On; nothing sent yet this session" });
   const pending = s.id === "edexo-api" && snap.edexoApiUpload?.pending ? `; ${plural(snap.edexoApiUpload.pending, "event")} waiting` : "";
-  // Nothing is lost on a failed send: these keep it and try again (eddnUploader, edexoApiUploader, edsmCatchUp).
+  // What becomes of a failed send: kept for EDSM and EDEXO-API (edsmCatchUp, edexoApiUploader), three tries for EDDN.
   const again =
     line.tone !== "err"
       ? ""
       : s.id === "edsm"
         ? ". The next run sends it again from where it stopped"
-        : s.id === "eddn" || s.id === "edexo-api"
+        : s.id === "edexo-api"
           ? ". Kept and tried again"
-          : "";
+          : s.id === "eddn"
+            ? ". Tried twice more at most, then dropped"
+            : "";
   return { ...line, text: `${line.text}${pending}${again}` };
 }
 

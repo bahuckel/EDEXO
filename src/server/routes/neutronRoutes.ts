@@ -11,7 +11,7 @@ import { downloadNeutrons, loadNeutronIndex, neutronsStatus, probeNeutronsReleas
 import { applyJumponium, inTonnes, optimiseOrder, planNeutronRoute } from "../neutronRoute.js";
 import { jumponiumView, recipeFor } from "../../shared/jumponium.js";
 import { hopsWithFsdHealth, parseLiveHops, parseLivePlan } from "../neutronLive.js";
-import { localStopLookup, remoteStopLookup, withStopAddresses } from "../neutronStops.js";
+import { localStopLookup, MAX_STOPS, remoteStopLookup, withoutRepeats, withStopAddresses } from "../neutronStops.js";
 import { boxelFactsStatus, downloadBoxelFacts, loadBoxelFacts, plannerIndex, PREDICTED_MIN_CHANCE } from "../predictedNeutrons.js";
 import { tileIndexAsync } from "../galaxyTiles.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
@@ -149,8 +149,14 @@ export function registerNeutronRoutes(
     touchGalaxyMemory();
     const body = (req.body ?? {}) as Record<string, unknown>;
     const raw = Array.isArray(body.waypoints) ? (body.waypoints as Record<string, unknown>[]) : [];
+    if (raw.length > MAX_STOPS) {
+      const over = raw.length - MAX_STOPS;
+      return void res
+        .status(400)
+        .json({ error: `A route takes ${MAX_STOPS} systems at most, the start among them: take ${over} stop${over === 1 ? "" : "s"} out first.` });
+    }
     const waypoints: Waypoint[] = [];
-    for (const w of raw.slice(0, 20)) {
+    for (const w of raw) {
       const x = finite(w.x);
       const y = finite(w.y);
       const z = finite(w.z);
@@ -189,21 +195,25 @@ export function registerNeutronRoutes(
         : null;
     if (!index && !(predicted && loadBoxelFacts(ctx.root)))
       return void res.status(404).json({ error: "No neutron star data yet: download it first." });
-    // Any system a stop (S-4): one with a name and a place only gets its address, for its worth in the drawer.
-    const addressed = await withStopAddresses(waypoints, {
-      local: localStopLookup(await tileIndexAsync(), opts.getJournalStore?.() ?? null, opts.getImportedSystems?.() ?? []),
-      remote: remoteStopLookup,
-    });
-    const ordered = body.optimise === true ? optimiseOrder(addressed) : addressed;
-    const t0 = Date.now();
     /*
       A page that goes away (closed, or a new plan asked for) takes its search with it: the first passes have no clock,
-      so a long plan ran on for nobody and the next one ran beside it (review 2026-11-10 B13).
+      so a long plan ran on for nobody and the next one ran beside it (review 2026-11-10 B13). Listened for before the
+      first wait: a page that went while the stops were looked up was never noticed.
     */
     const gone = new AbortController();
     res.on("close", () => {
       if (!res.writableFinished) gone.abort();
     });
+    // Any system a stop (S-4): one with a name and a place only gets its address, for its worth in the drawer.
+    const addressed = await withStopAddresses(waypoints, {
+      local: localStopLookup(await tileIndexAsync(), opts.getJournalStore?.() ?? null, opts.getImportedSystems?.() ?? []),
+      remote: remoteStopLookup,
+    });
+    if (gone.signal.aborted) return;
+    const ordered = withoutRepeats(body.optimise === true ? optimiseOrder(addressed) : addressed);
+    if (ordered.length < 2)
+      return void res.status(400).json({ error: "That is where the route starts: add another system to go to." });
+    const t0 = Date.now();
     try {
       const planned = plannerIndex(index, {
         rangeLy,
@@ -255,7 +265,8 @@ export function registerNeutronRoutes(
           afmu: view?.afmu?.length ? view.afmTiers.map((t) => ({ tier: t.tier, name: t.name, count: t.count })) : null,
         },
         waypoints: ordered,
-        ship: { rangeLy, jumpsPerTank, jumpsNow },
+        // What it was planned with, for "Fly this route"; no boost: the ship's own.
+        ship: { rangeLy, jumpsPerTank, jumpsNow, ...(body.boost === 4 || body.boost === 6 ? { boost: body.boost } : {}) },
         // Asked for: whether the facts table is there, how many predicted stars the way offered, from what chance.
         predicted: predicted ? { facts: planned.facts, candidates: planned.index.predicted ?? 0, minChance: predicted.minChance } : null,
         ms: Date.now() - t0,

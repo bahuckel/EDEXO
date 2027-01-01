@@ -18,6 +18,7 @@ import { BookmarkEditor, removeBookmark } from "./BookmarkButton";
 import { fmtLyAway } from "@shared/format";
 import { usePullToRefresh } from "./ui/usePullToRefresh";
 import { sendJson } from "./http";
+import { onServerChange } from "./serverChanges";
 import { EmptyState } from "./ui/EmptyState";
 import { useConfirm, useToast } from "./ui/feedback";
 
@@ -54,7 +55,13 @@ export function BookmarksModal({
       })
       .catch(() => setFailed(true));
   }, []);
-  useEffect(load, [load]);
+  // Kept as it was behind another tab: read again on coming back, and when one is set or removed in any window.
+  const inFront = useTabInFront();
+  useEffect(() => {
+    if (!inFront) return;
+    load();
+    return onServerChange("bookmarks", load);
+  }, [inFront, load]);
   // M2: pull the list down at its top to fetch it again.
   const pullRef = usePullToRefresh<HTMLDivElement>(load);
 
@@ -70,7 +77,7 @@ export function BookmarksModal({
     return tagsInUse.filter((t) => picked.has(t.toLowerCase()));
   }, [tagFilter, tagsInUse]);
   // The distances move with every jump; the list itself is not asked for again.
-  const here = useCommanderPosition(useTabInFront());
+  const here = useCommanderPosition(inFront);
   const rows = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     const want = pickedTags.map((t) => t.toLowerCase());
@@ -121,6 +128,8 @@ export function BookmarksModal({
 
         {editing ? (
           <BookmarkEditor
+            // Another row's Edit while it is open: a fresh form, not that bookmark with this one's note.
+            key={editing.id}
             initial={editing}
             bodies={editing.bodyKey && editing.body ? [{ key: editing.bodyKey, label: editing.body }] : []}
             onSaved={() => {

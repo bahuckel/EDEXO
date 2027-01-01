@@ -9,6 +9,7 @@ import { carrierDisplayName, type CarrierStock } from "../../../shared/colonize/
 import type { ClearBuyDataScope } from "../../../shared/colonize/buyIndexClear";
 import { formatHopLy } from "../../../shared/colonize/systemDistanceLy";
 import { errText, formatPrice, formatTons as t } from "../../../shared/colonize/formatPrice";
+import { buildLogisticsSummary } from "../../../shared/colonize/logisticsSummary";
 import { formatMarketAge } from "../../../shared/colonize/marketAge";
 import { IDLE_MATERIAL_BUY_SCAN_STATUS } from "../../../shared/colonize/materialBuyScanStatus";
 import {
@@ -53,8 +54,13 @@ export function SourcesView({ m }: { m: ColonizeModel }) {
 /* ---- your carriers ---------------------------------------------------------------------------------------------- */
 
 function CarriersPanel({ m }: { m: ColonizeModel }) {
-  // What your sites still need, by commodity: a carrier says how much of it its cargo covers.
-  const need = useMemo(() => new Map((m.summary?.rows ?? []).map((r) => [r.id, r.totalTonsNeeded])), [m.summary]);
+  // What your sites still need beyond the hold, by commodity: a carrier says how much of it its cargo covers. Not the
+  // plan's own count (m.summary): that leaves out what a carrier switched on has, so its "Covers" fell to 0 by it.
+  const depots = m.snap?.activeDepots;
+  const need = useMemo(
+    () => new Map(buildLogisticsSummary(depots ?? [], m.shipCargoByKey).rows.map((r) => [r.id, r.totalTonsNeeded])),
+    [depots, m.shipCargoByKey],
+  );
   return (
     <Panel k="carriers" title="Your carriers" aside={<span className="cz-aside-note">{m.carriers.length || "none"}</span>}>
       <div className="cz-stack">

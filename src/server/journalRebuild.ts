@@ -7,8 +7,6 @@
  * the app had read them, and hands that over as a new copy. The pipeline (journalPipeline.ts) takes it over between two
  * live lines, with the lines that came meanwhile, and saves it.
  */
-import { pathToFileURL } from "node:url";
-import { Worker } from "node:worker_threads";
 import type { JournalHistoryPreset } from "../shared/journalHistoryPreset.js";
 import type { JournalLine } from "../shared/types.js";
 import { activeCommander } from "./activeCommander.js";
@@ -19,7 +17,7 @@ import { knowDestination } from "./gameStateSurface.js";
 import type { JournalCommander } from "./journalCommanders.js";
 import type { JournalFileFingerprint, JournalMergeMetaFile } from "./journalMergeCache.js";
 import type { JournalMergeCachePayload } from "./journalMergePayload.js";
-import { workerFile } from "./workerFile.js";
+import { startWorker, workerFile } from "./workerFile.js";
 
 export interface RebuildRequest {
   journalDir: string;
@@ -51,15 +49,8 @@ export interface HistoryRebuild {
 /** The worker's file; null in a build or a test run without one, which reads the journals itself. */
 export const rebuildWorkerFile = (): string | null => workerFile("journal-rebuild.cjs", "journalRebuildWorker.ts");
 
-/** From source the thread needs tsx of its own: the one the server runs under does not reach into it. */
-function startWorker(file: string, workerData: RebuildRequest): Worker {
-  if (!file.endsWith(".ts")) return new Worker(file, { workerData });
-  const start = `import("tsx/esm/api").then((t) => (t.register(), import(${JSON.stringify(pathToFileURL(file).href)})))`;
-  return new Worker(start, { eval: true, workerData });
-}
-
 export function startHistoryRebuild(file: string, request: Omit<RebuildRequest, "commander">): HistoryRebuild {
-  const worker = startWorker(file, { ...request, commander: activeCommander() });
+  const worker = startWorker(file, { ...request, commander: activeCommander() } satisfies RebuildRequest);
   // Closing the app does not wait for it: the old copy is still there, and the next start does this again.
   worker.unref();
   let stopped = false;

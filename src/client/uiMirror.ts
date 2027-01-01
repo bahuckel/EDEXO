@@ -123,7 +123,12 @@ export function touchesWhatWasRead(keys: readonly string[], read: ReadonlySet<st
   return keys.some((k) => read.has(k));
 }
 
+/** Nothing reported yet: the server has just started and no window of the app has said how it is set up. */
+const nothingYet = (m: Mirror) => m.rev === 0;
+
 function apply(m: Mirror): void {
+  // Not "no settings": taken as that, it emptied the settings of a browser that also shows the app itself.
+  if (nothingYet(m)) return;
   try {
     // The streamer view's own leftovers go: it shows the streamer's settings, not its own.
     for (const k of Object.keys(snapshot())) if (!(k in m.values)) localStorage.removeItem(k);
@@ -162,7 +167,9 @@ export function watchUiMirror(fromRev: number, onChange: () => void): void {
       .then(jsonOrNull<Mirror>)
       .then((m) => {
         if (!m || mine !== asked || m.rev === rev) return;
+        // Kept also when there is nothing to take: a server started again may reach the number this page had.
         rev = m.rev;
+        if (nothingYet(m)) return;
         const redraw = touchesWhatWasRead(changedKeys(m));
         apply(m);
         if (redraw) onChange();

@@ -8,7 +8,7 @@ import { GalaxyEngine, type EngineStats, type Selection } from "../galaxy3d/Gala
 import type { Graphics } from "../galaxy3d/capabilities";
 import { placeLabels } from "../galaxy3d/labelPlacement";
 import { LABEL_H, LABEL_POOL_MAX, labelWidth, type MineRow } from "../galaxy3d/mapConstants";
-import type { LabelKind } from "../galaxy3d/engineTypes";
+import type { LabelKind, MapRoom } from "../galaxy3d/engineTypes";
 import type { HoverStore } from "../galaxy3d/hoverTip";
 import {
   galaxyPictureSprites,
@@ -35,8 +35,11 @@ let keptCamera: { target: number[]; position: number[] } | null = null;
 /** Labels the page centres on their anchor by their width as drawn, instead of the width reckoned for placing them. */
 const CENTRED = new Set<LabelKind>(["badge", "chosen", "bookmark", "edge"]);
 
-/** The map's part that the top bar, an open drawer, the side panel and the status bar leave free, with room for a label. */
-function mapRoom(el: HTMLElement, panel: boolean): { left: number; top: number; right: number; bottom: number } {
+/**
+ * The map's part that the top bar, an open drawer, the side panel and the status bar leave free, with room for a label;
+ * and where the drawer and the panel lie over it (none of it in a narrow window, where they cover everything).
+ */
+export function mapRoom(el: HTMLElement, panel: boolean): MapRoom {
   const screen = el.parentElement;
   const drawer = screen?.querySelector<HTMLElement>(".g3d-drawer");
   const top = Number.parseFloat(screen?.style.getPropertyValue("--g3d-top") ?? "") || 64;
@@ -44,7 +47,18 @@ function mapRoom(el: HTMLElement, panel: boolean): { left: number; top: number; 
   const right = el.clientWidth - (panel ? 380 : 0);
   // A narrow window, where the panels leave nothing: the whole width.
   const narrow = right - left < 260;
-  return { left: (narrow ? 0 : left) + 110, right: (narrow ? el.clientWidth : right) - 110, top: top + 16, bottom: el.clientHeight - 76 };
+  const covers: MapRoom["covers"] = [];
+  if (!narrow && drawer) {
+    covers.push({ left: 0, top: drawer.offsetTop, right: left, bottom: drawer.offsetTop + drawer.offsetHeight });
+  }
+  if (!narrow && panel) covers.push({ left: right, top: 0, right: el.clientWidth, bottom: el.clientHeight });
+  return {
+    left: (narrow ? 0 : left) + 110,
+    right: (narrow ? el.clientWidth : right) - 110,
+    top: top + 16,
+    bottom: el.clientHeight - 76,
+    covers,
+  };
 }
 
 /** Makes the engine on `host` once the graphics tier is known, and lets it go on unmount. */
@@ -64,6 +78,7 @@ export function useGalaxyEngine({
   setRegionAnchors,
   loadMine,
   setMine,
+  eliteRef,
   onIndexReplaced,
 }: {
   host: RefObject<HTMLDivElement | null>;
@@ -81,6 +96,7 @@ export function useGalaxyEngine({
   setRegionAnchors: Setter<RegionOutlines["anchors"]>;
   loadMine: RefObject<(() => Promise<void>) | null>;
   setMine: Setter<Map<string, MineRow>>;
+  eliteRef: RefObject<boolean>;
   onIndexReplaced: () => void;
 }): void {
   useEffect(() => {
@@ -151,6 +167,8 @@ export function useGalaxyEngine({
       },
     });
     engine.current = e;
+    // Before the camera: the other controls do not go below the plane, and would turn a view from there.
+    e.setEliteControls(eliteRef.current);
     if (keptCamera) {
       e.controls.target.fromArray(keptCamera.target);
       e.camera.position.fromArray(keptCamera.position);
@@ -283,5 +301,6 @@ export function useGalaxyEngine({
     setMine,
     setRegionAnchors,
     setStats,
+    eliteRef,
   ]);
 }

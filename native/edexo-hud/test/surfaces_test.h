@@ -80,5 +80,32 @@ void TwoSurfacesTest(PackedPanel& rig, const std::wstring& dir) {
   other = comms;
   write("1024x1534");
   Check(until(kBoth, onOther) >= 0 && !onCockpit, "surfaces: a new setting moves it, though its old panel is still drawn");
+
+  // A scanner's slots, on Comms: in the scanner that is there without the cockpit's upright panels (SeeCockpit).
+  auto shown = [&](Drawn d, ULONGLONG ms) {  // in how many of a hundred frames of this time something of it is seen
+    int seen = 0, all = 0;
+    for (const ULONGLONG from = GetTickCount64(); GetTickCount64() - from < ms; Sleep(4)) {
+      frame(d);
+      ++all;
+      if (!Near(Pixel(dev, ctx, rig.rt, 224, 92), 0xFF000000)) ++seen;
+    }
+    return seen * 100 / all;
+  };
+  write("1024x1534\r\nscanner = 1");
+  shown(kBoth, 1200);
+  Check(shown(kBoth, 300) == 100, "scanner: with the cockpit's panels there all along its HUD stays: it may be like that in one");
+  Sleep(700);
+  Check(shown(kOtherFirst, 600) == 100, "scanner: and after a pause, whichever is drawn first");
+  const int inIt = until(kOther, onOther);
+  Check(shown(kOther, 700) == 100 && onOther, "scanner: its HUD shows in it");
+  const int going = shown(kBoth, 500), after = shown(kBoth, 1000);
+  std::printf("scanner: there after %d ms; left: seen in %d %% of half a second, then in %d %%\n", inIt, going, after);
+  Check(going > 5 && going < 80 && !after, "scanner: its HUD goes when the cockpit is back, and stays away");
+  const int again = until(kOther, onOther);
+  std::printf("scanner: back in it after %d ms\n", again);
+  Check(again >= 400 && again < 1500, "scanner: and is there again in the next one");
+  shown(kBoth, 500);
+  write("1024x1534");  // EDEXO has the ship's in place
+  Check(until(kBoth, onOther) >= 0, "scanner: the ship's HUD is back in the cockpit");
   for (ID3D11ShaderResourceView* s : {opened, comms}) s->Release();
 }

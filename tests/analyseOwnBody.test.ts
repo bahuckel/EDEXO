@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
+import { speciesKeyFromOrganicJournal } from "../src/server/organicTracking.js";
 import type { JournalLine } from "../src/shared/types.js";
 
 const SA = 1234567890123;
@@ -37,6 +38,48 @@ describe("a death", () => {
     expect([...s.organicRunStartedAt]).toEqual([]);
     for (const [type, t] of [["Log", 4], ["Sample", 5], ["Sample", 6], ["Analyse", 7]] as const) s.apply(organic(type, 5, t));
     expect(s.samplingMinutesSamples).toEqual([3]);
+  });
+});
+
+describe("a run's clock", () => {
+  type Step = readonly [type: string, t: number, species?: string];
+  const minutes = (steps: readonly (Step | "leave")[]) => {
+    const s = new GameStateStore();
+    for (const step of steps)
+      s.apply(step === "leave" ? ({ timestamp: "2026-10-02T10:02:30Z", event: "SupercruiseEntry", StarSystem: "Test", SystemAddress: SA } as unknown as JournalLine) : organic(step[0], 5, step[1], step[2]));
+    return s.samplingMinutesSamples;
+  };
+  const whole = (t: number): Step[] => [["Log", t], ["Sample", t + 1], ["Sample", t + 2], ["Analyse", t + 3]];
+
+  it("starts anew when another plant was sampled in between, or the planet left", () => {
+    expect(minutes([["Log", 1], ["Log", 2, "Osseus Fractus"], ...whole(5)])).toEqual([3]);
+    expect(minutes([["Log", 1], ["Sample", 2], ["Log", 3, "Osseus Fractus"], ...whole(5)])).toEqual([3]);
+    expect(minutes([["Log", 1], ["Sample", 2], "leave", ...whole(5)])).toEqual([3]);
+  });
+
+  it("goes on through a second Log of the same run", () => {
+    expect(minutes([["Log", 1], ["Log", 2], ["Sample", 3], ["Log", 4], ["Sample", 5], ["Analyse", 6]])).toEqual([5]);
+  });
+
+  it("keeps a run with both samples in when the ship flies off before the analysis", () => {
+    const s = new GameStateStore();
+    run(s, 5);
+    s.apply({ timestamp: "2026-10-02T10:03:30Z", event: "SupercruiseEntry", StarSystem: "Test", SystemAddress: SA } as unknown as JournalLine);
+    s.apply(organic("Analyse", 7, 4));
+    expect(species(s, 7)).toEqual([]);
+    expect(s.samplingMinutesSamples).toEqual([3]);
+  });
+
+  it("stands still at the end of the run, and starts from the next one's first sample", () => {
+    const s = new GameStateStore();
+    run(s, 5);
+    const key = speciesKeyFromOrganicJournal(organic("Log", 5, 1));
+    const times = () => [s.organicRunStartedAtMs(`${SA}:5`, key), s.organicRunEndedAtMs(`${SA}:5`, key)].map((t) => (t == null ? null : new Date(t).toISOString().slice(11, 16)));
+    expect(times()).toEqual(["10:01", null]);
+    s.apply(organic("Analyse", 5, 4));
+    expect(times()).toEqual(["10:01", "10:04"]);
+    s.apply(organic("Log", 5, 9));
+    expect(times()).toEqual(["10:09", null]);
   });
 });
 

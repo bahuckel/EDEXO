@@ -125,7 +125,7 @@ describe("the wiring that makes the fix real", () => {
 
   it("makes showing the HUDs reposition them, so the hotkey is a rescue", () => {
     // The reflex when a HUD is missing is the hotkey; it has to do more than flip a flag.
-    expect(SRC).toContain("if (!hide) relayoutHudStack();");
+    expect(SRC).toContain("if (!hudHidden) relayoutHudStack();");
   });
 
   it("clamps inside relayoutHudStack itself, not only in this transcription", () => {

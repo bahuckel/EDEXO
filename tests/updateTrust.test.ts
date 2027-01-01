@@ -4,7 +4,7 @@
  *   - On the way out the staged file is hashed again; a mismatch or a program folder at a drive root installs nothing.
  *   - At start only the `.old` folder an update marked is removed; one the commander made survives, and a swap never
  *     deletes a `.old` / `.new` it did not make (renamed aside).
- *   - Restoring app data never brings back an update, the LAN key or LAN access.
+ *   - Restoring app data never brings back an update or the LAN key, and leaves LAN access as it is on this PC.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lastInstallFailure, readStagedUpdate, READY_FILE } from "../src/server/appUpdater.js";
+import { createAppUpdater, lastInstallFailure, readStagedUpdate, READY_FILE } from "../src/server/appUpdater.js";
 import { applyPendingRestore, restoreExclusion, stageAppDataRestore } from "../src/server/backup.js";
 import { ZipWriter } from "../src/server/backupZip.js";
 
@@ -64,6 +64,22 @@ describe("installing on the way out", () => {
     expect(lastInstallFailure(dir)).toMatch(/checksum/);
   });
 
+  it("offers the download again after a damaged one was refused, and keeps one that is sound", () => {
+    const zip = path.join(dir, "u.zip");
+    const atStart = (content: string, execPath: string) => {
+      writeFileSync(zip, content);
+      const ready = { form: "zip", file: zip, version: "99.0.0", sha256: sha("the real one"), stagedAt: "x" };
+      writeFileSync(path.join(dir, READY_FILE), JSON.stringify(ready));
+      expect(updater.installOnQuit(ready, opts(execPath)).how).toBe("none");
+      return createAppUpdater({ newerAsset: () => null, form: "zip", dir, supported: true }).status().state;
+    };
+    mkdirSync(path.join(dir, "EDEXO"));
+    expect(atStart("damaged", path.join(dir, "EDEXO", "EDExoCompare.exe"))).toBe("idle");
+    expect(existsSync(zip)).toBe(false);
+    // Refused for where the program is: nothing wrong with the file.
+    expect(atStart("the real one", path.join(path.parse(dir).root, "EDExoCompare.exe"))).toBe("ready");
+  });
+
   it("installs nothing into a program folder at a drive root", () => {
     const zip = path.join(dir, "u.zip");
     writeFileSync(zip, "z");
@@ -106,7 +122,7 @@ describe("the copy an update moved aside", () => {
 });
 
 describe("restoring app data", () => {
-  it("never brings back an update, the LAN key or LAN access", async () => {
+  it("never brings back an update or the LAN key, and leaves LAN access as it is on this PC", async () => {
     expect(restoreExclusion("update/ready.json")).not.toBeNull();
     expect(restoreExclusion("edexo-compare-lan-key.txt")).not.toBeNull();
     expect(restoreExclusion("edexo-foot-scanned.json")).toBeNull();
@@ -124,11 +140,19 @@ describe("restoring app data", () => {
     await z.finish();
     const app = path.join(dir, "app");
     mkdirSync(app);
+    const prefs = path.join(app, "edexo-launcher-prefs.json");
+    writeFileSync(prefs, '{"lanAccess":false,"openMode":"browser"}');
     expect(await stageAppDataRestore(zip, app)).toBe(2);
     applyPendingRestore(app);
     expect(existsSync(path.join(app, "update"))).toBe(false);
     expect(existsSync(path.join(app, "edexo-compare-lan-key.txt"))).toBe(false);
-    expect(JSON.parse(readFileSync(path.join(app, "edexo-launcher-prefs.json"), "utf8"))).toEqual({ openMode: "window" });
+    // Off is written out: prefs without an answer turn it on at the next start.
+    expect(JSON.parse(readFileSync(prefs, "utf8"))).toEqual({ openMode: "window", lanAccess: false });
     expect(readFileSync(path.join(app, "edexo-foot-scanned.json"), "utf8")).toBe('{"scans":[1]}');
+    // Switched on between the click and the restart: on it stays.
+    await stageAppDataRestore(zip, app);
+    writeFileSync(prefs, '{"lanAccess":true}');
+    applyPendingRestore(app);
+    expect(JSON.parse(readFileSync(prefs, "utf8"))).toEqual({ openMode: "window", lanAccess: true });
   });
 });

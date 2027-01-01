@@ -55,6 +55,9 @@ const POST_URL = "https://us-central1-canonn-api-236217.cloudfunctions.net/postE
 /** Between requests. Canonn asked nobody for this traffic, so it queues rather than fans out. */
 export const CANONN_MIN_GAP_MS = 1_000;
 
+/** A whitelist that could not be had is asked for again after this at the earliest. */
+const WHITELIST_RETRY_MS = 5 * 60_000;
+
 /** Queue depth before the oldest are dropped. A burst of scans must not become unbounded memory. */
 const MAX_QUEUE = 500;
 
@@ -118,13 +121,14 @@ async function defaultPost(url: string, body: unknown): Promise<{ ok: boolean }>
   }
 }
 
+/** Null when Canonn could not be reached or had no answer. */
 async function defaultFetchWhitelist(): Promise<unknown> {
   try {
     const res = await fetch(WHITELIST_URL, { signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     return await res.json();
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -177,20 +181,25 @@ export class CanonnUploader {
   private running = false;
   private lastRequestAt = 0;
   private whitelistLoaded = false;
+  private whitelistNotBefore = -Infinity;
   readonly stats: CanonnUploadStats = { sent: 0, failed: 0, skipped: 0, dropped: 0, whitelistRules: 0 };
 
   constructor(private readonly deps: CanonnUploadDeps) {}
 
   /**
-   * Fetch Canonn's whitelist. Safe to call more than once; it only ever asks once.
+   * Fetch Canonn's whitelist. Safe to call more than once: once it is here it is not asked for again.
    *
    * Failure leaves the rules empty, which means only the three named events are forwarded. That is
    * the right way round: a whitelist we could not read must never be treated as "send everything".
+   * The next line after a few minutes asks again ({@link offer}): EDEXO often starts before the network is up.
    */
   async loadWhitelist(): Promise<void> {
-    if (this.whitelistLoaded) return;
-    this.whitelistLoaded = true;
+    const now = (this.deps.now ?? Date.now)();
+    if (this.whitelistLoaded || now < this.whitelistNotBefore) return;
+    this.whitelistNotBefore = now + WHITELIST_RETRY_MS;
     const raw = await (this.deps.fetchWhitelist ?? defaultFetchWhitelist)();
+    if (!Array.isArray(raw)) return;
+    this.whitelistLoaded = true;
     this.rules = parseWhitelist(raw);
     this.stats.whitelistRules = this.rules.length;
   }
@@ -209,6 +218,7 @@ export class CanonnUploader {
    */
   offer(line: JournalLine): void {
     if (!this.deps.isEnabled()) return;
+    void this.loadWhitelist();
     if (!this.wants(line)) return;
     const cmdr = this.deps.cmdrName();
     const gameState = this.deps.gameState();

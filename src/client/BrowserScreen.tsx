@@ -283,6 +283,7 @@ export function BrowserScreen() {
     if (text && st.active != null) void api.go(st.active, text);
   };
   const lastDownload = st.downloads[0];
+  const stopped = st.downloads.find((d) => d.state === "interrupted");
   const fill = (username?: string) => {
     setKeyMenu(false);
     if (!tab) return;
@@ -328,6 +329,22 @@ export function BrowserScreen() {
           <span>{pwNote}</span>
           <button type="button" onClick={() => setPwNote(null)}>
             OK
+          </button>
+        </div>
+      ) : null}
+      {stopped ? (
+        <div className="ebr-note" role="status">
+          <span>
+            Downloading {stopped.name} stopped{stopped.total ? ` at ${Math.round((stopped.received / stopped.total) * 100)} %` : ""}.
+            {stopped.canResume ? "" : " It cannot go on: start it again from its page."}
+          </span>
+          {stopped.canResume ? (
+            <button type="button" onClick={() => void api.downloadResume(stopped.id)}>
+              Go on
+            </button>
+          ) : null}
+          <button type="button" onClick={() => void api.downloadCancel(stopped.id)}>
+            {stopped.canResume ? "Cancel" : "OK"}
           </button>
         </div>
       ) : null}

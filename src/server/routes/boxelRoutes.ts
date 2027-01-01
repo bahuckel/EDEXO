@@ -19,6 +19,7 @@ import {
   setBoxelSectorSource,
   setHBoxelKindSource,
   setBoxelSeenEverywhereSource,
+  unnamedNumbersIn,
 } from "../boxelPositions.js";
 import { catalogueSystemsIn, loadCatalogueTable } from "../boxelCatalogue.js";
 import type { Vec3 } from "../../shared/boxelOrder.js";
@@ -314,6 +315,7 @@ export function registerBoxelRoutes(
         sighted,
         index: (res.locals.boxelIndex as BoxelIndexReader | null)?.known(b.prefix) ?? new Map(),
         looked: new Map(look ? Object.entries(lookupSystems(look)).map(([n, f]) => [Number(n), f] as const).filter(([n]) => Number.isInteger(n)) : []),
+        unnamed: unnamedNumbersIn(b.prefix),
         places: (upTo) => boxelPositionSet(b.prefix, upTo, here),
         stars: (upTo, known) => boxelStarSet(b.prefix, upTo, here, scans, known)?.stars ?? null,
         lookup: lookupStateOf(b.prefix),
@@ -573,7 +575,7 @@ export function registerBoxelRoutes(
     }
     if (typeof body.cutFrom === "number") done = opts.savedBoxels.cutFrom(id, body.cutFrom);
     else if (typeof body.skip === "number")
-      done = opts.savedBoxels.setSkipped(id, body.skip, body.on !== false);
+      done = opts.savedBoxels.setSkipped(id, body.skip, body.on !== false, savedItems().find((x) => x.id === id)?.end);
     // The galaxy-map probe: `{ lastIs: n }` — he checked that n + 1 is not there, so n is the last.
     else if (typeof body.lastIs === "number") done = opts.savedBoxels.confirmEnd(id, body.lastIs);
     // The boxel run (server/boxelRun.ts): `{ run: true }` makes this boxel the run, `{ run: false }` ends it.

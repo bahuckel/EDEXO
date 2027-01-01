@@ -182,15 +182,6 @@ export function formatHopLy(dist: Ly | undefined, loading = false): string {
   return `${dist.toFixed(1)} Ly`;
 }
 
-/** 3D straight-line Ly from colonization site — null when coords not resolved yet (or no site is named). */
-export function galaxyLyFromSite(
-  sellerSystem: string,
-  constructionSite: string,
-  distanceMap: Record<string, number>,
-): number | null {
-  return constructionSite.trim() ? constructionHopLy(constructionSite, sellerSystem, distanceMap) : null;
-}
-
 /** Minimum 3D Ly from any construction site to the seller. */
 export function bestGalaxyLyFromSites(
   sellerSystem: string,
@@ -205,7 +196,6 @@ export function bestGalaxyLyFromSites(
     const s = site.trim();
     if (!s) continue;
     if (normSystemName(s) === sellN) return 0;
-    if (!Object.keys(distanceMap).length) continue;
     const d = lookupGalaxyDistanceLy(sell, distanceMap, s);
     if (d != null && (best == null || d < best)) best = d;
   }

@@ -214,6 +214,39 @@ describe("a catch-up run", () => {
     expect(scan._systemName).toBe("Sol");
   });
 
+  it("knows where the commander is in a long session's second journal, though the first was sent before", async () => {
+    writeJournal(tmp, "Journal.2026-09-01T100000.01.log", journal(1));
+    await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: fakeEdsm().impl, gapMs: 0 });
+    writeJournal(tmp, "Journal.2026-09-01T100000.02.log", [
+      { timestamp: "2026-09-01T19:00:00Z", event: "Fileheader", part: 2, gameversion: "4.0", build: "r1" },
+      { timestamp: "2026-09-01T19:01:00Z", event: "Scan", BodyName: "Sol 9" },
+    ]);
+    const server = fakeEdsm();
+    await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: server.impl, gapMs: 0 });
+    const sent = server.batches.flat();
+    expect(sent.map((e) => e.event)).toEqual(["Fileheader", "Scan"]);
+    expect(sent[1]).toMatchObject({ BodyName: "Sol 9", _systemName: "Sol", _systemCoordinates: [0, 0, 0] });
+  });
+
+  it("sends nothing of another commander's ship, and is back where this one's was after it", async () => {
+    const at = (event: string, rest = {}) => ({ timestamp: "2026-09-01T10:00:00Z", event, ...rest });
+    writeJournal(tmp, "Journal.2026-09-01T100000.01.log", [
+      ...journal(1),
+      at("JoinACrew", { Captain: "Someone" }),
+      at("FSDJump", { StarSystem: "Elsewhere", StarPos: [9, 9, 9] }),
+      at("Scan", { BodyName: "Elsewhere 1" }),
+      at("QuitACrew", { Captain: "Someone" }),
+      at("Scan", { BodyName: "Sol 2" }),
+      at("Location", { StarSystem: "Elsewhere", StarPos: [9, 9, 9], Multicrew: true }),
+      at("Scan", { BodyName: "Sol 3" }),
+    ]);
+    const server = fakeEdsm();
+    await runEdsmCatchUp({ journalDir: tmp, credentials: creds, fetchImpl: server.impl, gapMs: 0 });
+    const scans = server.batches.flat().filter((e) => e.event === "Scan");
+    expect(scans.map((e) => [e.BodyName, e._systemName])).toEqual([["Sol 1", "Sol"], ["Sol 2", "Sol"], ["Sol 3", "Sol"]]);
+    expect(JSON.stringify(server.batches)).not.toContain("Elsewhere");
+  });
+
   it("sends nothing the second time", async () => {
     writeJournal(tmp, "Journal.2026-09-01T100000.01.log", journal(1));
     const first = fakeEdsm();

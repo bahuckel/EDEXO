@@ -12,27 +12,45 @@ import { isThisPc, noticesShownHere } from "../../thisPc";
   is the app's record chime.
 
   "New" is what this page has seen arrive, not the notice's journal time: a notice already in the
-  list when the overlay opens is not news.
+  list when the overlay opens is not news. Nor is an older one that comes into the newest few because one of them was
+  read in the app; where those few were all there are, one not seen before has just arrived, whatever its time (a find
+  from EDDN carries the time it was made).
 */
 const FRESH_MS = 20000;
 const firstSeen: Record<string, number> = {};
 let primed = false;
+/** The latest time of any notice seen (ms). */
+let newestAt = -Infinity;
+/** The last list held every unread notice. */
+let sawAll = false;
 
 type Notice = NonNullable<HudSnapshot["notices"]>["items"][number];
 
 function freshItems(d: HudSnapshot): Notice[] {
+  // None are sent while the journals load: what the list holds is not known yet.
+  if (!d.notices) {
+    sawAll = false;
+    return [];
+  }
   // The EDDN watch's notices stay on the PC (owner 2026-12-01: "Do not show on phone"): a phone HUD leaves them out.
-  const items = noticesShownHere((d.notices && d.notices.items) || []);
+  const items = noticesShownHere(d.notices.items || []);
   const now = Date.now();
-  if (!primed) {
-    for (const n of items) firstSeen[n.id] = 0;
-    primed = true;
-  }
+  // The list is newest first: one that arrived stands above those seen before. With none of those left, its time says.
+  const firstKnown = items.findIndex((n) => n.id in firstSeen);
   const out: Notice[] = [];
-  for (const n of items) {
-    if (!(n.id in firstSeen)) firstSeen[n.id] = now;
+  let latest = newestAt;
+  items.forEach((n, i) => {
+    const at = Date.parse(n.at);
+    if (!(n.id in firstSeen)) {
+      const arrived = primed && (sawAll || (firstKnown >= 0 ? i < firstKnown : !(at <= newestAt)));
+      firstSeen[n.id] = arrived ? now : 0;
+    }
+    if (at > latest) latest = at;
     if (firstSeen[n.id] && now - firstSeen[n.id]! < FRESH_MS) out.push(n);
-  }
+  });
+  newestAt = latest;
+  primed = true;
+  sawAll = d.notices.unread === (d.notices.items?.length ?? 0);
   return out;
 }
 

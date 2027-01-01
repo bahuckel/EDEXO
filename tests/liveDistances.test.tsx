@@ -12,7 +12,8 @@ import { answerWith, screen, settle, type Screen } from "./helpers/screen";
 
 const server = vi.hoisted(() => ({ moved: new Set<() => void>(), front: true }));
 vi.mock("../src/client/serverChanges", () => ({
-  onServerChange: (_topic: string, fn: () => void) => {
+  onServerChange: (topic: string, fn: () => void) => {
+    if (topic !== "commander-position") return () => {};
     server.moved.add(fn);
     return () => server.moved.delete(fn);
   },

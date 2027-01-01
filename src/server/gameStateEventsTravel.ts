@@ -10,6 +10,7 @@ import { fsdFuelLoadout } from "../shared/fsdFuel.js";
 import { fsdWearLoadout } from "../shared/fsdWear.js";
 import { shipDamageLoadout } from "../shared/shipDamage.js";
 import { jumpRangeLoadout } from "../shared/jumpRange.js";
+import { endUnfinishedRuns } from "./gameStateExobio.js";
 import { journalLineBodyDisplayName, journalLineMatchesBodyIds } from "./gameStateHelpers.js";
 import type { GameStateStore } from "./gameState.js";
 import { noteShipLine } from "./eyeHeight.js";
@@ -125,10 +126,10 @@ export function onLoadout(store: GameStateStore, line: JournalLine): void {
  */
 export function leaveBody(store: GameStateStore): void {
   store.overlayTouchdownBodyKey = null;
-  if (store.exoOrganicTracker) {
-    store.exoOrganicTracker = null;
-    clearPersistedOrganicSampleSession(getProjectRoot());
-  }
+  store.exoOrganicTracker = null;
+  // Without a run in memory too: while the journals are read at a start, it is still only in its file.
+  clearPersistedOrganicSampleSession(getProjectRoot());
+  endUnfinishedRuns(store);
 }
 
 /** `FSDJump` / `CarrierJump` — one of apply()'s event handlers. */

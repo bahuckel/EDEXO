@@ -12,6 +12,7 @@ import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Dialog } from "../src/client/ui/Dialog";
 import { InTabContext } from "../src/client/tabs/TabHost";
+import { tabStore } from "../src/client/tabs/tabStore";
 import { useScreenRole } from "../src/client/ui/useModal";
 
 let root: Root | null = null;
@@ -130,6 +131,51 @@ describe("Dialog", () => {
     key("Escape");
     expect(host.querySelectorAll('[role="dialog"]')).toHaveLength(1);
     expect(host.querySelector('[role="dialog"] h3')?.textContent).toBe("Stratum — notes");
+  });
+});
+
+describe("a dialog left open in a tab that is now behind another", () => {
+  const closed: string[] = [];
+  const dialog = (title: string) =>
+    createElement(Dialog, { title, onClose: () => void closed.push(title), children: createElement("button", null, `in ${title}`) });
+  const show = (front: "encyclopedia" | "main", popUp: boolean) =>
+    act(() => {
+      tabStore.resetForTests({ tabs: ["encyclopedia"], active: front });
+      root!.render([
+        popUp ? createElement("div", { key: "main" }, dialog("System map")) : null,
+        createElement(
+          "div",
+          { key: "pane", hidden: front !== "encyclopedia" },
+          createElement(InTabContext.Provider, { value: "encyclopedia" }, dialog("Found")),
+        ),
+      ]);
+    });
+  beforeEach(() => void (closed.length = 0));
+  afterEach(() => act(() => tabStore.resetForTests({ on: false })));
+
+  it("leaves Escape and Tab alone, and the page can be scrolled, until its tab is back", () => {
+    show("encyclopedia", false);
+    expect(document.body.style.overflow).toBe("hidden");
+    show("main", false);
+    expect(document.body.style.overflow).not.toBe("hidden");
+    const page = document.createElement("button");
+    host.appendChild(page);
+    page.focus();
+    key("Escape");
+    key("Tab");
+    expect(closed).toEqual([]);
+    expect(document.activeElement).toBe(page);
+    page.remove();
+    show("encyclopedia", false);
+    expect(document.body.style.overflow).toBe("hidden");
+    key("Escape");
+    expect(closed).toEqual(["Found"]);
+  });
+
+  it("lets Escape reach the pop-up in front", () => {
+    show("main", true);
+    key("Escape");
+    expect(closed).toEqual(["System map"]);
   });
 });
 

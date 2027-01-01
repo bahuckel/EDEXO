@@ -39,6 +39,7 @@ export function sanitizeHudPrefs(raw: unknown): HudPrefsDTO | null {
   if (typeof r.radarAlways === "boolean") out.radarAlways = r.radarAlways;
   if (typeof r.pitchReader === "boolean") out.pitchReader = r.pitchReader;
   if (typeof r.distanceReader === "boolean") out.distanceReader = r.distanceReader;
+  if (typeof r.dllReader === "boolean") out.dllReader = r.dllReader;
   if (r.hudColour === "default" || r.hudColour === "xml") out.hudColour = r.hudColour;
   if (typeof r.czNeeds === "boolean") out.czNeeds = r.czNeeds;
   if (typeof r.czSites === "boolean") out.czSites = r.czSites;

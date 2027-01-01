@@ -94,8 +94,10 @@ interface CockpitHudSettings {
   /** Each slot shows its sections in the order they are listed (since 1.4.10; before, all by the one card order). */
   ownOrder: boolean;
   slots: CockpitHudSlot[];
-  /** While a scanner's profile is in use: by slot, where the scanner shows it instead (slotsInScanner); null: as it is set. Never saved. */
-  inScanner?: (Partial<CockpitHudSlot> | null)[];
+  /** Out of the cockpit: in a scanner with its own profile, on foot, on foot with a suit's own. Never saved. */
+  where?: "scanner" | "foot" | "suit";
+  /** There: by slot, where it shows instead (hudSlotPlaces.cjs slotsAt); null: where it is set. Never saved. */
+  lent?: (Partial<CockpitHudSlot> | null)[];
   file?: string | null;
   fileFound?: boolean;
 }
@@ -123,8 +125,6 @@ interface EdexoBridge {
   getHudLayout(): Promise<BridgeAnswer>;
   setHudLayout(opts: Record<string, unknown>): Promise<BridgeAnswer>;
   toggleHudVisibility(opts?: { hidden?: boolean }): Promise<BridgeAnswer>;
-  /** A suit's HUD profile is in use: Show / Hide is a choice of its own meanwhile (hudWindows.cjs). */
-  setHudOnFoot?(opts: { on: boolean }): Promise<BridgeAnswer>;
   setHudMoveMode(opts: { on: boolean }): Promise<{ moving: boolean }>;
   setAimOverlay(opts: { on: boolean }): Promise<{ on: boolean }>;
   getAimCaptureSource(): Promise<string | null>;

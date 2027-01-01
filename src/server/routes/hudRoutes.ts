@@ -12,17 +12,27 @@ import { edexoApiSystemFacts } from "../edexoApiReads.js";
 
 export function registerHudRoutes(app: express.Express, opts: HttpServerOptions, ctx: RouteContext): void {
   /*
+    The numbers on the game's HUD as EDEXO's DLL gives them now, for the launcher; while it asks, all of them are read.
+  */
+  app.get("/api/hud-read", localOnly, (_req, res) => {
+    const now = opts.hudReadNow?.();
+    if (!now) return void res.status(503).json({ ok: false });
+    res.json(now);
+  });
+
+  /*
     The pitch the screen marker's page read off the game's HUD (aim/main.tsx, the launcher's pitch reader): local, from
-    this PC's own capture, to this PC's own server. `{ pitchDeg, rollDeg }`, or `{}` when it could not read the HUD.
+    this PC's own capture, to this PC's own server. `{ pitchDeg, rollDeg, headingDeg }`, or `{}` when it could not read it.
     `localOnly` (review 2026-11-07 §7): only this PC captures its screen; a LAN client could only forge a reading.
   */
   app.post("/api/hud-pitch", localOnly, (req, res) => {
     const store = opts.getJournalStore?.();
     if (!store) return void res.status(503).json({ ok: false });
-    const b = (req.body ?? {}) as { pitchDeg?: unknown; rollDeg?: unknown };
+    const b = (req.body ?? {}) as { pitchDeg?: unknown; rollDeg?: unknown; headingDeg?: unknown };
     const ok = typeof b.pitchDeg === "number" && Number.isFinite(b.pitchDeg) && Math.abs(b.pitchDeg) <= 90;
     const roll = typeof b.rollDeg === "number" && Number.isFinite(b.rollDeg) ? Math.max(-90, Math.min(90, b.rollDeg)) : 0;
-    setHudPitch(store, ok ? { pitchDeg: b.pitchDeg as number, rollDeg: roll } : null);
+    const heading = typeof b.headingDeg === "number" && b.headingDeg >= 0 && b.headingDeg <= 360 ? b.headingDeg : null;
+    setHudPitch(store, ok ? { pitchDeg: b.pitchDeg as number, rollDeg: roll, headingDeg: heading } : null);
     res.json({ ok: true });
   });
 

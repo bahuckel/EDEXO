@@ -20,6 +20,8 @@ export function boxelPreview(o: {
   looked: ReadonlyMap<number, { mainStar: string | null }>;
   /** Seen on a plotted route or targeted: number → star class ("" when not told). */
   sighted: ReadonlyMap<number, string>;
+  /** The numbers of catalogue stars: in the game they carry those names, and no system has the boxel's. */
+  unnamed: ReadonlySet<number>;
   places: (upTo: number) => BoxelPositionSet;
   stars: (upTo: number, known: ReadonlyMap<number, string>) => ReadonlyMap<number, PredictedStarDTO> | null;
   lookup: BoxelPreviewDTO["lookup"];
@@ -43,7 +45,10 @@ export function boxelPreview(o: {
   const systems: BoxelPreviewSystemDTO[] = [];
   const count = { visited: 0, known: 0, predicted: 0 };
   let unplaced = 0;
+  let catalogue = 0;
   const put = (n: number) => {
+    // Its star is on the map under its own name.
+    if (o.unnamed.has(n) && ![o.visited, o.index, o.looked, o.sighted].some((m) => m.has(n))) return void catalogue++;
     const inIndex = o.index.get(n)?.sys;
     const seen = places.positions.has(n) && !places.predicted.has(n) ? places.positions.get(n)! : null;
     const at = seen ?? (inIndex ? ([inIndex.x, inIndex.y, inIndex.z] as const) : (places.positions.get(n) ?? null));
@@ -80,6 +85,7 @@ export function boxelPreview(o: {
     systems,
     ...count,
     unplaced,
+    ...(catalogue ? { catalogue } : {}),
     exact: count.predicted || places.predicted.size ? places.exact : null,
     lookup: o.lookup,
   };

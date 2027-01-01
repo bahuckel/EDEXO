@@ -15,7 +15,8 @@ import { codexSpeciesKey, colourLabelOptions, gameOrderSpeciesName } from "../sh
 import { distanceLy } from "../shared/spatialGates.js";
 import { regionJoinKey } from "../shared/regionMap.js";
 import { codexVariantId } from "./codexFirst.js";
-
+import { colourVariantRuleFor } from "./eddsnColourVariants.js";
+import { gameEnglishNames } from "./journalEnglish.js";
 
 interface Table {
   ids: string[];
@@ -202,9 +203,23 @@ export function colourCountsSource(root: string): { asOf: string | null; source:
 type CodexGapEntry = CodexGapsDTO["gaps"][number];
 
 /**
+ * A colour's name from the app's own tables: the species by its symbol, the colour by the star class or the material the
+ * id ends in ("codex_ent_recepta_01_d": Recepta Umbrux round a white dwarf). Null where they do not say; nothing is guessed.
+ */
+function ownVariantName(root: string, key: string): string | null {
+  const [, symbol, grownBy] = /^(codex_ent_[a-z]+_\d+)_([a-z]+)$/.exec(key) ?? [];
+  const names = gameEnglishNames(root);
+  const species = symbol && (names?.game.get(`${symbol}_name`) ?? names?.edsm.get(`${symbol}_name`));
+  if (!species || !grownBy) return null;
+  const colours = colourVariantRuleFor(root, species.split(" ")[0]!, species)?.map;
+  const colour = colours?.[grownBy] ?? colours?.[grownBy === "ae" ? "AEBE" : grownBy.toUpperCase()];
+  return colour ? `${species} - ${colour}` : null;
+}
+
+/**
  * The colours logged in this region (by anyone, EDAstro's codex) that are not in the commander's codex here, rarest
  * here first (1.2.19, plan F2: "codex gaps by region"). `logged` holds `regionJoinKey|codex id`, the Codex map's set.
- * Null when the region is unknown to the table.
+ * An entry nobody has a name for is neither listed nor counted. Null when the region is unknown to the table.
  */
 export function codexRegionGaps(
   root: string,
@@ -221,14 +236,16 @@ export function codexRegionGaps(
   let have = 0;
   for (const [i, n] of cells) {
     const key = table.ids[i]!;
+    const name = names.get(key) ?? table.names[i] ?? ownVariantName(root, key);
+    if (!name) continue;
     if (logged.has(`${rk}|${key}`)) {
       have++;
       continue;
     }
-    gaps.push({ key, name: names.get(key) ?? key, regionSystems: n, galaxySystems: table.galaxy[i]! });
+    gaps.push({ key, name, regionSystems: n, galaxySystems: table.galaxy[i]! });
   }
   gaps.sort((a, b) => a.regionSystems - b.regionSystems || a.galaxySystems - b.galaxySystems || a.name.localeCompare(b.name));
-  return { region: regionName, logged: have, known: cells.size, gaps };
+  return { region: regionName, logged: have, known: have + gaps.length, gaps };
 }
 
 /** One region's sites file (`docs/perf/calibration/build_variant_region_sites.py`): data/codex/variant-sites/<key>.json.gz. */

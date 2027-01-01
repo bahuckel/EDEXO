@@ -103,6 +103,20 @@ describe("EDHM or EDEXO colours the game's HUD", () => {
     expect([text("d3d11.dll"), text(EDHM_ASIDE)]).toEqual([null, null]);
   });
 
+  it("the Uninstall keeps EDHM's, and says where it is, when another mod took its place since", () => {
+    installHudDll(game, bundled, NOW);
+    go("edexo");
+    writeFileSync(at("d3d11.dll"), "MZ ... another mod");
+    for (let again = 0; again < 2; again++) {
+      expect(uninstallHudDll(game, NOW)).toMatchObject({ ok: true, message: expect.stringContaining(EDHM_ASIDE) });
+      expect([text("d3d11.dll"), text(EDHM_ASIDE), text(HUD_DLL)]).toEqual(["MZ ... another mod", EDHM, null]);
+    }
+    // That mod is out again: EDHM's goes back.
+    rmSync(at("d3d11.dll"));
+    expect(uninstallHudDll(game, NOW).message).not.toContain(EDHM_ASIDE);
+    expect([text("d3d11.dll"), text(EDHM_ASIDE)]).toEqual([EDHM, null]);
+  });
+
   it("an EDHM-UI that installs EDHM anew has the last word, and EDEXO's DLL goes behind it", () => {
     installHudDll(game, bundled, NOW);
     go("edexo");

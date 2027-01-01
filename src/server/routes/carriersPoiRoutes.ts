@@ -323,7 +323,8 @@ export function registerCarriersPoiRoutes(
   app.get("/api/carriers/live", async (req, res) => {
     const callsign = typeof req.query?.callsign === "string" ? req.query.callsign : "";
     const cachedSystem = typeof req.query?.system === "string" ? req.query.system : "";
-    const origin = opts.getCommanderPosition();
+    // From where the list beside it is measured: the system looked around, else the ship.
+    const origin = pointFromQuery(req.query, opts.getCommanderPosition());
     const distanceFrom = (x: number | null, y: number | null, z: number | null) =>
       origin && x != null && y != null && z != null
         ? Math.sqrt((x - origin.x) ** 2 + (y - origin.y) ** 2 + (z - origin.z) ** 2)

@@ -181,6 +181,41 @@ describe("Neutron drawer", () => {
     type(rangeField(), "");
   });
 
+  it("plans with a range and a tank typed with a decimal comma", async () => {
+    ship = { rangeLy: 60, jumpsPerTank: 8 };
+    await mount();
+    type(rangeField(), "74,5");
+    type(host.querySelector<HTMLInputElement>('input[aria-label="Jumps per tank"]')!, "6,5");
+    planAnswer = { ...route, hops: [route.hops[0], { ...route.hops[1], jumps: 1, distanceLy: 300 }] };
+    act(() => button("Plan").click());
+    await settle();
+    planAnswer = route;
+    expect(host.textContent).toMatch(/1 supercharged hop goes past 298 ly \(74\.50? ly × 4, a full tank\)/);
+    const sent = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith("/api/neutron/plan")).at(-1)!;
+    expect(JSON.parse(String(sent[1]!.body))).toMatchObject({ rangeLy: 74.5, jumpsPerTank: 6.5 });
+    type(rangeField(), "");
+    type(host.querySelector<HTMLInputElement>('input[aria-label="Jumps per tank"]')!, "");
+  });
+
+  it("flies a plan as the one it was made, when the ship has taken on cargo since", async () => {
+    unmount();
+    ship = { rangeLy: 74.125, jumpsPerTank: 8 };
+    await mount();
+    planAnswer = { ...route, ship: { rangeLy: 74.125, jumpsPerTank: 8, jumpsNow: 8, boost: 6 } };
+    act(() => button("Plan").click());
+    await settle();
+    unmount();
+    ship = { rangeLy: 58.5, jumpsPerTank: 8 };
+    await mount();
+    expect(rangeField().value).toBe("58.50");
+    act(() => button("Fly this route").click());
+    await settle();
+    // With the ship's range now, the server took the plan for one this ship can fly.
+    const sent = vi.mocked(fetch).mock.calls.find(([url, o]) => url === "/api/neutron/live" && o?.method === "POST")!;
+    expect(JSON.parse(String(sent[1]!.body))).toMatchObject({ plan: { rangeLy: 74.125, boost: 6, targets: [{ name: "Colonia" }] } });
+    planAnswer = route;
+  });
+
   it("shows a plan that came back after its drawer was closed for another (2026-10-29)", async () => {
     const later = { ...route, hops: [route.hops[0]!, { ...route.hops[1]!, name: "Jaques", jumps: 3 }], jumps: 3 };
     planAnswer = later;

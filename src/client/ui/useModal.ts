@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { withTransition } from "../motion";
-import { useInTab } from "../tabs/TabHost";
+import { useInTab, useTabInFront } from "../tabs/TabHost";
 
 /**
  * Modal behaviour every dialog in the app should have had: Escape to close, focus moved into the
@@ -28,9 +28,10 @@ const FOCUSABLE = [
 /**
  * Stack of open dialogs. Every instance listens on `document` in the capture phase, and listeners
  * on the same node cannot stop each other — so without this, one Escape closed a dialog *and* the
- * dialog behind it. Only the top of the stack reacts to keys.
+ * dialog behind it. Only the top of the stack reacts to keys, and a dialog left open in a tab that is
+ * behind another (its pane is hidden) does not count until that tab is back.
  */
-const modalStack: symbol[] = [];
+const modalStack: { onScreen: () => boolean }[] = [];
 
 /** Nested dialogs each lock the page; only the outermost restores the original overflow. */
 let scrollLockDepth = 0;
@@ -98,15 +99,22 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(
   // A dialog opened over a screen in a tab is still a dialog (modalInTab).
   const inTab = useInTab() != null && opts?.modalInTab !== true;
 
+  // The page is free again while the dialog's tab is behind another one.
+  const inFront = useTabInFront();
+  useEffect(() => {
+    if (!open || inTab || !lockScroll || !inFront) return;
+    lockPageScroll();
+    return unlockPageScroll;
+  }, [open, inTab, lockScroll, inFront]);
+
   useEffect(() => {
     if (!open || inTab) return;
-    const token = Symbol("modal");
-    modalStack.push(token);
-    const isTopmost = () => modalStack[modalStack.length - 1] === token;
     const root = ref.current;
+    const token = { onScreen: () => !root?.closest("[hidden]") };
+    modalStack.push(token);
+    const isTopmost = () => modalStack.filter((d) => d.onScreen()).at(-1) === token;
     const restoreFocusTo = document.activeElement as HTMLElement | null;
-    if (lockScroll) lockPageScroll();
-    if (autoFocus) {
+    if (autoFocus && token.onScreen()) {
       const target = focusEnds(root).first ?? root;
       target?.focus?.({ preventScroll: true });
     }
@@ -120,6 +128,8 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(
       if (ev.key === "Escape" && (ev.target as Element | null)?.closest?.('[role="combobox"][aria-expanded="true"]')) return;
       if (ev.key === "Escape") {
         ev.stopPropagation();
+        // A search box in it would empty itself as well, and take that for the commander's doing (LookAround.tsx).
+        ev.preventDefault();
         // Fades out like every other close (motion.ts).
         withTransition(() => onCloseRef.current());
         return;
@@ -148,10 +158,9 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(
       const at = modalStack.lastIndexOf(token);
       if (at >= 0) modalStack.splice(at, 1);
       document.removeEventListener("keydown", onKeyDown, true);
-      if (lockScroll) unlockPageScroll();
       restoreFocusTo?.focus?.({ preventScroll: true });
     };
-  }, [open, inTab, lockScroll, autoFocus]);
+  }, [open, inTab, autoFocus]);
 
   return ref;
 }

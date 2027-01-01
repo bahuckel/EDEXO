@@ -4,6 +4,7 @@
  */
 import { FlaskConical } from "lucide-react";
 import { fmtCrShort, fmtLy } from "@shared/format";
+import { typedNumber } from "@shared/typedNumber";
 import { NeutronHopTable, type Plotted } from "../galaxy3d/NeutronHopTable";
 import { routeValueLine, type routeTotals, type useRouteValues } from "../routeValues";
 import { SYMBOL, TIER_NAME, type NeutronHopDTO, type NeutronVerdict, type Pt, type RouteDTO, type Ship } from "./neutronTypes";
@@ -139,7 +140,7 @@ export function NeutronRouteSection({
       {pastFull ? (
         <p className="g3d-panel__note">
           {pastFull} supercharged hop{pastFull === 1 ? " goes" : "s go"} past {Math.round(fullReach)} ly (
-          {fmtLy(Number(range) || ship?.rangeLy || 0)} × {factor}, a full tank): the tank is part empty there, and
+          {fmtLy(typedNumber(range) || ship?.rangeLy || 0)} × {factor}, a full tank): the tank is part empty there, and
           a lighter ship jumps further. Hover a hop's lightning for its range.
         </p>
       ) : null}
@@ -173,7 +174,7 @@ export function NeutronRouteSection({
         worth={(h) => (h.address != null ? routeValueLine(hopValues.get(h.address)) : null)}
         reach={reachNote}
         boost={factor}
-        rangeLy={Number(range) || ship?.rangeLy || null}
+        rangeLy={typedNumber(range) || ship?.rangeLy || null}
         plotted={flownNext != null ? plotted : null}
         verdict={{ from: flownNext ?? 1, ...verdict }}
       />

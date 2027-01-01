@@ -222,10 +222,11 @@ export async function planNeutronRoute(
     if (!leg) {
       // No fuel-safe neutron way: the plain plot, flagged.
       unsafeLegs.push(w);
-      const legRange = fuelModel.sureRange(fuel, from.over);
+      // With less than a jump of fuel the range is next to nothing: the way is counted as flown once scooped.
+      const legRange = Math.max(fuelModel.sureRange(fuel, from.over), fuelModel.sureRange(tank));
       const legLy = dist(from.pos, to);
       const j = jumpsFrom(from.star != null, legLy, legRange, ship.boost ?? 4, marginOf(ship));
-      if (j.boosted && health != null && wear != null) health -= wear;
+      if (j.boosted && health != null && wear != null) health = Math.max(0, health - wear);
       // More jumps than the fuel aboard: scooped on the way, so the tank is about full after (not empty).
       const used = fuelModel.burn(j, legLy, fuel, legRange);
       const onWay = used > fuel + 1e-9;

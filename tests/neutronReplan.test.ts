@@ -6,7 +6,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import { createNeutronLive, type LiveHop } from "../src/server/neutronLive.js";
-import { createNeutronReplanner } from "../src/server/neutronReplan.js";
+import { emitJournalReread } from "../src/server/journalTap.js";
+import { catchUpWithJournals, createNeutronReplanner } from "../src/server/neutronReplan.js";
 import type { NeutronRoute } from "../src/server/neutronRoute.js";
 
 const hop = (name: string, x: number, kind: LiveHop["kind"] = "neutron"): LiveHop => ({
@@ -217,6 +218,48 @@ describe("re-plotting a neutron route", () => {
     await t.replanner.replan();
     expect(t.live.hops()?.map((h) => h.name)).toEqual(["Somewhere", "Colonia"]);
     expect(t.live.view({ name: "Somewhere", pos: null })?.noFuelWay).toBeUndefined();
+  });
+
+  describe("after jumps made while EDEXO was closed", () => {
+    /** The app opens with the route kept at `at`, the ship where the journals say; then the journals are read. */
+    const opened = (at: number, name: string, x: number, y = 0, route = ROUTE) => {
+      const copied: string[] = [];
+      const live = createNeutronLive({ filePath: null, deliver: (n) => copied.push(n) });
+      live.start(route, { name: "Sol", pos: { x: 0, y: 0, z: 0 } }, PLAN);
+      for (const h of route.slice(1, at + 1)) live.onJump({ name: h.name, pos: h });
+      copied.length = 0;
+      const here = { name, pos: { x, y, z: 0 } };
+      const replan = vi.fn(async () => {});
+      const stop = catchUpWithJournals({ neutronLive: live, replanner: { replan }, shipHere: () => here });
+      emitJournalReread();
+      stop();
+      return { live, copied, replan, view: live.view(here) };
+    };
+    const LONG = [hop("Sol", 0, "start"), hop("PSR A", 200), hop("PSR B", 400), hop("Colonia", 900, "waypoint")];
+
+    it("goes on from the stop the ship is at, the next one on the clipboard", () => {
+      const t = opened(0, "PSR B", 400, 0, LONG);
+      expect(t.view).toMatchObject({ at: 2, next: "Colonia", onStop: true });
+      expect(t.copied).toEqual(["Colonia"]);
+      expect(t.replan).not.toHaveBeenCalled();
+    });
+
+    it("is done when the ship is at the last stop", () => {
+      const t = opened(1, "Colonia", 900, 0, LONG);
+      expect(t.view).toMatchObject({ done: true, destination: "Colonia" });
+    });
+
+    it("plots again from a place far off the way", () => {
+      expect(opened(0, "Somewhere", 300, 400).replan).toHaveBeenCalledTimes(1);
+      expect(opened(0, "On the way", 120).replan).not.toHaveBeenCalled();
+    });
+
+    it("stays at the stop it was left at, also when the route comes through there again", () => {
+      const back = [hop("Sol", 0, "start"), hop("PSR A", 200), hop("Sol", 0), hop("Colonia", 900, "waypoint")];
+      const t = opened(0, "Sol", 0, 0, back);
+      expect(t.view).toMatchObject({ at: 0, next: "PSR A" });
+      expect(t.copied).toEqual([]);
+    });
   });
 
   it("leaves a route started meanwhile alone", async () => {

@@ -8,6 +8,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import express from "express";
 import { getProjectRoot } from "../paths.js";
 import { perfCount } from "../perf.js";
+import { EXTRA_PLANT_ENTRIES } from "../achievements.js";
 import { codexMapRegion, codexMapRegions, codexRegionsData } from "../codexMap.js";
 import { codexRegionGaps, nearestInRegion } from "../codexVariantCounts.js";
 import type { HttpServerOptions, RouteContext } from "../httpServerTypes.js";
@@ -19,7 +20,7 @@ import { visitedMetals } from "../visitedMetals.js";
 export function registerDiscoveriesRoutes(
   app: express.Express,
   opts: HttpServerOptions,
-  _ctx: RouteContext,
+  ctx: RouteContext,
 ): void {
   /*
     Unsold exploration data by system, and "mark as sold" for data the game sold without naming it in the journals
@@ -159,6 +160,9 @@ export function registerDiscoveriesRoutes(
     res.json(out);
   });
 
+  // The commander's codex grew: the open Codex drawer reads its counts and the list below again.
+  ctx.watchTopic("codex", () => opts.getCodexMapLogged?.().size ?? 0);
+
   // The colours logged in a region that are not in the commander's codex there, rarest first (1.2.19).
   app.get("/api/codex/gaps", (req, res) => {
     perfCount("http.codexGaps");
@@ -168,7 +172,8 @@ export function registerDiscoveriesRoutes(
       return;
     }
     const root = getProjectRoot();
-    const names = new Map((codexRegionsData(root)?.types ?? []).map(([id, n]) => [id, n] as [string, string]));
+    const names = new Map(EXTRA_PLANT_ENTRIES.map((x) => [x.key, x.name]));
+    for (const [id, n] of codexRegionsData(root)?.types ?? []) names.set(id, n);
     const out = codexRegionGaps(root, opts.getCodexMapLogged?.() ?? new Set(), name, names);
     if (!out) {
       res.status(404).json({ error: "no codex data for that region" });

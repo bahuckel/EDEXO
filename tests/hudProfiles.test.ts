@@ -21,7 +21,6 @@ const DSS = { key: "screen:dss", name: "Surface scanner (DSS)" };
 const NAMES: Record<string, string> = { explorer_nx: "Caspian Explorer", smallcombat01_nx: "Kestrel Mk II", lander01: "Nomad", mev_rhino: "Rhino" };
 const some = (...keys: string[]) => keys.map((key) => ({ key, name: NAMES[key]! }));
 
-let onFoot: boolean[];
 /** The app says that the cockpit HUD's key was pressed. */
 let byKey: (s: Cockpit) => void;
 let app: { open: string[]; restoring: boolean; layout: Record<string, unknown>; cockpit: Cockpit; screens: unknown[]; calls: { what: string; quiet?: boolean }[]; breakAt: string | null };
@@ -74,6 +73,7 @@ async function openLauncher() {
 beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("edexoHudMerge", "1");
+  localStorage.setItem("edexoHudProfiles", JSON.stringify({ footMade: true })); // but for the tests of that one
   vi.stubGlobal("fetch", async () => new Response("{}"));
   vi.stubGlobal(
     "WebSocket",
@@ -85,7 +85,6 @@ beforeEach(() => {
       close() {}
     },
   );
-  onFoot = [];
   app = {
     open: ["/hud-overlay.html?s=jump,fss"],
     restoring: false,
@@ -117,17 +116,18 @@ beforeEach(() => {
         did("layout");
         return { ...(app.layout = { ...app.layout, ...l }) };
       },
-      setHudOnFoot: async ({ on }: { on: boolean }) => {
-        did(on ? "on foot" : "off foot");
-        onFoot.push(on);
-      },
       setAimOverlay: async ({ on }: { on: boolean }) => ({ on }),
       getCockpitHud: async () => ({ ...app.cockpit }),
       onCockpitHud: (cb: typeof byKey) => void (byKey = cb),
       setCockpitHud: async (patch: Record<string, unknown>) => {
+        // Said a moment after the card order is drawn: by the test before's launcher too, which would draw over this one's.
+        if (!Object.keys(patch).length) return { ok: true };
         if ("hold" in patch) app.calls.push({ what: patch.hold ? "out of sight" : "back" });
         if (patch.slots) did("cockpit");
-        if ("screen" in patch) app.screens.push(patch.screen);
+        if ("screen" in patch) {
+          app.screens.push(patch.screen);
+          app.calls.push({ what: `screen ${patch.screen}` });
+        }
         app.cockpit = cleanCockpitSettings(patch, app.cockpit);
         return { ok: true, settings: app.cockpit };
       },
@@ -249,6 +249,24 @@ describe("a HUD profile for each ship and vehicle", () => {
     expect(profile()).toBe("Default");
   });
 
+  it("gives the ship they just left its new profile when they get back in, and one picked by hand still stays", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Big", false);
+    await pick("hudProf", "Default");
+    await enter("lander01");
+    await enter(null, { suit: ARTEMIS });
+    await pick("hudProfShip-lander01", "Big");
+    expect(profile()).toBe("Default"); // not before they are in it
+    await enter("lander01");
+    expect(profile()).toBe("Big");
+    await enter(null, { suit: ARTEMIS });
+    await pick("hudProf", "Default");
+    await pick("hudProfShip-explorer_nx", "Big"); // another ship's
+    await enter("lander01");
+    expect(profile()).toBe("Default");
+  });
+
   it("keeps all capitals to the profile they were ticked in, also beside one kept before there was such a tick", async () => {
     const tick = (id: string, on?: boolean) => {
       const box = el<HTMLInputElement>(id);
@@ -353,6 +371,55 @@ describe("the cockpit HUD's slots and its Show / Hide", () => {
   });
 });
 
+describe("a slot put on the screen", () => {
+  const places = () => app.cockpit.slots.map((s) => s as unknown as { surface: string; x: number; y: number; width: number; height: number });
+  /** Whether two of them are on the same spot of the screen; x is a share of what a slot leaves free of it. */
+  const onTop = () =>
+    places().some((a, i) =>
+      places().some((b, k) => {
+        const [left, right] = [a, b].map((s) => s.x * (1 - s.width)) as [number, number];
+        return k > i && left < right + b.width - 0.001 && right < left + a.width - 0.001 && a.y < b.y + b.height && b.y < a.y + a.height;
+      }),
+    );
+  const putAll = async (n: number) => {
+    await openLauncher();
+    app.cockpit = cleanCockpitSettings({ slots: Array.from({ length: n }, (_, i) => slot(["jump"], 0.2 + i / 100)) }, app.cockpit);
+    await click("ovTabD3d"); // read again
+    for (let i = 0; i < n; i++) {
+      (el("ckSlotBar").children[i] as HTMLElement).click();
+      el<HTMLSelectElement>("ckSurface").value = "screen";
+      el("ckSurface").dispatchEvent(new Event("change"));
+      await settle();
+    }
+    expect(places().every((s) => s.surface === "screen")).toBe(true);
+  };
+
+  it("is at its right edge, and each further one beside the others", async () => {
+    await putAll(1);
+    expect(places()).toMatchObject([{ x: 1, y: 0.07, width: 0.19, height: 0.66 }]);
+    await putAll(5);
+    expect(places().slice(0, 2)).toMatchObject([{ x: 1 }, { x: 0 }]); // the middle stays free for as long as it can
+    expect(onTop()).toBe(false);
+    await click("ckPosReset"); // the picked one goes back to where it was put
+    expect(onTop()).toBe(false);
+    await putAll(8);
+    expect(new Set(places().map((s) => `${s.x} ${s.y}`)).size).toBe(8); // none hides another
+  });
+
+  it("goes back to beside the others, also where they are only lent their place on foot", async () => {
+    await openLauncher();
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["jump"], 0.2), slot(["fss"], 0.2)] }, app.cockpit);
+    const ee = (window as unknown as { edexoElectron: { getCockpitHud: () => Promise<object> } }).edexoElectron;
+    const real = ee.getCockpitHud;
+    const edge = { surface: "screen", y: 0.07, width: 0.19, height: 0.66, tiltMode: "turn" };
+    ee.getCockpitHud = async () => ({ ...(await real()), where: "suit", lent: [{ ...edge, x: 1 }, { ...edge, x: 0 }] });
+    await click("ovTabD3d");
+    (el("ckSlotBar").children[1] as HTMLElement).click();
+    await click("ckPosReset");
+    expect(places()[1]).toMatchObject({ surface: "screen", x: 0, y: 0.07 });
+  });
+});
+
 describe("a HUD profile on foot, for a suit and for a scanner", () => {
   it("has the cockpit HUD out of sight from before its slots change until after, also when they could not be set", async () => {
     await openLauncher();
@@ -380,48 +447,97 @@ describe("a HUD profile on foot, for a suit and for a scanner", () => {
       await enter("explorer_nx", more);
       expect(profile()).toBe("Caspian Explorer");
     }
+    expect([app.calls, app.screens]).toEqual([[], [0]]); // told once at the start
     await enter(null, { suit: ARTEMIS });
     expect(profile()).toBe("Caspian Explorer");
-    expect([app.calls, app.screens]).toEqual([[], []]);
+    expect(app.calls.map((c) => c.what)).toEqual(["screen foot"]); // for a slot of the ship's that is set on the screen
+    await enter("explorer_nx");
+    expect(app.screens).toEqual([0, "foot", 0]);
     expect(["suit", "suit:explorationsuit", "suit:flightsuit", "screen:fss", "screen:dss"].map(chosen)).toEqual(["Off", "Same as any suit", "Same as any suit", "Off", "Off"]);
   });
 
-  it("tells the app when a suit's is in use: after it is there on the way in, before the ship's on the way out", async () => {
+  it("tells the app when a suit's is in use: after its slots are there, and on the way out before the ship's are, out of sight", async () => {
     await openLauncher();
     await enter("explorer_nx");
     await create("Walk", false);
-    size(150);
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["distance"], 0.3)] }, app.cockpit);
+    await create("Artemis", false);
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["candidates"], 0.3)] }, app.cockpit);
     await pick("hudProf", "Default");
-    await enter(null, { suit: ARTEMIS });
-    expect(onFoot).toEqual([false]); // none picked for it: as in the ship
-    await enter("explorer_nx");
     await pick("hudProfShip-suit", "Walk");
-    app.calls = [];
-    await enter(null, { suit: ARTEMIS });
-    expect(app.calls.at(-1)!.what).toBe("on foot");
-    app.calls = [];
+    await pick("hudProfShip-suit:explorationsuit", "Artemis");
+    const calls = () => app.calls.splice(0).map((c) => c.what).filter((w) => w !== "open" && w !== "layout");
+    calls();
+    await enter(null, { suit: MAVERICK });
+    expect(calls()).toEqual(["out of sight", "cockpit", "back", "screen suit"]);
+    await enter(null, { suit: ARTEMIS }); // from one suit's to another's
+    expect(calls()).toEqual(["out of sight", "screen 0", "cockpit", "back", "screen suit"]);
     await enter("explorer_nx");
-    expect(app.calls[0]!.what).toBe("off foot");
-    expect(onFoot).toEqual([false, true, false]);
+    expect(calls()).toEqual(["out of sight", "screen 0", "cockpit", "back"]);
+    expect(app.cockpit.slots[0]!.sections).toEqual(["jump"]);
     // and with the launcher loaded again while they are on foot
     await enter(null, { suit: ARTEMIS });
-    onFoot = [];
+    calls();
     await openLauncher();
     await enter(null, { suit: ARTEMIS });
-    expect(onFoot).toEqual([true]);
+    expect(calls()).toEqual(["screen suit"]);
   });
 
-  it("says in the d3d11 tab that a suit's profile shows over the game", async () => {
+  it("the ship's own, picked for the suit too: nothing changes but where it shows", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Both");
+    await pick("hudProfShip-suit", "Both");
+    app.calls = [];
+    await enter(null, { suit: ARTEMIS });
+    await enter("explorer_nx");
+    expect(app.calls.map((c) => c.what)).toEqual(["screen suit", "screen 0"]);
+  });
+
+  it("says in the d3d11 tab where a suit's profile shows, and what does not", async () => {
     await openLauncher();
     await enter("explorer_nx");
     await create("Walk", false);
+    const line = () => (shown("ckFootHint") ? el("ckFootHint").textContent : "");
+    const set = async (...surfaces: string[]) => {
+      app.cockpit = cleanCockpitSettings({ slots: surfaces.map((surface, i) => ({ ...slot(["jump"], 0.1 + i / 10), surface }) as never) }, app.cockpit);
+      await click("ovTabD3d"); // read again
+    };
     await pick("hudProfShip-explorer_nx", "Walk");
-    await click("ovTabD3d");
-    expect(shown("ckFootHint")).toBe(false); // a ship's own
-    await pick("hudProfShip-suit:explorationsuit", "Walk");
-    expect(shown("ckFootHint")).toBe(true);
+    await set("2048x1280");
+    expect(line()).toBe(""); // a ship's own
+    await pick("hudProfShip-suit:explorationsuit", "Walk"); // what is moved for the suit would be moved in the ship too
+    expect(line()).toBe("On foot, this shows at the right edge of the screen: there are no game panels there. To choose the place yourself, give On foot a profile of its own.");
+    await pick("hudProfShip-explorer_nx", "Default");
+    await pick("hudProf", "Walk");
+    await set("2048x1280", "1024x1534");
+    expect(line()).toBe("On foot, these slots show at the edges of the screen: there are no game panels there. Move one while you are on foot, and they stay where they are then.");
+    await set("screen", "1024x1534");
+    expect(line()).toBe("On foot, slot 2 does not show: there are no game panels there (Position, Placed on).");
+    await set("screen", "screen");
+    expect(line()).toBe("");
+    await pick("hudProfShip-explorer_nx", "Walk");
+    expect(line()).toBe("In a ship, slots 1 and 2 do not show: on the screen is for on foot (Position, Placed on).");
     await pick("hudProf", "Default");
-    expect(shown("ckFootHint")).toBe(false);
+    expect(line()).toBe("");
+  });
+
+  it("made on foot it starts with the radar on the screen, and a slot that is there already stays", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter(null, { suit: ARTEMIS });
+    await create();
+    expect(profile()).toBe("Artemis suit");
+    expect(app.cockpit.slots).toMatchObject([{ surface: "screen", x: 1, y: 0.07, width: 0.19, sections: ["distance"], tiltMode: "turn" }]);
+    expect(el("hudProfMsg").textContent).toBe(
+      "From now on your changes go into Artemis suit alone. On foot there are no game panels: the cockpit HUD starts with one slot at the right edge of the screen, with the radar.",
+    );
+    expect(app.screens.at(-1)).toBe("suit");
+    app.cockpit = cleanCockpitSettings({ slot: 1, x: 0.2, sections: ["candidates"] }, app.cockpit);
+    await create("Another");
+    expect(app.cockpit.slots).toMatchObject([{ surface: "screen", x: 0.2, sections: ["candidates"] }]);
+    await enter("explorer_nx");
+    expect([profile(), app.cockpit.slots[0]!.sections, app.screens.at(-1)]).toEqual(["Default", ["jump"], 0]);
   });
 
   it("brings a suit its own, any other suit the one for on foot, and goes back to the one from before, picked by hand too", async () => {
@@ -470,7 +586,8 @@ describe("a HUD profile on foot, for a suit and for a scanner", () => {
     expect(el<HTMLInputElement>("hudProfHere").checked).toBe(true);
     expect(app.cockpit.slots).toMatchObject([{ surface: "1024x1534", sections: ["candidates"], tiltMode: "turn" }]);
     expect(app.cockpit.enabled).toBe(true);
-    expect(app.screens).toEqual([10]);
+    expect(app.screens).toEqual([0, 10]);
+    expect(el("hudProfMsg").textContent).toMatch(/starts with one slot under Comms, with your Exo candidates\.$/);
 
     await enter("explorer_nx");
     expect([profile(), app.cockpit.slots.map((s) => s.sections)]).toEqual(["Default", [["jump"]]]);
@@ -478,12 +595,12 @@ describe("a HUD profile on foot, for a suit and for a scanner", () => {
     expect(profile()).toBe("Default");
     await enter("explorer_nx", { screen: DSS });
     expect([profile(), app.cockpit.slots.map((s) => s.sections)]).toEqual(["Surface scanner (DSS)", [["candidates"]]]);
-    expect(app.screens).toEqual([10, 0, 10]);
+    expect(app.screens).toEqual([0, 10, 0, 10]);
 
     // Started again in the middle of the scanner: the app has to be told again.
     await openLauncher();
     await enter("explorer_nx", { screen: DSS });
-    expect([profile(), app.screens.at(-1), app.screens.length]).toEqual(["Surface scanner (DSS)", 10, 4]);
+    expect([profile(), app.screens.at(-1), app.screens.length]).toEqual(["Surface scanner (DSS)", 10, 5]);
     // The tick off: at once back at what was before it, and the next time nothing.
     await click("hudProfHere");
     expect([profile(), app.screens.at(-1)]).toEqual(["Default", 0]);
@@ -610,6 +727,169 @@ describe("a HUD profile on foot, for a suit and for a scanner", () => {
   });
 });
 
+describe("On foot, the profile EDEXO makes", () => {
+  const names = () => [...el<HTMLSelectElement>("hudProf").options].map((o) => o.text);
+  const kept = () => JSON.parse(localStorage.getItem("edexoHudProfiles")!) as { footMade: boolean; ships: Record<string, string> };
+  beforeEach(() => localStorage.removeItem("edexoHudProfiles"));
+
+  it("is there once, with the radar on the screen, and leaves everything else as the ship has it", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    expect([names(), profile(), kept().ships]).toEqual([["Default", "On foot"], "Default", { suit: "p1" }]);
+    expect(app.calls.map((c) => c.what)).toEqual(["screen 0"]); // nothing of theirs is touched
+    // No ship has anything to choose yet; the suits have.
+    expect([shown("hudProfOwned"), shown("hudProfHereRow"), shown("hudProfShipsFold")]).toEqual([false, false, true]);
+
+    await enter(null, { suit: ARTEMIS });
+    expect([profile(), app.screens]).toEqual(["On foot", [0, "suit"]]);
+    expect(app.cockpit.slots).toMatchObject([{ surface: "screen", x: 1, sections: ["distance"] }]);
+    expect(app.calls.some((c) => c.what === "open" || c.what === "layout")).toBe(false);
+    // Changed on foot: the slots are On foot's, what is over the game is the ship's.
+    size(140);
+    app.open = ["/hud-overlay.html?s=candidates"];
+    app.cockpit = cleanCockpitSettings({ slot: 1, x: 0.3 }, app.cockpit);
+    await enter("explorer_nx");
+    expect([profile(), size(), app.open, app.cockpit.slots[0]!.sections]).toEqual(["Default", 140, ["/hud-overlay.html?s=candidates"], ["jump"]]);
+    size(90);
+    await enter(null, { suit: MAVERICK });
+    expect([size(), app.cockpit.slots]).toMatchObject([90, [{ x: 0.3, sections: ["distance"] }]]);
+    // A ship of its own profile: its HUD over the game stays on foot.
+    await enter("lander01");
+    expect(size()).toBe(90);
+    await create();
+    size(60);
+    await enter(null, { suit: MAVERICK });
+    expect([profile(), size()]).toEqual(["On foot", 60]);
+    await enter("explorer_nx");
+    expect([profile(), size()]).toEqual(["Default", 90]);
+  });
+
+  it("is not made again once it is off or deleted", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter(null, { suit: ARTEMIS });
+    await click("hudProfDelete");
+    await click("hudProfGone");
+    expect([names(), profile(), kept().ships]).toEqual([["Default"], "Default", {}]);
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter(null, { suit: ARTEMIS });
+    expect([names(), profile()]).toEqual([["Default"], "Default"]);
+  });
+
+  it("is not for who has picked something for a suit, and waits for the cockpit HUD to be on", async () => {
+    app.cockpit = cleanCockpitSettings({ enabled: false }, app.cockpit);
+    await openLauncher();
+    await enter("explorer_nx");
+    expect(names()).toEqual(["Default"]);
+    app.cockpit = cleanCockpitSettings({ enabled: true }, app.cockpit);
+    await enter("lander01");
+    expect(names()).toEqual(["Default", "On foot"]);
+
+    localStorage.setItem("edexoHudProfiles", JSON.stringify({ profiles: [{ id: "p1", name: "Mine", settings: null }], ships: { "suit:flightsuit": "p1" } }));
+    await openLauncher();
+    await enter("explorer_nx");
+    expect([names(), kept().footMade]).toEqual([["Default", "Mine"], true]);
+  });
+
+  it("shows nothing where the cockpit HUD was switched off since, and does again with it", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    app.cockpit = cleanCockpitSettings({ enabled: false }, app.cockpit);
+    await enter(null, { suit: ARTEMIS });
+    expect([profile(), app.cockpit.enabled]).toEqual(["On foot", false]);
+    await enter("explorer_nx");
+    app.cockpit = cleanCockpitSettings({ enabled: true }, app.cockpit);
+    await enter(null, { suit: ARTEMIS });
+    expect(app.cockpit.enabled).toBe(true);
+    // Off on foot: only there.
+    app.cockpit = cleanCockpitSettings({ enabled: false }, app.cockpit);
+    await enter("explorer_nx");
+    expect(app.cockpit.enabled).toBe(true);
+    await enter(null, { suit: ARTEMIS });
+    expect(app.cockpit.enabled).toBe(false);
+  });
+
+  it("a new profile made from it has the ship's HUD over the game", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    size(130);
+    await enter(null, { suit: ARTEMIS });
+    await create("Mine", false);
+    size(70);
+    await enter("explorer_nx");
+    expect(size()).toBe(130);
+    await pick("hudProf", "Mine");
+    expect([size(), app.cockpit.slots[0]!.sections]).toEqual([70, ["distance"]]);
+  });
+
+  it("leaves the HUD over the game as the ship has it from the first trip on foot after an update", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    size(150);
+    await enter("lander01"); // Default
+    await enter("explorer_nx");
+    // As a version without "On foot" has kept them.
+    const { profiles, active, last } = JSON.parse(localStorage.getItem("edexoHudProfiles")!) as { profiles: { foot?: boolean }[]; active: string; last: string };
+    localStorage.setItem("edexoHudProfiles", JSON.stringify({ active, profiles: profiles.filter((p) => !p.foot), ships: { explorer_nx: active }, last, from: null, half: [] }));
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter(null, { suit: ARTEMIS });
+    expect([profile(), size()]).toEqual(["On foot", 150]);
+    size(180);
+    await enter("explorer_nx");
+    expect([profile(), size()]).toEqual(["Caspian Explorer", 180]);
+    await enter("lander01");
+    expect([profile(), size()]).toEqual(["Default", 100]);
+  });
+
+  it("deleted on foot, what was changed over the game there stays", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter(null, { suit: ARTEMIS });
+    size(150);
+    await click("hudProfDelete");
+    await click("hudProfGone");
+    expect([profile(), size(), app.cockpit.slots[0]!.sections]).toEqual(["Default", 150, ["jump"]]);
+  });
+
+  it("has Default's HUD over the game once the ship's profile is deleted, and Default stays as it was", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    size(150);
+    app.open = ["/hud-overlay.html?s=candidates"];
+    await click("hudProfDelete"); // asked in the ship, answered on foot
+    await enter(null, { suit: ARTEMIS });
+    app.cockpit = cleanCockpitSettings({ slot: 1, x: 0.3 }, app.cockpit);
+    expect([profile(), size()]).toEqual(["On foot", 150]);
+    await click("hudProfGone");
+    expect([profile(), size(), app.open]).toEqual(["On foot", 100, ["/hud-overlay.html?s=jump,fss"]]);
+    expect([app.cockpit.slots, app.screens.at(-1), app.layout.hidden]).toMatchObject([[{ x: 0.3, sections: ["distance"] }], "suit", true]);
+    expect(app.calls.filter((c) => c.what === "open").every((c) => c.quiet === true)).toBe(true);
+    await enter("lander01");
+    expect([profile(), size(), app.open]).toEqual(["Default", 100, ["/hud-overlay.html?s=jump,fss"]]);
+  });
+
+  it("is what the tick says on foot in any suit, and off with it", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter(null, { suit: ARTEMIS });
+    const tick = () => [el<HTMLInputElement>("hudProfHere").checked, el("hudProfHereName").textContent];
+    expect([profile(), tick()]).toEqual(["On foot", [true, "on foot"]]);
+    // One for this suit alone, by the same tick; off again, any suit's is back.
+    await create("Mine", false);
+    expect(tick()).toEqual([false, "in the Artemis suit"]);
+    await click("hudProfHere");
+    expect([tick(), kept().ships]).toEqual([[true, "in the Artemis suit"], { suit: "p1", [ARTEMIS.key]: "p2" }]);
+    await click("hudProfHere");
+    expect([profile(), tick(), kept().ships]).toEqual(["On foot", [true, "on foot"], { suit: "p1" }]);
+    await click("hudProfHere");
+    expect([profile(), kept().ships]).toEqual(["Default", {}]);
+  });
+});
+
 describe("starting and stopping in the middle", () => {
   it("waits for the last run's windows before it takes them for the profile's", async () => {
     await openLauncher();
@@ -654,6 +934,50 @@ describe("starting and stopping in the middle", () => {
     expect([profile(), size(), app.cockpit.slots[0]!.sections[0]]).toEqual(["Caspian Explorer", 130, "fss"]);
     await enter("lander01");
     expect([profile(), size(), app.cockpit.slots[0]!.sections[0]]).toEqual(["Nomad", 70, "jump"]);
+  });
+
+  it("brings the cockpit slots also when their settings could not be read for a moment in the change", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create();
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["fss"], 0.5)] }, app.cockpit);
+    await enter("lander01"); // Default: the jump card
+    const ee = (window as unknown as { edexoElectron: { getCockpitHud: () => Promise<unknown> } }).edexoElectron;
+    const real = ee.getCockpitHud;
+    let asked = 0;
+    ee.getCockpitHud = async () => (++asked === 2 ? { unavailable: true } : real());
+    await enter("explorer_nx");
+    ee.getCockpitHud = real;
+    expect(app.cockpit.slots[0]!.sections).toEqual(["fss"]);
+
+    // Still held when they are set: said, and tried again with the server's next word.
+    await enter("lander01");
+    asked = 0;
+    ee.getCockpitHud = async () => (++asked === 2 ? { unavailable: true } : real());
+    app.breakAt = "cockpit";
+    await enter("explorer_nx");
+    ee.getCockpitHud = real;
+    app.breakAt = null;
+    expect([profile(), app.cockpit.slots[0]!.sections, el("hudProfMsg").textContent]).toEqual(["Caspian Explorer", ["jump"], "closed"]);
+    await enter("explorer_nx");
+    expect([app.cockpit.slots[0]!.sections, shown("hudProfMsg")]).toEqual([["fss"], false]);
+    await enter("lander01");
+    await enter("explorer_nx");
+    expect(app.cockpit.slots[0]!.sections).toEqual(["fss"]);
+  });
+
+  it("tells the app they are in a ship when the launcher is loaded again after a walk", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Walk", false);
+    await pick("hudProf", "Default");
+    await pick("hudProfShip-suit", "Walk");
+    await enter(null, { suit: ARTEMIS });
+    expect(app.screens.at(-1)).toBe("suit");
+    await openLauncher(); // another commander: the app keeps running
+    app.screens = [];
+    await enter("explorer_nx");
+    expect(app.screens).toEqual([0]);
   });
 
   it("another profile picked after a broken-off change does not take what stands for the broken-off one's", async () => {
@@ -742,6 +1066,7 @@ describe("starting and stopping in the middle", () => {
 
   it("starts with Default from settings that cannot be read", async () => {
     localStorage.setItem("edexoHudProfiles", "{");
+    app.cockpit = cleanCockpitSettings({ enabled: false }, app.cockpit); // none is made for on foot
     await openLauncher();
     await enter("explorer_nx");
     expect(profile()).toBe("Default");

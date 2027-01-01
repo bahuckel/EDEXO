@@ -99,10 +99,12 @@ export function useGalaxyDistances(args: {
     if (!fromSystems.length) return;
     const now = Date.now();
     const attempted = attemptedTargetsRef.current;
-    for (const [name, at] of attempted) {
-      if (now - at >= DISTANCE_ATTEMPT_TTL_MS) attempted.delete(name);
+    for (const [key, at] of attempted) {
+      if (now - at >= DISTANCE_ATTEMPT_TTL_MS) attempted.delete(key);
     }
-    const toSystems = missingTargetsRef.current.filter((name) => !attempted.has(name));
+    // With the sites it was asked for: a seller asked about before a site was added is missing its way from that one.
+    const attemptKey = (name: string) => `${constructionSitesSig}→${name}`;
+    const toSystems = missingTargetsRef.current.filter((name) => !attempted.has(attemptKey(name)));
     if (!toSystems.length) return;
     let cancelled = false;
     const CHUNK = 80;
@@ -120,12 +122,12 @@ export function useGalaxyDistances(args: {
             // Record the attempt before awaiting: a name the backend cannot resolve must not be
             // asked for again on the next effect run, or the request repeats forever.
             const attemptedAt = Date.now();
-            for (const name of chunk) attemptedTargetsRef.current.set(name, attemptedAt);
+            for (const name of chunk) attemptedTargetsRef.current.set(attemptKey(name), attemptedAt);
             // With the planner's coordinates when they are asked for at the same time: one request (systemLookup.ts).
             const res = await lookUpSystems(api, { fromSystems, toSystems: chunk });
             if (!res.ok) {
               // A transport-level failure says nothing about the names, so let them be retried.
-              for (const name of chunk) attemptedTargetsRef.current.delete(name);
+              for (const name of chunk) attemptedTargetsRef.current.delete(attemptKey(name));
               lastErr = res.err;
               continue;
             }
@@ -162,7 +164,7 @@ export function useGalaxyDistances(args: {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [distanceResolveSig, api]);
+  }, [distanceResolveSig, constructionSitesSig, api]);
 
   return {
     systemDistanceLy,

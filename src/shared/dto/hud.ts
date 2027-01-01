@@ -30,6 +30,8 @@ export interface ExoOrganicOverlayDTO {
   sampleCount: number;
   /** ISO time of the first Log/Sample of this run on this body, for the HUD's run timer; null if unknown. */
   runStartedIso?: string | null;
+  /** ISO time of the Analyse that finished it: the timer stands still there. Null while the run goes on. */
+  runEndedIso?: string | null;
   /** Journal organic session body (`systemAddress:bodyId`) — distances apply only on this body. */
   trackingBodyKey: string | null;
   /** The nearest sample taken is at least {@link minSampleDistanceM} away (both known). */

@@ -122,6 +122,17 @@ describe("a three-plant run", () => {
     expect(dto!.distToThirdM).not.toBeNull();
   });
 
+  it("runs the same on a planet where somebody has logged the species before", () => {
+    const store = newStore();
+    ["Log", "Sample", "Sample"].forEach((scanType, i) => {
+      const logged = { ...(line(scanType) as Record<string, unknown>), WasLogged: true } as never;
+      ingestExoOrganicJournalLine(store, logged, fixAt(PLANTS[i]!), process.cwd(), getCachedSpeciesDatabase());
+      (store as unknown as { exoOrganicLastFix: unknown }).exoOrganicLastFix = fixAt(PLANTS[i]!);
+      expect(buildExoOrganicOverlayDto(store, new Map() as unknown as PriceIndex)?.sampleCount).toBe(i + 1);
+    });
+    expect(buildExoOrganicOverlayDto(store, new Map() as unknown as PriceIndex)!.distToFirstM).toBeGreaterThan(0);
+  });
+
   it("starts fresh when the next species is logged", () => {
     // The restart guard still has to fire; it was only ever the *third plant* that was not a restart.
     const store = runAll();

@@ -5,7 +5,7 @@
  * at a game load, after outfitting and after a repair; during a fight there is `HullDamage` (the hull's health when it
  * crosses a threshold) and `AfmuRepairs` (a module's health after the AFMU), nothing per module per hit. So the hull
  * is live, a module is as of the last Loadout (or AFMU), and the view says so. `Repair` / `RepairAll` set what they
- * name back to whole; a ship swap or a death clears it until the next Loadout. `RebootRepair` names the slots it brought
+ * name back to whole; `RepairDrone` (a repair limpet) says how many points of the hull came back; a ship swap or a death clears it until the next Loadout. `RebootRepair` names the slots it brought
  * back from nothing, not at what health, and takes that health from other modules.
  *
  * The vehicles the ship carries: an SRV (`LaunchSRV` / `DockSRV` / `SRVDestroyed`, `SRVType` testbuggy = Scarab,
@@ -543,10 +543,29 @@ export function shipDamageReboot(s: ShipDamageState, j: Record<string, unknown>)
   for (const p of s.parts) if (slots.has(p.slot.toLowerCase())) Object.assign(p, { health: null, rebooted: true });
 }
 
+/**
+ * `RepairDrone`: what a repair limpet mended of the hull, in points of the ship's `armour`. With that not known (null) the
+ * hull is not known any more either.
+ */
+export function shipDamageLimpet(s: ShipDamageState, j: Record<string, unknown>, armour: number | null): void {
+  const points = num(j.HullRepaired);
+  if (points == null || points <= 0 || s.hull == null || s.hull >= 1) return;
+  s.hull = armour ? Math.min(1, s.hull + points / armour) : null;
+}
+
+/** `Synthesis` "Repair Basic" and the like: the SRV the commander is in was mended, how far the journal does not say. */
+export function shipDamageSynthesis(s: ShipDamageState, j: Record<string, unknown>): void {
+  if (!/^Repair\b/i.test(str(j.Name) ?? "")) return;
+  const v = s.vehicles.find((x) => x.key === s.inVehicle && x.kind === "srv");
+  if (v) v.hull = null;
+}
+
 /** `Repair` (names what it repaired) and `RepairAll` (everything): those parts whole again. */
 export function shipDamageRepair(s: ShipDamageState, j: Record<string, unknown>): void {
+  // Known again also after limpets that left it unknown; before a Loadout there is no ship to speak of.
+  const whole = s.loadoutAt || s.hull != null ? 1 : null;
   if (j.event === "RepairAll") {
-    s.hull = s.hull == null ? null : 1;
+    s.hull = whole;
     for (const p of s.parts) if (p.health != null || p.rebooted) healthOf(p, 1);
     // The vehicles in the hangar are repaired with the ship.
     for (const v of s.vehicles) if (v.state === "docked" && v.hull != null) v.hull = 1;
@@ -555,7 +574,7 @@ export function shipDamageRepair(s: ShipDamageState, j: Record<string, unknown>)
   const items = (Array.isArray(j.Items) ? j.Items : [j.Item]).map((x) => (typeof x === "string" ? x.toLowerCase().replace(/^\$|_name;$/g, "") : ""));
   for (const it of items) {
     if (!it) continue;
-    if (it === "hull") s.hull = s.hull == null ? null : 1;
+    if (it === "hull") s.hull = whole;
     if (it === "all") shipDamageRepair(s, { event: "RepairAll" });
     for (const p of s.parts) if (p.item === it && (p.health != null || p.rebooted)) healthOf(p, 1);
   }

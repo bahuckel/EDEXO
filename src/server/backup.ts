@@ -28,16 +28,20 @@
  * picks; the game's own folder only on a second confirmation, and even then no existing file is
  * touched.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileCrc32, listZip, MAX_ENTRIES, readZipEntry, ZipWriter, type ZipEntry } from "./backupZip.js";
 import { writeFileAtomic } from "./atomicWrite.js";
+import { COMMANDER_MOVE_FILE, foldersWith, NO_COMMANDER_PREFIX, topCommanderEntry, writePendingMoves } from "./commanderFiles.js";
 import { errorText } from "./errorText.js";
 
 export const BACKUP_SETTINGS_FILE = "edexo-backup-settings.json";
 export const RESTORE_PENDING_DIR = "restore-pending";
+/** This PC's id in the backups it makes: a random one, so two PCs with one backup folder leave each other's alone. */
+export const BACKUP_PC_FILE = "edexo-backup-pc.json";
 const BEFORE_RESTORE_PREFIX = "before-restore-";
 const NAME_RE = /^EDExoCompare-backup-.+-\d{4}-\d{2}-\d{2}_\d{4}(?:\d{2})?\.zip$/;
 
@@ -98,6 +102,8 @@ export function writeBackupSettings(appDataDir: string, s: BackupSettings): void
 
 /* ------------------------------------------------------------------------------ what goes in */
 
+const NAMED_AS_AT_THE_TOP = new RegExp(`^(commanders/[^/]+|${NO_COMMANDER_PREFIX}[^/]+)/`);
+
 /** The commander's keys: in a backup only when asked for. */
 const KEY_FILES: ReadonlySet<string> = new Set(["edexo-compare-edsm-key.json", "edexo-compare-inara-key.json", "edexo-compare-lan-key.txt"]);
 
@@ -106,8 +112,9 @@ const KEY_FILES: ReadonlySet<string> = new Set(["edexo-compare-edsm-key.json", "
  * in — a file added in a later version is backed up until someone decides it is a cache.
  */
 export function appDataExclusion(rel: string, s: Pick<BackupSettings, "includeKeys" | "includeBioBodies">): string | null {
-  // A commander's folder (1.3.1) holds what the app data folder held before: judged by the same names.
-  const inner = rel.replace(/^commanders\/[^/]+\//, "");
+  // A commander's folder (1.3.1) holds what the app data folder held before: judged by the same names. So does what a run
+  // without a commander left (commanderMigration.ts).
+  const inner = rel.replace(NAMED_AS_AT_THE_TOP, "");
   const top = inner.split("/")[0]!;
   const base = path.posix.basename(rel);
   if (top === ".edexo-cache") return "cache (rebuilt from the journals)";
@@ -142,6 +149,9 @@ export function appDataExclusion(rel: string, s: Pick<BackupSettings, "includeKe
   if (rel === "browser/passwords.json") return "saved passwords (readable on this PC only)";
   // This installation's own at EDEXO-API; another PC, or this one set up again, is given a new one when it asks.
   if (base === "edexo-api-token.json") return "this installation's EDEXO-API token (given again)";
+  if (base === "edexo-api-waiting.json") return "on its way to EDEXO-API (a restore would send it again)";
+  if (rel === BACKUP_PC_FILE) return "which PC the backups are from (this PC only)";
+  if (rel === COMMANDER_MOVE_FILE) return "a move for the next start (this PC only)";
   // Where the windows were belongs to this PC's screens, not to the data.
   if (base === "window-state.json" || base === "app-window.json") return "window positions (this PC only)";
   if (/\.(bak|tmp|partial|rar|zip|7z)$/i.test(base) || /\.bak-/i.test(base)) return "old copy or archive";
@@ -208,6 +218,8 @@ export interface BackupManifest {
   app: string;
   created: string;
   commander: string | null;
+  /** The PC that made it ({@link backupPcId}); none in the backups from before there was an id. */
+  pc?: string;
   /** Every backup is "full" now; "incremental" ones came from the first test build (see the top). */
   kind: "full" | "incremental";
   /** Legacy chains: the full backup an incremental one belongs to (a full one names itself). */
@@ -233,6 +245,30 @@ export interface BackupInfo {
   path: string;
   bytes: number;
   manifest: BackupManifest;
+}
+
+/** This PC's id, made by its first backup; null before that, or when it cannot be kept. */
+export function backupPcId(appDataDir: string, make = false): string | null {
+  const file = path.join(appDataDir, BACKUP_PC_FILE);
+  try {
+    const { id } = JSON.parse(readFileSync(file, "utf8")) as { id?: unknown };
+    if (typeof id === "string" && id) return id;
+  } catch {
+    /* none yet */
+  }
+  if (!make) return null;
+  const id = randomUUID();
+  try {
+    writeFileAtomic(file, JSON.stringify({ id }));
+    return id;
+  } catch {
+    return null;
+  }
+}
+
+/** Made by this PC, or before backups said which PC they are from. */
+export function isOwnBackup(b: Pick<BackupInfo, "manifest">, pc: string | null): boolean {
+  return !b.manifest.pc || b.manifest.pc === pc;
 }
 
 /** The backups in a folder, oldest first, read from their manifests; unreadable zips are left out. */
@@ -301,6 +337,7 @@ export function backupFileName(commander: string | null, d: Date, seconds = fals
 export async function runBackup(src: BackupSources, settings: BackupSettings, now = new Date()): Promise<BackupResult> {
   const folder = settings.folder ?? defaultBackupFolder();
   await mkdir(folder, { recursive: true });
+  const pc = backupPcId(src.appDataDir, true);
   const errors: string[] = [];
 
   // Journals: every one in the folder, every time.
@@ -415,6 +452,7 @@ export async function runBackup(src: BackupSources, settings: BackupSettings, no
       app: `ED Exo Compare ${src.appVersion}`,
       created: now.toISOString(),
       commander: src.commander,
+      ...(pc ? { pc } : {}),
       kind: "full",
       chain: file,
       previous: null,
@@ -441,7 +479,7 @@ export async function runBackup(src: BackupSources, settings: BackupSettings, no
   }
   await rename(partial, finalPath);
   const bytes = (await stat(finalPath)).size;
-  const pruned = await pruneBackups(folder, settings.keep);
+  const pruned = await pruneBackups(folder, settings.keep, pc);
   return {
     file,
     path: finalPath,
@@ -493,9 +531,11 @@ export function fullestBackup(backups: readonly BackupInfo[]): BackupInfo | null
  * the only good backup; a journal folder gone made every timed backup "complete" with no journals).
  * Those are kept only while newer than the newest complete one, at most `keep` of them, for whatever
  * they did save; the next complete backup lets them go.
+ *
+ * Another PC's backups in the same folder are neither counted nor removed: each PC keeps its own `keep`.
  */
-export async function pruneBackups(folder: string, keep: number): Promise<string[]> {
-  const all = await listBackups(folder);
+export async function pruneBackups(folder: string, keep: number, pc: string | null): Promise<string[]> {
+  const all = (await listBackups(folder)).filter((b) => isOwnBackup(b, pc));
   const byFile = new Map(all.map((b) => [b.file, b]));
   const n = Math.max(1, keep);
   const complete = all.filter(backupComplete);
@@ -546,7 +586,7 @@ function insideFolder(root: string, to: string): boolean {
  * folder may be one the commander did not make: its `update/ready.json` named any executable as the update to install,
  * and its LAN key and launcher prefs switched LAN access on with a key someone else knew. Never restored: anything a
  * backup leaves out whatever the options (caches, an earlier restore, window positions, an update), and the LAN key;
- * the launcher prefs come back without `lanAccess` (see {@link restoredFileText}).
+ * the launcher prefs come back with this PC's own `lanAccess` (see {@link keepLanAccess}).
  */
 export function restoreExclusion(rel: string): string | null {
   // Judged in lower case: Windows writes `Update/ready.json` where the rules name `update/ready.json` (review 2026-12-11).
@@ -557,17 +597,43 @@ export function restoreExclusion(rel: string): string | null {
   return null;
 }
 
-/** What a restored file is written as: the launcher prefs without LAN access, which is switched on here only. */
-export function restoredFileText(rel: string, data: Buffer): Buffer {
-  if (path.posix.basename(rel).toLowerCase() !== "edexo-launcher-prefs.json") return data;
-  try {
-    const j = JSON.parse(data.toString("utf8")) as Record<string, unknown>;
-    if (!j || typeof j !== "object" || Array.isArray(j) || !("lanAccess" in j)) return data;
-    delete j.lanAccess;
-    return Buffer.from(JSON.stringify(j, null, 2), "utf8");
-  } catch {
-    return data;
-  }
+/**
+ * Give restored launcher prefs the LAN access this PC has now, which is switched on here only. Written out even when it
+ * is off: prefs that say nothing about it turn it on at the next start of an install that has run before.
+ */
+function keepLanAccess(restored: string, current: string): void {
+  const read = (file: string): Record<string, unknown> | null => {
+    try {
+      const j = JSON.parse(readFileSync(file, "utf8")) as unknown;
+      return j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+  const prefs = read(restored);
+  // Prefs that do not read keep it off by themselves (launcherPrefs.ts).
+  if (prefs) writeFileSync(restored, JSON.stringify({ ...prefs, lanAccess: read(current)?.lanAccess === true }, null, 2), "utf8");
+}
+
+/** What waits in {@link RESTORE_PENDING_DIR}, in the file beside it. */
+interface RestoreMarker {
+  from?: string;
+  /** The commander the backup was made with. */
+  commander?: string | null;
+  /** From a whole restore: the per-commander names at the top that go over the commander's own ({@link topNames}). */
+  top?: string[];
+  /** From "Restore logs from backup": applied only where the place is still empty. */
+  missingOnly?: string[];
+}
+
+/**
+ * The per-commander names a whole restore brings to the top of the app data folder, as a backup from before the
+ * commander folders has them. None when it has commander folders too: then the ones at the top are from a run without a
+ * commander, and the commander's own, in the same backup, are the ones to go by.
+ */
+function topNames(rels: readonly string[]): string[] {
+  if (rels.some((r) => r.startsWith("commanders/"))) return [];
+  return [...new Set(rels.map(topCommanderEntry).filter((n): n is string => !!n))];
 }
 
 /**
@@ -581,18 +647,21 @@ export async function stageAppDataRestore(backupPath: string, appDataDir: string
   await rm(path.join(appDataDir, `${RESTORE_PENDING_DIR}.json`), { force: true });
   await rm(staging, { recursive: true, force: true });
   await mkdir(staging, { recursive: true });
-  let n = 0;
+  const rels: string[] = [];
+  let commander: string | null = null;
   for (const e of await listZip(backupPath)) {
+    if (e.name === "manifest.json") commander = (JSON.parse((await readZipEntry(backupPath, e)).toString("utf8")) as BackupManifest).commander ?? null;
     const rel = safeZipRel(e.name, "app-data/");
     if (!rel || restoreExclusion(rel)) continue;
     const to = path.join(staging, ...rel.split("/"));
     if (!insideFolder(staging, to)) continue;
     await mkdir(path.dirname(to), { recursive: true });
-    await writeFile(to, restoredFileText(rel, await readZipEntry(backupPath, e)));
-    n++;
+    await writeFile(to, await readZipEntry(backupPath, e));
+    rels.push(rel);
   }
-  await writeFile(path.join(appDataDir, `${RESTORE_PENDING_DIR}.json`), JSON.stringify({ from: path.basename(backupPath), staged: new Date().toISOString(), files: n }), "utf8");
-  return n;
+  const m: RestoreMarker = { from: path.basename(backupPath), commander, top: topNames(rels) };
+  await writeFile(path.join(appDataDir, `${RESTORE_PENDING_DIR}.json`), JSON.stringify({ ...m, staged: new Date().toISOString(), files: rels.length }), "utf8");
+  return rels.length;
 }
 
 /**
@@ -604,31 +673,39 @@ export function applyPendingRestore(appDataDir: string, now = new Date()): strin
   const marker = path.join(appDataDir, `${RESTORE_PENDING_DIR}.json`);
   if (!existsSync(staging) || !existsSync(marker)) return [];
   const aside = path.join(appDataDir, `${BEFORE_RESTORE_PREFIX}${stamp(now, true)}`);
-  let from = "a backup";
-  let missingOnly = new Set<string>();
+  let m: RestoreMarker = {};
   try {
-    const m = JSON.parse(readFileSync(marker, "utf8")) as { from?: string; missingOnly?: unknown };
-    from = m.from ?? from;
-    if (Array.isArray(m.missingOnly)) missingOnly = new Set(m.missingOnly.filter((x): x is string => typeof x === "string"));
+    m = (JSON.parse(readFileSync(marker, "utf8")) as RestoreMarker | null) ?? {};
   } catch {
-    /* the marker only names the backup */
+    /* applied as a whole restore of a backup nothing is known about */
   }
+  const from = m.from ?? "a backup";
+  const missingOnly = new Set(Array.isArray(m.missingOnly) ? m.missingOnly : []);
   let moved = 0;
   let asideCount = 0;
   let keptNewer = 0;
   const unread: string[] = [];
-  for (const f of walk(staging, (m) => unread.push(m))) {
+  const files = walk(staging, (p) => unread.push(p));
+  const whole = files.map((f) => f.rel).filter((rel) => !missingOnly.has(rel));
+  if (whole.length) {
+    // Before the files: cut short, the next start still knows which ones the commander asked back. The journals may
+    // also be away at this start, and the commander known only at a later one.
+    const top = Array.isArray(m.top) ? m.top : topNames(whole);
+    writePendingMoves(appDataDir, Object.fromEntries(top.map((name) => [name, m.commander ? { commander: m.commander } : {}])));
+  }
+  for (const f of files) {
     const dest = path.join(appDataDir, ...f.rel.split("/"));
     /*
       A file "Restore logs from backup" staged because it was missing, and the app wrote it since (the settings file
       on any change): the newer one stays and the backup's copy is dropped (review 2026-12-11 B1: it went over it,
       while the button says nothing already there is replaced).
     */
-    if (missingOnly.has(f.rel) && existsSync(dest)) {
+    if (missingOnly.has(f.rel) && alreadyThere(appDataDir, f.rel)) {
       rmSync(f.abs, { force: true });
       keptNewer++;
       continue;
     }
+    if (path.posix.basename(f.rel).toLowerCase() === "edexo-launcher-prefs.json") keepLanAccess(f.abs, dest);
     if (existsSync(dest)) {
       const keep = path.join(aside, ...f.rel.split("/"));
       mkdirSync(path.dirname(keep), { recursive: true });
@@ -678,6 +755,15 @@ async function chainEntries(folder: string, file: string, prefix: string): Promi
 }
 
 /**
+ * A backup's app-data file has its place filled. One at the top that is a commander's own now is there when any
+ * commander's folder has it: put back at the top it could only compete with that one.
+ */
+function alreadyThere(appDataDir: string, rel: string): boolean {
+  const top = topCommanderEntry(rel);
+  return existsSync(path.join(appDataDir, ...rel.split("/"))) || (!!top && foldersWith(appDataDir, top).length > 0);
+}
+
+/**
  * The app-data files of a backup that are missing from the app data folder, staged for the next start
  * ({@link applyPendingRestore}) — "Restore logs from backup" brings back every missing file, EDEXO's own as well as
  * the journals (owner 2026-12-10: "should copy all missing files. Not just journals, thats why we have the option to
@@ -715,7 +801,7 @@ export async function stageMissingAppData(
     const dest = path.join(appDataDir, ...rel.split("/"));
     const to = path.join(staging, ...rel.split("/"));
     if (!insideFolder(appDataDir, dest) || !insideFolder(staging, to)) continue;
-    if (existsSync(dest)) {
+    if (alreadyThere(appDataDir, rel)) {
       skippedExisting++;
       continue;
     }
@@ -730,7 +816,7 @@ export async function stageMissingAppData(
         continue;
       }
       await mkdir(path.dirname(to), { recursive: true });
-      await writeFile(to, restoredFileText(rel, data));
+      await writeFile(to, data);
       staged.push(rel);
     }
     written++;
@@ -738,17 +824,16 @@ export async function stageMissingAppData(
   if (!opts.dryRun && written) {
     // Written after the files: a staging cut short is applied only under a marker that was already there.
     let from = path.basename(file);
-    let missingOnly: string[] = [];
+    let was: RestoreMarker = {};
     try {
-      const was = JSON.parse(readFileSync(marker, "utf8")) as { from?: string; missingOnly?: unknown };
+      was = (JSON.parse(readFileSync(marker, "utf8")) as RestoreMarker | null) ?? {};
       if (was.from && was.from !== from) from = `${was.from} and ${from}`;
-      if (Array.isArray(was.missingOnly)) missingOnly = was.missingOnly.filter((x): x is string => typeof x === "string");
     } catch {
       /* no earlier staging */
     }
     // The files staged here are applied only where their place is still empty at the next start (B1).
-    missingOnly = [...new Set([...missingOnly, ...staged])];
-    await writeFile(marker, JSON.stringify({ from, staged: new Date().toISOString(), files: written, missingOnly }), "utf8");
+    const missingOnly = [...new Set([...(Array.isArray(was.missingOnly) ? was.missingOnly : []), ...staged])];
+    await writeFile(marker, JSON.stringify({ ...was, from, staged: new Date().toISOString(), files: written, missingOnly }), "utf8");
   }
   return { written, skippedExisting, damaged };
 }

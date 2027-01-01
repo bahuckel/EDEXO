@@ -2,6 +2,7 @@
 /** Points of interest: 200 rows, and the next ones as the list's end comes into view, to the last of the catalogue. */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CarriersPanel } from "../src/client/CarriersPanel";
 import { PoiModal } from "../src/client/PoiModal";
 import { answerWith, screen, settle, type Screen } from "./helpers/screen";
 
@@ -90,5 +91,41 @@ describe("points of interest", () => {
     expect(rows()).toHaveLength(200);
     expect(asked.at(-1)!.url).toContain("minRating=7");
     expect(asked.at(-1)!.url).not.toContain("offset");
+  });
+
+  it.each([
+    ["points of interest", "/api/poi/", <PoiModal key="p" onClose={() => {}} />],
+    ["carriers", "/api/carriers/", <CarriersPanel key="c" />],
+  ])("says why the %s could not be fetched, with the list still there", async (_what, api, el) => {
+    answerWith((url) =>
+      url === `${api}fetch`
+        ? { ok: false, error: "EDAstro did not answer." }
+        : url.startsWith(`${api}query`)
+          ? { rows: [], matchCount: 0, status: { haveData: false, rowCount: 0, cooldownMsRemaining: 0 }, origin: null }
+          : {},
+    );
+    s = screen();
+    await s.show(el);
+    await s.click(s.button("Fetch from EDAstro"));
+    expect(s.text()).toContain("EDAstro did not answer.");
+  });
+
+  it.each([
+    ["points of interest", "/api/poi/", <PoiModal key="p" onClose={() => {}} />, "7+ rated", "minRating=7"],
+    ["carriers", "/api/carriers/", <CarriersPanel key="c" />, "DSSA only", "dssaOnly=1"],
+  ])("lists the %s as they are asked for now, when a filter changed during the download", async (_what, api, el, filter, param) => {
+    const asked = answerWith((url) => (url.startsWith(`${api}query`) ? { rows: [], matchCount: 0, status: { haveData: true, rowCount: 5, dssaCount: 2, cooldownMsRemaining: 0 }, origin: null } : { ok: true }));
+    const answer = fetch;
+    let arrived = () => {};
+    const download = new Promise<void>((r) => (arrived = r));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => (url === `${api}fetch` ? download.then(() => answer(url, init)) : answer(url, init)));
+    s = screen();
+    await s.show(el);
+    await s.click(s.button("Refresh from EDAstro"));
+    await s.click(s.button(filter));
+    arrived();
+    await settle();
+    expect(asked.at(-2)!.url).toBe(`${api}fetch`);
+    expect(asked.at(-1)!.url).toContain(param);
   });
 });

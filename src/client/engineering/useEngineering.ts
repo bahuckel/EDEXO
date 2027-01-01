@@ -35,6 +35,10 @@ export function useEngData(): { data: EngData | null; error: string | null } {
   return { data, error };
 }
 
+/** How long after a failed look at the commander's state the next one is. */
+const ASK_AGAIN_MS = 5000;
+
+/** `error` is the last look's; the `reply` before it stays, a little behind until a look succeeds again. */
 export function useEngState(rev: number | undefined): { reply: EngReply | null; error: string | null } {
   const [reply, setReply] = useState<EngReply | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,9 +48,9 @@ export function useEngState(rev: number | undefined): { reply: EngReply | null; 
     if (asked.current === r && reply) return;
     asked.current = r;
     let alive = true;
-    // A burst of lines (a login) moves the counter many times: ask once it settles.
-    const t = window.setTimeout(() => {
-      fetch("/api/engineering")
+    let t = 0;
+    const ask = () =>
+      void fetch("/api/engineering")
         .then(async (res) => {
           if (!res.ok) throw new Error(`Engineering (${res.status})`);
           return (await res.json()) as EngReply;
@@ -57,8 +61,14 @@ export function useEngState(rev: number | undefined): { reply: EngReply | null; 
             setError(null);
           }
         })
-        .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
-    }, reply ? 600 : 0);
+        .catch((e: unknown) => {
+          if (!alive) return;
+          setError(e instanceof Error ? e.message : String(e));
+          // The counter may not move again for a long time.
+          t = window.setTimeout(ask, ASK_AGAIN_MS);
+        });
+    // A burst of lines (a login) moves the counter many times: ask once it settles.
+    t = window.setTimeout(ask, reply ? 600 : 0);
     return () => {
       alive = false;
       window.clearTimeout(t);

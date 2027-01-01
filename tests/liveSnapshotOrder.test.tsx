@@ -47,8 +47,10 @@ let seen: (AppSnapshot | null)[] = [];
 /** `rev` null: an answer without the revision header. */
 let answerFetch: ((rev: number | null, tag: string) => Promise<void>) | null = null;
 
+let online = false;
 function Probe() {
-  const { snapshot } = useLiveSnapshot();
+  const { snapshot, connected } = useLiveSnapshot();
+  online = connected;
   seen.push(snapshot);
   return null;
 }
@@ -217,5 +219,30 @@ describe("a push naming fields as unchanged (review 2026-11-10 §4.9)", () => {
     const last = seen.at(-1) as unknown as { tag: string; speciesIndex?: string[] };
     expect(last.tag).toBe("b");
     expect(last.speciesIndex).toEqual(["kept"]);
+  });
+});
+
+describe("the OFFLINE mark after one request that failed", () => {
+  const next = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  beforeEach(async () => {
+    act(() => {
+      FakeSocket.all[0]!.open();
+      FakeSocket.all[0]!.push(5, "push-5");
+    });
+    expect(online).toBe(true);
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))));
+    await next(10_000);
+    expect(online).toBe(false);
+  });
+
+  it("goes with the next push", () => {
+    act(() => FakeSocket.all[0]!.push(6, "push-6"));
+    expect(online).toBe(true);
+  });
+
+  it("goes with the next request answered, though nothing is pushed", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ rev: 5 }))));
+    await next(10_000);
+    expect(online).toBe(true);
   });
 });

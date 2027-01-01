@@ -8,6 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { fmtLy } from "../../shared/format";
+import { typedWhole } from "../../shared/typedNumber";
 import { AppLegalFooter } from "../AppLegalFooter";
 import { HeaderBar } from "../HeaderBar";
 import { HexSignals } from "../HexSignals";
@@ -178,15 +179,19 @@ function HoldChip({ m, shipCargo }: { m: TraderModel; shipCargo: number | null }
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const set = m.limits.cargo;
+  const commit = () => {
+    const tons = Math.round(typedWhole(draft) ?? 0);
+    // What is no number of tons changes nothing: only an empty field (or 0) goes back to the ship's hold.
+    if (Number.isFinite(tons) && tons >= 0) m.setLimits((l) => ({ ...l, cargo: tons > 0 ? String(tons) : "" }));
+    setEditing(false);
+  };
   if (editing)
     return (
       <form
         className="tr-chip"
         onSubmit={(e) => {
           e.preventDefault();
-          const n = Math.round(Number(draft));
-          m.setLimits((l) => ({ ...l, cargo: draft.trim() && Number.isFinite(n) && n > 0 ? String(n) : "" }));
-          setEditing(false);
+          commit();
         }}
       >
         <label className="tr-chip__k" htmlFor="tr-hold">
@@ -201,7 +206,10 @@ function HoldChip({ m, shipCargo }: { m: TraderModel; shipCargo: number | null }
           autoFocus
           placeholder={shipCargo != null ? String(shipCargo) : "t"}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => setEditing(false)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setEditing(false);
+          }}
         />
         <span className="tr-chip__s">t · Enter · empty: your ship's</span>
       </form>

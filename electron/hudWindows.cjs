@@ -110,19 +110,6 @@ function createHudWindows(deps) {
   let hudLayout = { corner: "tr", order: [], freeOn: false, free: null, freeEach: {} };
   let hudHidden = false;
   /*
-    On foot there is no cockpit, so these windows are the only HUD there is, also for who hides them in the ship and has
-    the one in the cockpit. While a suit's HUD profile is in use (the launcher says so), Show / Hide is a choice of its
-    own: shown until it is hidden there, saved beside the ship's.
-  */
-  let footHidden = false;
-  let onFoot = false;
-  const chosenHidden = () => (onFoot ? footHidden : hudHidden);
-  /** @param {boolean} hidden */
-  const chooseHidden = (hidden) => {
-    if (onFoot) footHidden = hidden;
-    else hudHidden = hidden;
-  };
-  /*
     Free move (owner, 2026-10-02: "place the HUD anywhere on any screen"). With `freeOn` the stack
     hangs from `free` instead of a corner: `{ x, y, bottom }` in screen coordinates (DIP), the
     stack's left edge and its top edge, or its bottom edge when `bottom` (dropped in the lower half
@@ -160,7 +147,7 @@ function createHudWindows(deps) {
     to 1.2.20 a HUD shown by hand with the game closed stayed up over every other window; that exception is gone.
     The hotkey still shows them at once and forgets the away state, until the next window change.
   */
-  const hiddenNow = () => !moving && (chosenHidden() || gameAway || (hideUnfocused && focusAway));
+  const hiddenNow = () => !moving && (hudHidden || gameAway || (hideUnfocused && focusAway));
   /*
     A window whose page has nothing to show right now ("Only when relevant", guild tester report,
     2026-09-30): hidden and left out of the stack, so the others close up. The page says so through
@@ -374,7 +361,6 @@ function createHudWindows(deps) {
         setHudLayout(j, false);
         // The commander's last choice, shown or hidden: restored as it was (owner, 2026-09-28).
         hudHidden = j.hidden === true;
-        footHidden = j.hiddenOnFoot === true;
         hideUnfocused = j.hideUnfocused !== false;
         if (Number.isFinite(Number(j.scale))) hudScale = Math.min(2, Math.max(0.5, Number(j.scale)));
         if (Array.isArray(j.lastOpen)) hudRememberedOpen = savedHudList(j.lastOpen, MAX_HUD_OVERLAYS);
@@ -403,7 +389,6 @@ function createHudWindows(deps) {
           open,
           lastOpen: hudRememberedOpen,
           hidden: hudHidden,
-          hiddenOnFoot: footHidden,
           hideUnfocused,
           scale: hudScale,
         }),
@@ -473,8 +458,8 @@ function createHudWindows(deps) {
       A restore that opened none of its set leaves nothing hidden: recording "hidden" over an empty
       stack spends the next press of the hotkey un-hiding nothing.
     */
-    if (chosenHidden() && !hudOverlayStack.some((s) => s.win && !s.win.isDestroyed())) {
-      chooseHidden(false);
+    if (hudHidden && !hudOverlayStack.some((s) => s.win && !s.win.isDestroyed())) {
+      hudHidden = false;
       persistHudFile();
       onChange();
     }
@@ -1279,9 +1264,8 @@ function createHudWindows(deps) {
   function toggleHudVisibility(force, reopen = true) {
     // The hotkey toggles what the commander sees: overlays hidden because the game is away count as
     // hidden, so the press shows them — and a show overrides the game-away state until it changes.
-    const hide = typeof force === "boolean" ? force : !hiddenNow();
-    chooseHidden(hide);
-    if (!hide) {
+    hudHidden = typeof force === "boolean" ? force : !hiddenNow();
+    if (!hudHidden) {
       gameAway = false;
       focusAway = false;
     }
@@ -1300,14 +1284,14 @@ function createHudWindows(deps) {
       restore that failed leaves it empty while `hudHidden` says the HUDs are merely hidden.
     */
     const live = hudOverlayStack.filter((s) => s.win && !s.win.isDestroyed());
-    if (!hide && reopen && live.length === 0 && hudRememberedOpen.length) {
+    if (!hudHidden && reopen && live.length === 0 && hudRememberedOpen.length) {
       void reopenRememberedHuds();
-      return hide;
+      return hudHidden;
     }
 
     for (const s of hudOverlayStack) {
       if (!s.win || s.win.isDestroyed()) continue;
-      if (hide || outOfStack(s)) {
+      if (hudHidden || outOfStack(s)) {
         hideWin(s.win);
         continue;
       }
@@ -1315,7 +1299,7 @@ function createHudWindows(deps) {
       // back rather than only making the window visible underneath.
       raiseHudWindow(s.win);
     }
-    if (hide) stopKeepingHudsOnTop();
+    if (hudHidden) stopKeepingHudsOnTop();
     else keepHudsOnTop();
     /*
       Showing is also a rescue, so it repositions.
@@ -1324,8 +1308,8 @@ function createHudWindows(deps) {
       showing a window parked off the edge of a changed work area brings back exactly nothing — which
       is what the owner reported. One relayout here means the reflex works.
     */
-    if (!hide) relayoutHudStack();
-    return hide;
+    if (!hudHidden) relayoutHudStack();
+    return hudHidden;
   }
 
   /**
@@ -1350,17 +1334,6 @@ function createHudWindows(deps) {
     const before = hiddenNow();
     focusAway = next;
     if (hiddenNow() !== before) applyAway();
-  }
-
-  /** A suit's HUD profile is in use (true), or a ship's again. @param {unknown} on */
-  function setOnFoot(on) {
-    const next = on === true;
-    if (onFoot === next) return;
-    const before = hiddenNow();
-    onFoot = next;
-    hudLog(`${next ? "on foot" : "no longer on foot"}: HUDs ${chosenHidden() ? "hidden" : "shown"}`);
-    if (hiddenNow() !== before) applyAway();
-    else onChange();
   }
 
   /** Brings the windows in line with the away states: hidden, or raised and laid out. */
@@ -1738,18 +1711,18 @@ function createHudWindows(deps) {
     /** The windows of the last run (or of a host that went away) are still coming back. */
     isRestoring: () => restoring > 0,
     count: () => hudOverlayStack.filter((s) => s.win && !s.win.isDestroyed()).length,
-    isHidden: chosenHidden,
-    setOnFoot,
+    isHidden: () => hudHidden,
     layout: () => ({
       ...hudLayout,
-      hidden: chosenHidden(),
-      onFoot,
+      hidden: hudHidden,
       gameAway,
       focusAway,
       hideUnfocused,
       moving,
       count: hudOverlayStack.filter((s) => s.win && !s.win.isDestroyed()).length,
       shortcut: getShortcut(),
+      /** What the cockpit HUD shows as "Same as the HUD over the game" while no window is open (main.cjs). */
+      lastOpen: hudRememberedOpen,
     }),
     /** Free move's placing mode (only while free move is on). Returns whether it is on. */
     setMoveMode: (/** @type {unknown} */ on) => {
@@ -1763,7 +1736,7 @@ function createHudWindows(deps) {
     unchainFromPage,
     setLayout: (/** @type {unknown} */ next) => ({
       ...setHudLayout(next || {}, true),
-      hidden: chosenHidden(),
+      hidden: hudHidden,
       shortcut: getShortcut(),
     }),
     request: requestHudOverlaySlot,

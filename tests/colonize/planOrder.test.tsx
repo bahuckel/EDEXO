@@ -56,7 +56,9 @@ const args: Omit<LogisticsPlanArgs, "order"> = {
         stations: [seller("Nervi", "Near Port", "1", 12, 900), seller("Tarach Tor", "Cheap Port", "2", 60, 300)],
       },
     ],
-    cargoByKey: new Map(),
+    shipCargoByKey: new Map(),
+    carrierByKey: new Map(),
+    haulingCarrierIds: new Set(),
     shopHistory: [],
     systemDistanceLy: { [galaxyDistancePairKey(SITE, "Nervi")]: 12, [galaxyDistancePairKey(SITE, "Tarach Tor")]: 60 },
   },
@@ -82,11 +84,12 @@ const args: Omit<LogisticsPlanArgs, "order"> = {
 
 let root: Root;
 let seen: ReturnType<typeof useLogisticsPlan>;
-function Probe({ order }: { order: CheckoutRoutingMode }) {
-  seen = useLogisticsPlan({ ...args, order });
+function Probe({ order, over }: { order: CheckoutRoutingMode; over?: Partial<LogisticsPlanArgs> }) {
+  seen = useLogisticsPlan({ ...args, ...over, order });
   return null;
 }
-const show = (order: CheckoutRoutingMode) => act(async () => root.render(<Probe order={order} />));
+const show = (order: CheckoutRoutingMode, over?: Partial<LogisticsPlanArgs>) =>
+  act(async () => root.render(<Probe order={order} over={over} />));
 const firstShop = () => seen.displayPlan?.trips[0]?.stops[0]?.stationName;
 
 beforeEach(() => {
@@ -115,5 +118,50 @@ describe("the Order list of the Haul plan", () => {
     await show("fewest_stops");
     expect(firstShop()).toBe("Near Port");
     expect(loadTripPlanSnapshot()!.planRefreshKey).toBe(usual);
+  });
+});
+
+describe("a material nobody was known to sell", () => {
+  const needsTwo: DepotSnapshot = {
+    ...site,
+    resources: [
+      ...site.resources,
+      { name: "Titanium", nameLocalised: "Titanium", required: 50, provided: 0, payment: null },
+    ],
+  };
+  const titanium = { ...args.deferred.buyListings[0]!, id: "titanium", label: "Titanium", quantityNeeded: 50 };
+  const withTitanium = (stations: MaterialBuyStationHit[]): Partial<LogisticsPlanArgs> => ({
+    activeDepots: [needsTwo],
+    deferred: { ...args.deferred, buyListings: [...args.deferred.buyListings, { ...titanium, stations }] },
+  });
+  const bought = () => seen.displayPlan!.trips.flatMap((t) => t.stops.flatMap((s) => s.buys.map((b) => `${b.label} ${b.buyTons}`)));
+
+  it("moves from the missing list into the trips shown once a market sells it", async () => {
+    await show("fewest_stops", withTitanium([]));
+    expect(seen.displayPlan!.missingBuyIndexed.map((m) => m.label)).toEqual(["Titanium"]);
+    expect(bought()).toEqual(["Steel 100"]);
+
+    await show("fewest_stops", withTitanium([{ ...seller("Nervi", "Near Port", "1", 12, 500), spanshCommodity: "Titanium" }]));
+    expect(seen.displayPlan!.missingBuyIndexed).toEqual([]);
+    expect(bought().sort()).toEqual(["Steel 100", "Titanium 50"]);
+    expect(loadTripPlanSnapshot()!.plan.missingBuyIndexed).toEqual([]);
+  });
+});
+
+describe("a carrier switched on", () => {
+  it("makes another plan: its cargo is fetched, not bought, and not counted as aboard", async () => {
+    await show("fewest_stops");
+    expect(seen.displayPlan!.trips[0]!.stops[0]!.buys[0]!.buyTons).toBe(100);
+
+    await show("fewest_stops", {
+      deferred: { ...args.deferred, carrierByKey: new Map([["steel", 60]]), haulingCarrierIds: new Set(["3700000001"]) },
+    });
+    const trip = seen.displayPlan!.trips[0]!;
+    expect(seen.displayPlan!.cargoFree).toBe(200);
+    expect(trip.stops[0]!.buys.map((b) => b.buyTons)).toEqual([40]);
+    expect(trip.carrierLoads).toMatchObject([{ label: "Steel", tons: 60 }]);
+    expect(trip.loadTons).toBe(100);
+    // The 60 t on the carrier are not 60 of the 40 t to buy.
+    expect(seen.completedLineIds.size).toBe(0);
   });
 });

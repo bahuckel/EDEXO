@@ -33,6 +33,7 @@ export function starView(eng: GalaxyEngine, distance: number): void {
   const stars = u.uMode.value === 3;
   const far = THREE.MathUtils.smoothstep(distance, 8_000, 40_000);
   eng.composite.material.uniforms.uLong!.value = stars ? 0.35 + 0.65 * far : 0;
+  eng.markerStars.value = stars ? 1 - 0.95 * THREE.MathUtils.smoothstep(Math.log(distance), Math.log(200), Math.log(2_500)) : 0;
   if (!stars) return;
   // From the middle distance each star is a dot of a pixel or two: more light, or the crowd is a brown haze.
   const dots = THREE.MathUtils.smoothstep(distance, 400, 1_500) * (1 - far);

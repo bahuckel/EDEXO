@@ -3,7 +3,7 @@
  * pickers hold, the two searches and what each applies to the map, and the option lists the pickers draw. Moved
  * out of the component unchanged (1.4.4 §4); the hooks run in the order they always did.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   GalaxyBodyScanDTO,
   GalaxyRegionsDTO,
@@ -114,7 +114,11 @@ export function useGalaxySearch({
   /** A named species already fixes the price; see the header. */
   const priceLocked = speciesId !== "";
 
+  /** Counts the searches, the clears and the mode switches: an answer that comes after a newer one is thrown away. */
+  const asked = useRef(0);
+
   const run = useCallback(async () => {
+    const mine = ++asked.current;
     setBusy(true);
     setError(null);
     try {
@@ -125,10 +129,11 @@ export function useGalaxySearch({
       if (needDss) q.set("tiers", String(TIER_DSS));
       const res = await fetch(`/api/galaxy/worth?${q.toString()}`);
       if (!res.ok) {
-        setError("This build has no galaxy index.");
+        if (mine === asked.current) setError("This build has no galaxy index.");
         return;
       }
       const j = (await res.json()) as GalaxyValueSearchDTO;
+      if (mine !== asked.current) return;
       setResult(j);
       // A list left open from the previous search would sit over the new map showing old rows.
       setListOpen(false);
@@ -158,13 +163,14 @@ export function useGalaxySearch({
         matchedSystems: j.matchedSystems,
       });
     } catch {
-      setError("Could not reach the server.");
+      if (mine === asked.current) setError("Could not reach the server.");
     } finally {
-      setBusy(false);
+      if (mine === asked.current) setBusy(false);
     }
   }, [minCr, genusDir, speciesId, needDss, priceLocked, cat, genera, onApply]);
 
   const runPossible = useCallback(async () => {
+    const mine = ++asked.current;
     setBusy(true);
     setError(null);
     try {
@@ -177,10 +183,11 @@ export function useGalaxySearch({
       if (minGravityOdds > 0) q.set("minGravityOdds", String(minGravityOdds));
       const res = await fetch(`/api/galaxy/possible?${q.toString()}`);
       if (!res.ok) {
-        setError("This machine has no galaxy body file.");
+        if (mine === asked.current) setError("This machine has no galaxy body file.");
         return;
       }
       const j = (await res.json()) as GalaxyBodyScanDTO;
+      if (mine !== asked.current) return;
       setScan(j);
       setScanListOpen(false);
 
@@ -209,13 +216,15 @@ export function useGalaxySearch({
         matchedSystems: j.matchedSystems,
       });
     } catch {
-      setError("Could not reach the server.");
+      if (mine === asked.current) setError("Could not reach the server.");
     } finally {
-      setBusy(false);
+      if (mine === asked.current) setBusy(false);
     }
   }, [regionId, speciesId, genusDir, wantFss, wantDss, wantWalked, minGravityOdds, cat, genera, onApply]);
 
   const clear = useCallback(() => {
+    asked.current++;
+    setBusy(false);
     setGenusDir("");
     setSpeciesId("");
     setMinCr(0);
@@ -231,6 +240,8 @@ export function useGalaxySearch({
   const switchMode = useCallback(
     (next: "recorded" | "possible") => {
       if (next === mode) return;
+      asked.current++;
+      setBusy(false);
       setMode(next);
       setResult(null);
       setScan(null);

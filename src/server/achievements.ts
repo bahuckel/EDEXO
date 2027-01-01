@@ -114,7 +114,7 @@ export function clearAchievementsCache(): void {
  * Ingensradices unicus: HIP 87621 only, first logged 2025-11-13 (EDAstro codex), sampled Log → Sample
  * → Sample on HIP 87621 2 a (EDDN, 2026-09-20). It is its own genus.
  */
-const EXTRA_PLANT_ENTRIES: { key: string; name: string; regions: string[] }[] = [
+export const EXTRA_PLANT_ENTRIES: { key: string; name: string; regions: string[] }[] = [
   { key: "codex_ent_ingensradices_unicus", name: "Ingensradices Unicus", regions: ["Inner Orion Spur"] },
 ];
 

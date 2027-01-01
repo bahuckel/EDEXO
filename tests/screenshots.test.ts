@@ -397,6 +397,26 @@ describe("the server's files", () => {
     expect(found()?.nsp).toBeNull();
   });
 
+  it("knows who, where and what in the later parts of a long session, and after them", () => {
+    const at = "2026-12-17T03:10:00Z";
+    const j = (name: string, lines: unknown[]) => writeFileSync(path.join(dir, name), lines.map((l) => JSON.stringify({ timestamp: at, ...(l as object) })).join("\n") + "\n");
+    const scan = (name: string) => ({ event: "ScanOrganic", Variant_Localised: name, SystemAddress: 1, Body: 5 });
+    const shot = (n: number) => ({ event: "Screenshot", Filename: `\\ED_Pictures\\Screenshot_000${n}.bmp`, System: "Test Reach AB-C d1-5", Body: "Test Reach AB-C d1-5 1" });
+    const found = (n: number) => createShotIndex().find(dir, `Screenshot_000${n}.bmp`, Date.parse(at));
+    j("Journal.2026-12-17T010000.01.log", [{ event: "LoadGame", Commander: "Halsey" }, scan("Tussock Pennata - Lime")]);
+    j("Journal.2026-12-17T020000.01.log", [
+      { event: "LoadGame", Commander: "Jameson" },
+      { event: "Location", StarSystem: "Test Reach AB-C d1-5", SystemAddress: 1, StarPos: [7, 8, 9], BodyID: 5 },
+      scan("Bacterium Tela - Green"),
+    ]);
+    j("Journal.2026-12-17T020000.02.log", [{ event: "Fileheader", part: 2 }, shot(2)]);
+    j("Journal.2026-12-17T020000.03.log", [{ event: "Fileheader", part: 3 }, shot(3)]);
+    for (const n of [2, 3]) expect(found(n)).toMatchObject({ commander: "Jameson", plant: "Bacterium Tela - Green", pos: [7, 8, 9] });
+    // The game started again after it, on the same spot.
+    j("Journal.2026-12-17T030000.01.log", [{ event: "LoadGame", Commander: "Jameson" }, { event: "Location", StarSystem: "Test Reach AB-C d1-5", SystemAddress: 1, StarPos: [7, 8, 9], BodyID: 5 }, shot(4)]);
+    expect(found(4)?.plant).toBe("Bacterium Tela - Green");
+  });
+
   it("names the sector by the system's name, or for a named system by where it is", () => {
     const root = path.join(import.meta.dirname, "..");
     expect(shotSector({ system: "Blae Drye AA-A b0", pos: [0, 0, 0] }, root)).toBe("Blae Drye");

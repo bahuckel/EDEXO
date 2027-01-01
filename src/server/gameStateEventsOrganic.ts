@@ -18,6 +18,7 @@ import { wipeOrganicSampleSession } from "./organicSampleSessionFile.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { ensureBody, upsertFootOrganicLock } from "./gameStateHelpers.js";
 import type { GameStateStore } from "./gameState.js";
+import { endUnfinishedRuns } from "./gameStateExobio.js";
 import * as explorationSales from "./gameStateSales.js";
 import * as explorationMerge from "./gameStateExploration.js";
 import { findRecentJournalBodyName, findRecentJournalStarSystem } from "./gameStateEventsTravel.js";
@@ -64,12 +65,18 @@ export function onScanOrganic(store: GameStateStore, written: JournalLine, ts: s
   const organicAt = Date.parse(ts);
   if (Number.isFinite(organicAt)) {
     if (runScanType === "Log" || runScanType === "Sample") {
-      if (!store.organicRunStartedAt.has(fullKey)) store.organicRunStartedAt.set(fullKey, organicAt);
+      // As the live tracker counts: another plant ends the run in progress, a second Log within a run changes nothing,
+      // and one after both samples begins the next run.
+      endUnfinishedRuns(store, fullKey);
+      const anew = runScanType === "Log" && store.organicAnalyseByKey.get(fullKey)?.count === 2;
+      if (anew) store.organicAnalyseByKey.delete(fullKey);
+      if (anew || !store.organicRunStartedAt.has(fullKey)) store.organicRunStartedAt.set(fullKey, organicAt);
     } else if (runScanType === "Analyse") {
       const startedAt = store.organicRunStartedAt.get(fullKey);
       if (startedAt != null) {
         const minutes = (organicAt - startedAt) / 60_000;
         if (minutes > 0 && minutes < 90) store.samplingMinutesSamples.push(minutes);
+        store.organicRunDone = { key: fullKey, startedAt, endedAt: organicAt };
       }
       store.organicRunStartedAt.delete(fullKey);
     }

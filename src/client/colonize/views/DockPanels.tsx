@@ -4,7 +4,6 @@
  * this unload achieves striped on each bar, then what it still needs and what it has in full, folded. Each leads the
  * plan while you are docked, because it is the one thing you can act on without moving the ship.
  */
-import { commodityMergeBucket } from "../../../shared/colonize/commodityKey";
 import { useRef } from "react";
 import { useFlip } from "../../ui/useFlip";
 import { depotDisplayLabel } from "../../../shared/colonize/depotLabel";
@@ -26,11 +25,12 @@ export function BuyHerePanel({ m, plan }: { m: ColonizeModel; plan: LogisticsPla
   useFlip(flipRef);
   if (!docked?.stationName || looksLikeConstructionDepotStation(docked.stationName)) return null;
   const free = m.freeTons;
-  // Loaded lines last (the mockup: a loaded tile moves to the end, in green), each with its bar from the hold.
+  // Loaded lines last (the mockup: a loaded tile moves to the end, in green), each with its bar from the hold. The
+  // tons to buy are those still to buy: what is aboard is counted already, so a line is done when none are left.
   const lines = plan.dockBuys
     .map((b) => {
-      const aboard = m.shipCargoByKey.get(commodityMergeBucket(b.commodityId) || b.commodityId) ?? 0;
-      return { ...b, aboard, done: aboard >= b.buyTons && b.buyTons > 0 };
+      const aboard = b.aboardTons ?? 0;
+      return { ...b, aboard, total: aboard + b.buyTons, done: b.buyTons <= 0 };
     })
     .sort((a, b) => Number(a.done) - Number(b.done));
   return (
@@ -60,10 +60,10 @@ export function BuyHerePanel({ m, plan }: { m: ColonizeModel; plan: LogisticsPla
                   {b.label}
                 </span>
                 <span className={`fact-v${b.done ? "" : " cz-hi"}`}>
-                  {b.done ? "Loaded" : "Buy"} {t(b.buyTons)}
+                  {b.done ? `Loaded ${t(b.aboard)}` : `Buy ${t(b.buyTons)}`}
                 </span>
                 <span className="cz-mtile__sub cz-soft">
-                  {Math.min(b.aboard, b.buyTons).toLocaleString("en-US")} / {t(b.buyTons)} aboard
+                  {b.aboard.toLocaleString("en-US")} / {t(b.total)} aboard
                 </span>
                 {b.forDepots.length ? (
                   <span className="cz-mtile__sub" title={`for ${b.forDepots.join(", ")}`}>
@@ -71,7 +71,7 @@ export function BuyHerePanel({ m, plan }: { m: ColonizeModel; plan: LogisticsPla
                   </span>
                 ) : null}
                 <span className="cz-mtile__bar" aria-hidden="true">
-                  <i className="f" style={{ width: `${pct(b.aboard, b.buyTons)}%` }} />
+                  <i className="f" style={{ width: `${pct(b.aboard, b.total)}%` }} />
                 </span>
               </div>
             ))}

@@ -13,6 +13,8 @@ import {
   organicSampleSessionPath,
   releaseSampleSessionFileAfterReplay,
 } from "../src/server/organicSampleSessionFile.js";
+import { GameStateStore } from "../src/server/gameState.js";
+import type { JournalLine } from "../src/shared/types.js";
 
 let dir: string;
 let before: string | undefined;
@@ -59,6 +61,17 @@ describe("the run's file while the journals replay", () => {
     expect(existsSync(file)).toBe(true);
     releaseSampleSessionFileAfterReplay(dir);
     expect(existsSync(file)).toBe(false);
+  });
+
+  it("goes when the planet was left while the app was closed, and stays for a jump from before the run", () => {
+    for (const [jumpedAt, kept] of [["2026-11-10T19:00:00Z", true], ["2026-11-10T21:00:00Z", false]] as const) {
+      const file = savedRun("2026-11-10T20:00:00Z");
+      const s = new GameStateStore();
+      holdSampleSessionFileForReplay(() => s.lastEventIso);
+      s.apply({ event: "SupercruiseEntry", timestamp: jumpedAt, StarSystem: "Test Sector AB-C d1-2", SystemAddress: 42 } as unknown as JournalLine);
+      releaseSampleSessionFileAfterReplay(dir);
+      expect(existsSync(file)).toBe(kept);
+    }
   });
 
   it("is deleted at once outside a replay", () => {

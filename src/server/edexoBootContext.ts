@@ -47,6 +47,7 @@ import type { createStatusReader } from "./appStatus.js";
 import type { createSpeciesDataWatcher } from "./speciesDataWatcher.js";
 import type { createGamePresence } from "./gamePresence.js";
 import type { HudDllAutoUpdate } from "./hudDllAutoUpdate.js";
+import type { HudRead } from "./hudRead.js";
 import type { GameSettings } from "./gameSettings.js";
 import type { createBackupService } from "./backupService.js";
 import type { createHttpServer } from "./httpServer.js";
@@ -167,4 +168,6 @@ export type BootContext = {
   broadcastUiCommand: HttpServerHandle["broadcastUiCommand"];
   listening: HttpServerHandle["listening"];
   closeConnections: HttpServerHandle["closeConnections"];
+  /** The game's HUD read through EDEXO's DLL, while the launcher's option is on. */
+  hudRead: HudRead;
 };

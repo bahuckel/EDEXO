@@ -208,6 +208,54 @@ describe("star cards", () => {
       ["fuel", false],
     ]);
   });
+
+  describe("say which star is which", () => {
+    const HERE = 4343;
+    /** A system with these bodies scanned, by body number: a star's or a planet's name, and what it orbits. */
+    async function cards(bodies: Record<number, [name: string, orbits?: Record<string, number>[]]>) {
+      const { buildSystemMapSnapshot } = await import("../src/server/systemMap.js");
+      const { buildPrimaryStarsHeader, explorationRecordsForSystem, starRoles } = await import("../src/server/systemMapParts.js");
+      const { getCachedPrices, getCachedSpeciesDatabase } = await import("../src/server/speciesDb.js");
+      const s = new GameStateStore();
+      s.apply(j({ event: "FSDJump", StarSystem: "Here", SystemAddress: HERE, StarPos: [100, 0, 100] }));
+      for (const [id, [BodyName, Parents]] of Object.entries(bodies)) {
+        const planet = / \d+$/.test(BodyName);
+        const what = planet ? { PlanetClass: "Icy body", MassEM: 0.1 } : { StarType: "K", Subclass: Number(id), StellarMass: 0.5 };
+        s.apply(j({ event: "Scan", ScanType: "Detailed", StarSystem: "Here", SystemAddress: HERE, BodyName, BodyID: Number(id), DistanceFromArrivalLS: Number(id) * 100, ...what, ...(Parents ? { Parents } : {}) }));
+      }
+      const stars = buildPrimaryStarsHeader(explorationRecordsForSystem(s, HERE), starRoles())!.stars;
+      const map = buildSystemMapSnapshot(s, HERE, getCachedSpeciesDatabase(), starRoles(), getCachedPrices(), null as never)!;
+      const all = nodes(map.tree);
+      return {
+        letters: stars.map((x) => `${x.letter}${x.bodyId}`),
+        barycentres: all.filter((x) => x.isBarycentre).map((x) => x.bodyName),
+        of: (star: number) => (all.find((x) => x.bodyId === star)?.children ?? []).map((x) => x.bodyId),
+      };
+    }
+
+    it("by their own letters, also while one between them is not scanned", async () => {
+      const pair = [{ Null: 0 }];
+      const gap = await cards({ 1: ["Here A", pair], 3: ["Here C", pair], 7: ["Here C 1"], 8: ["Here B 1"] });
+      expect(gap.letters).toEqual(["A1", "C3"]);
+      expect(gap.barycentres).toEqual(["AC"]);
+      // A planet whose scan names no star hangs on the one in its name, never on another.
+      expect(gap.of(3)).toEqual([7]);
+      expect(gap.of(1)).toEqual([]);
+      const all = await cards({ 1: ["Here A"], 2: ["Here B"], 3: ["Here C"] });
+      expect(all.letters).toEqual(["A1", "B2", "C3"]);
+      expect((await cards({ 1: ["Here A", pair], 2: ["Here B", pair], 5: ["Here AB 1", pair] })).barycentres).toEqual(["AB"]);
+    });
+
+    it("by their place where a name has no letter of its own", async () => {
+      expect((await cards({ 1: ["Hither"], 2: ["Yonder"] })).letters).toEqual(["A1", "B2"]);
+      expect((await cards({ 1: ["Here A"], 2: ["Yonder"], 3: ["Here B"] })).letters).toEqual(["A1", "C2", "B3"]);
+    });
+
+    it("with no letter for the only star there is", async () => {
+      expect((await cards({ 0: ["Here"] })).letters).toEqual(["null0"]);
+      expect((await cards({ 1: ["Here A"] })).letters).toEqual(["null1"]);
+    });
+  });
 });
 
 describe("ringed planets", () => {

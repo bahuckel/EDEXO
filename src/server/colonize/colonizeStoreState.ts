@@ -4,6 +4,7 @@
   that call these.
 */
 import { normalizeConstructionProgress } from "../../shared/colonize/constructionProgress";
+import type { Purchase } from "../../shared/colonize/creditsByWeek";
 import { migrateJournalShopRecord, type JournalShopRecord } from "../../shared/colonize/journalShopHistory";
 import { emptyDepot, type DepotInternal, type ResourceInternal } from "./depotState";
 import { emptyCarrierStock, type CarrierStock } from "../../shared/colonize/carrierStock";
@@ -24,6 +25,8 @@ export type StateFileV3 = {
   v: 3;
   depots: Record<string, DepotInternal>;
   journalShops?: Record<string, JournalShopRecord>;
+  /** Bought at shops since forgotten (`JournalState.pastPurchases`); a file without it has none. */
+  pastPurchases?: Purchase[];
   /** The journal folder whose whole history was read once for construction sites (`scanJournalHistory`). */
   historyScannedDir?: string;
   /** Which version of that read it was: a newer build that reads more events reads the history once more. */
@@ -136,6 +139,28 @@ export function loadJournalShopsFromState(s: ColonizeStore, raw: Record<string, 
   }
 }
 
+function loadPastPurchases(raw: unknown): Purchase[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (p): p is Purchase => !!p && typeof p.commodityId === "string" && typeof p.buyPrice === "number" && typeof p.boughtAt === "string",
+  );
+}
+
+/** Before the shops are forgotten: their purchases go to `pastPurchases`, each once however often that happens. */
+export function keepPurchasesOfShops(s: ColonizeStore): void {
+  const past = s.journal.pastPurchases;
+  const keyOf = (p: Purchase) => `${p.boughtAt}|${p.commodityId}|${p.buyPrice}`;
+  const known = new Set(past.map(keyOf));
+  for (const shop of s.journal.journalShops.values()) {
+    for (const { commodityId, buyPrice, boughtAt } of shop.purchases) {
+      const p = { commodityId, buyPrice, boughtAt };
+      if (buyPrice == null || known.has(keyOf(p))) continue;
+      known.add(keyOf(p));
+      past.push(p);
+    }
+  }
+}
+
 export async function load(s: ColonizeStore): Promise<void> {
   const { value: raw, corrupt } = await readJsonKeepingCorrupt<StateFileV3 | StateFileV2 | StateFileV1 | null>(
     s.statePath,
@@ -145,6 +170,7 @@ export async function load(s: ColonizeStore): Promise<void> {
     s.lastError =
       "Saved state could not be read. A copy was kept next to it; construction progress will rebuild from your journals.";
   }
+  s.journal.pastPurchases = loadPastPurchases((raw as StateFileV3 | null)?.pastPurchases);
   if (!raw || typeof raw !== "object") {
     s.journal.depots = {};
     s.journal.journalShops.clear();
@@ -197,6 +223,7 @@ export function statePayload(s: ColonizeStore): StateFileV3 {
     v: 3,
     depots: s.journal.depots,
     journalShops,
+    ...(s.journal.pastPurchases.length ? { pastPurchases: s.journal.pastPurchases } : {}),
     ...(s.historyScannedDir ? { historyScannedDir: s.historyScannedDir, historyScannedVersion: s.historyScannedVersion } : {}),
     ...(s.windowReadFromMs != null ? { windowReadFromMs: s.windowReadFromMs } : {}),
     carriers: s.journal.carriers,

@@ -8,7 +8,6 @@ import type { EngineStats } from "../galaxy3d/GalaxyEngine";
 import type { Graphics } from "../galaxy3d/capabilities";
 import { PIN_PX } from "../galaxy3d/pointers";
 import { clearStationsAtCache } from "../galaxy3d/StationsAt";
-import { STATIONS_CHANGED_EVENT } from "../StationsPanel";
 import { SYSTEM_CHANGED_EVENT } from "../useLiveSnapshot";
 import {
   GALAXY_LAYERS,
@@ -17,10 +16,12 @@ import {
   type GalaxyLayerDTO,
   type GalaxyLayerKind,
   type GalaxyLayerPoint,
+  type MapDataDTO,
 } from "@shared/galaxyLayers.js";
 import type { GalaxyRouteDTO } from "@shared/types";
 import { onServerChange } from "../serverChanges";
 import { jsonOrNull } from "../http";
+import { keepChosen } from "./keepChosen";
 import type { EngineRef, ExtraData, Setter, Track } from "./mapTypes";
 
 /** The ship's position and jumps, read while the map is in front; the camera follows a jump when Follow is on. */
@@ -106,28 +107,42 @@ export function useRoutePoll({
   }, [graphics.tier, inFront, engine, followRef, lastShip, loadMine, mineRev, readRouteNow, setRoute]);
 }
 
-/** New station data drops the Stations layer and the station lists, to be read again. */
-export function useStationsChanged({
-  engine,
-  setExtraData,
-}: {
-  engine: EngineRef;
-  setExtraData: Setter<ExtraData>;
-}): void {
-  // New station data (downloaded in the Stations drawer): the layer and the station lists are read again.
+/** The layers each download feeds (the phenomena file has two of them). */
+const FED_BY: Record<keyof MapDataDTO, readonly GalaxyLayerKind[]> = {
+  stations: ["stations"],
+  carriers: ["carriers"],
+  poi: ["poi"],
+  nsp: ["nsp", "ggg"],
+};
+
+/**
+ * A download that finished, whichever screen or window started it: its layers are let go, and useExtraLayers reads the
+ * ones that are switched on again; the station lists too. Told by the server, and looked at once on coming to the front.
+ */
+export function useMapDataChanged({ inFront, setExtraData }: { inFront: boolean; setExtraData: Setter<ExtraData> }): void {
+  const seen = useRef<MapDataDTO | null>(null);
   useEffect(() => {
-    const onChanged = () => {
-      clearStationsAtCache();
-      engine.current?.setMarkers("x-stations", []);
-      setExtraData((prev) => {
-        const next = { ...prev };
-        delete next.stations;
-        return next;
-      });
-    };
-    window.addEventListener(STATIONS_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(STATIONS_CHANGED_EVENT, onChanged);
-  }, [engine, setExtraData]);
+    if (!inFront) return;
+    const read = () =>
+      void fetch("/api/galaxy/map-data")
+        .then(jsonOrNull<MapDataDTO>)
+        .then((now) => {
+          const before = seen.current;
+          if (!now) return;
+          seen.current = now;
+          const kinds = (Object.keys(FED_BY) as (keyof MapDataDTO)[]).filter((k) => before && before[k] !== now[k]);
+          if (!kinds.length) return;
+          if (kinds.includes("stations")) clearStationsAtCache();
+          setExtraData((prev) => {
+            const next = { ...prev };
+            for (const layer of kinds.flatMap((k) => FED_BY[k])) delete next[layer];
+            return next;
+          });
+        })
+        .catch(() => undefined);
+    read();
+    return onServerChange("map-data", read);
+  }, [inFront, setExtraData]);
 }
 
 /** A bookmark set, changed or taken away, in any window: its pin comes or goes at once. */
@@ -141,8 +156,12 @@ export function useBookmarksChanged({
   setExtraData: Setter<ExtraData>;
 }): void {
   const shown = useRef("");
+  const wasBehind = useRef(false);
   useEffect(() => {
-    if (!inFront) return;
+    if (!inFront) {
+      wasBehind.current = true;
+      return;
+    }
     let asked = 0;
     const read = () => {
       const mine = ++asked;
@@ -166,6 +185,9 @@ export function useBookmarksChanged({
         })
         .catch(() => undefined);
     };
+    // One set on another screen meanwhile was not announced here (the first list is useExtraLayers').
+    if (wasBehind.current) read();
+    wasBehind.current = false;
     return onServerChange("bookmarks", read);
   }, [engine, inFront, setExtraData]);
 }
@@ -200,10 +222,15 @@ export function useExtraLayers({
     thargoid: thargoidOn,
     planetary: planetaryOn,
   } = extraOn;
-  // The extra layers: fetched the first time each is switched on, then only shown or hidden.
+  // The extra layers: fetched the first time each is switched on, then only shown or hidden. One that had nothing to
+  // show is asked for again when it is switched on again.
+  const wasOn = useRef(extraOn);
   useEffect(() => {
+    const before = wasOn.current;
+    wasOn.current = extraOn;
     for (const l of GALAXY_LAYERS) {
-      if (!extraOn[l.kind] || extraData[l.kind] || layerAsked.current.has(l.kind)) continue;
+      const have = extraData[l.kind] && (extraData[l.kind]!.available || before[l.kind]);
+      if (!extraOn[l.kind] || have || layerAsked.current.has(l.kind)) continue;
       layerAsked.current.add(l.kind);
       void track(
         l.label,
@@ -217,6 +244,7 @@ export function useExtraLayers({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [poiOn, nspOn, carriersOn, bookmarksOn, gggOn, heliumOn, stationsOn, guardianOn, thargoidOn, planetaryOn, extraData]);
+  const drawn = useRef<ExtraData>({});
   useEffect(() => {
     const e = engine.current;
     if (!e) return;
@@ -224,9 +252,12 @@ export function useExtraLayers({
       const d = extraData[l.kind];
       if (!d) continue;
       const name = `x-${l.kind}`;
-      if (!e.hasMarkerLayer(name)) {
+      const before = drawn.current[l.kind];
+      if (!e.hasMarkerLayer(name) || before !== d) {
+        drawn.current[l.kind] = d;
         const guess = new Set(d.unconfirmed ?? []);
         const at = (p: GalaxyLayerPoint, i: number) => ({ id: String(i), x: p[0], y: p[1], z: p[2] });
+        if (before && before !== d) keepChosen(e, name, d.points.map(at));
         if (l.kind === "bookmarks")
           e.setMarkers(
             name,

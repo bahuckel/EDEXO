@@ -126,6 +126,14 @@ describe("applyJournalLine", () => {
     expect(state.shipCargoByName.get("steel")?.count).toBe(96);
   });
 
+  it("is still docked at the carrier after it jumped, in the system it jumped to", () => {
+    const state = createJournalState();
+    const line = (o: object) => applyJournalLine(state, JSON.stringify({ timestamp: "2026-09-01T12:00:00Z", ...o }));
+    line({ event: "Docked", StationName: "ABC-12D", StationType: "FleetCarrier", MarketID: 3700001024, StarSystem: "Near", SystemAddress: 1 });
+    expect(line({ event: "CarrierJump", Docked: true, StationName: "ABC-12D", MarketID: 3700001024, StarSystem: "Farther", SystemAddress: 2 })).toBe(true);
+    expect(state.liveDocked).toMatchObject({ stationName: "ABC-12D", starSystem: "Farther" });
+  });
+
   it("counts a system claim as a change, so the window redraws whose colonies the sites are in", () => {
     const state = createJournalState();
     expect(applyJournalLine(state, JSON.stringify({ event: "ColonisationSystemClaim", timestamp: "2026-05-01T12:00:00Z", StarSystem: "X", SystemAddress: 1 }))).toBe(true);

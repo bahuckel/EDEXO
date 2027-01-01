@@ -41,8 +41,11 @@ export interface SavedBoxelsService {
   remove(id: string): boolean;
   /** Drops system `n` and every one after it (the boxel now ends at n - 1). False when unknown or n < 1. */
   cutFrom(id: string, n: number): boolean;
-  /** Marks system `n` skipped (or not): it counts as done without being flown. */
-  setSkipped(id: string, n: number, skipped: boolean): boolean;
+  /**
+   * Marks system `n` skipped (or not): it counts as done without being flown. `listedTo`: the last number the list
+   * shows, past the saved end once he has flown or plotted further.
+   */
+  setSkipped(id: string, n: number, skipped: boolean, listedTo?: number): boolean;
   /**
    * The galaxy-map probe (owner, 2026-10-06): `n` is the boxel's last system, checked — the next one is
    * "not there". Moves the end to `n` (the list still reaches any system flown or routed past it).
@@ -72,7 +75,16 @@ export interface SavedBoxelsService {
     visited: Iterable<VisitedSystem>,
     routed?: Iterable<{ name: string }>,
     current?: string | null,
-  ): { prefix: string; todo: number[]; end: number; endKnown: boolean; anchor: number; shortest: boolean } | null;
+  ): {
+    prefix: string;
+    todo: number[];
+    end: number;
+    endKnown: boolean;
+    /** The number to look for past the end; null once the end is known. */
+    probe: number | null;
+    anchor: number;
+    shortest: boolean;
+  } | null;
 }
 
 export function createSavedBoxels(opts: {
@@ -82,6 +94,8 @@ export function createSavedBoxels(opts: {
   onRun?: (id: string | null) => void;
   /** systemAddress → when he last arrived there: which system of a boxel he was in last. */
   visitedAt?: (systemAddress: number) => string | null;
+  /** A boxel's numbers no system is called by, those of catalogue stars (server/boxelPositions.ts `unnamedNumbersIn`). */
+  unnamed?: (prefix: string) => ReadonlySet<number>;
 }): SavedBoxelsService {
   const now = opts.now ?? Date.now;
   let { items, autoCopy, run } = load(opts.filePath);
@@ -141,15 +155,22 @@ export function createSavedBoxels(opts: {
         routes through systems that exist.
       */
       const end = Math.min(BOXEL_MAX_ROWS - 1, Math.max(x.e.end, ...x.flown, ...x.routed));
-      const skipped = (x.s.skipped ?? []).filter((n) => n <= end && !x.flown.has(n)).sort((a, b) => a - b);
+      // A catalogue star's number names no system in the game: never one to fly, unless it was flown or plotted as such.
+      const stars = new Set([...(opts.unnamed?.(x.e.b.prefix) ?? [])].filter((n) => !x.flown.has(n) && !x.routed.has(n)));
+      const skipped = (x.s.skipped ?? []).filter((n) => n <= end && !x.flown.has(n) && !stars.has(n)).sort((a, b) => a - b);
       const skip = new Set(skipped);
+      // A system past the end he confirmed turned up after all (flown, routed): the check was wrong.
+      const endKnown = !!x.s.endKnown && end === x.e.end;
+      let past = end + 1;
+      while (stars.has(past)) past++;
       return {
         ...x,
         end,
-        // A system past the end he confirmed turned up after all (flown, routed): the check was wrong.
-        endKnown: !!x.s.endKnown && end === x.e.end,
+        endKnown,
+        probe: endKnown || past >= BOXEL_MAX_ROWS ? null : past,
+        catalogue: [...stars].filter((n) => n <= end).length,
         skipped,
-        open: (n: number) => !x.flown.has(n) && !skip.has(n),
+        open: (n: number) => !x.flown.has(n) && !skip.has(n) && !stars.has(n),
       };
     });
   };
@@ -158,7 +179,7 @@ export function createSavedBoxels(opts: {
     list(visited, stats, current, routed) {
       const parsed = items.map((s) => ({ s, e: endOf(s) })).filter((x): x is Parsed => x.e != null);
       const out = whatIsLeft(parsed, visited, routed).map((x) => {
-        const { s, end, endKnown, skipped, open } = x;
+        const { s, end, endKnown, probe, catalogue, skipped, open } = x;
         const { b } = x.e;
         /*
           Next in line (owner, 2026-10-06: "if someone skips the first 10 and wants to scan 10 to 20 first,
@@ -171,7 +192,7 @@ export function createSavedBoxels(opts: {
         const anchor = anchorOf(b.prefix, x.last.n, current);
         let next: number | null = null;
         for (let n = anchor + 1; n <= end && next == null; n++) if (open(n)) next = n;
-        if (next == null && !endKnown && end < BOXEL_MAX_ROWS - 1) next = end + 1;
+        next ??= probe;
         for (let n = 0; n <= Math.min(anchor, end) && next == null; n++) if (open(n)) next = n;
         let bodiesScanned = 0;
         let bodiesTotal: number | null = 0;
@@ -200,8 +221,9 @@ export function createSavedBoxels(opts: {
           skipped,
           routed: [...x.routed].filter((n) => n <= end && !x.flown.has(n)).length,
           endKnown,
-          probe: endKnown || end >= BOXEL_MAX_ROWS - 1 ? null : `${b.prefix}${end + 1}`,
-          total: end + 1,
+          probe: probe == null ? null : `${b.prefix}${probe}`,
+          total: end + 1 - catalogue,
+          ...(catalogue ? { catalogue } : {}),
           next: next == null ? null : `${b.prefix}${next}`,
           ...(s.shortest ? { shortest: true } : {}),
         };
@@ -229,8 +251,10 @@ export function createSavedBoxels(opts: {
       const before = items.length;
       items = items.filter((s) => s.id !== id);
       if (items.length === before) return false;
-      if (run === id) run = null;
+      const wasRun = run === id;
+      if (wasRun) run = null;
       persist();
+      if (wasRun) opts.onRun?.(null);
       return true;
     },
     cutFrom(id, n) {
@@ -274,10 +298,10 @@ export function createSavedBoxels(opts: {
       const s = items.find((x) => x.id === id);
       const e = s ? endOf(s) : null;
       if (!s || !e) return null;
-      const { end, endKnown, open, last } = whatIsLeft([{ s, e }], visited, routed)[0]!;
+      const { end, endKnown, probe, open, last } = whatIsLeft([{ s, e }], visited, routed)[0]!;
       const todo: number[] = [];
       for (let n = 0; n <= end; n++) if (open(n)) todo.push(n);
-      return { prefix: e.b.prefix, todo, end, endKnown, anchor: anchorOf(e.b.prefix, last.n, current), shortest: !!s.shortest };
+      return { prefix: e.b.prefix, todo, end, endKnown, probe, anchor: anchorOf(e.b.prefix, last.n, current), shortest: !!s.shortest };
     },
     setShortest(id, on) {
       const s = items.find((x) => x.id === id);
@@ -287,10 +311,10 @@ export function createSavedBoxels(opts: {
       persist();
       return true;
     },
-    setSkipped(id, n, skipped) {
+    setSkipped(id, n, skipped, listedTo = 0) {
       const s = items.find((x) => x.id === id);
       const e = s ? endOf(s) : null;
-      if (!s || !e || !Number.isInteger(n) || n < 0 || n > e.end) return false;
+      if (!s || !e || !Number.isInteger(n) || n < 0 || n > Math.max(e.end, listedTo)) return false;
       const set = new Set(s.skipped ?? []);
       if (skipped) set.add(n);
       else set.delete(n);

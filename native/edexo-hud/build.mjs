@@ -123,7 +123,7 @@ const vs = execFileSync(vswhere, ["-latest", "-products", "*", "-property", "ins
 const vcvars = join(vs, "VC", "Auxiliary", "Build", "vcvars64.bat");
 
 const src = join(here, "src");
-const sources = ["proxy", "hooks", "aa", "log", "overlay", "ready", "hudlayer", "gamelight", "geometry", "texfix", "giants", "guicolour", "fileout", "readback"];
+const sources = ["proxy", "hooks", "aa", "log", "overlay", "screen", "ready", "hudlayer", "hudread", "gamelight", "geometry", "texfix", "giants", "guicolour", "fileout", "readback"];
 const extFlags = ext ? ` /DEDEXO_HUD_EXT /I "${src}" /I "${ext}"` : "";
 const cmd = [
   `call "${vcvars}" >nul`,
@@ -134,6 +134,8 @@ const cmd = [
   `fxc /nologo /O3 /T ps_5_0 /E PsMain /Vn kOverlayPs /Fh "${join(gen, "overlay_ps.h")}" "${join(src, "overlay.hlsl")}" >nul`,
   `fxc /nologo /O3 /T vs_5_0 /E VsPanel /Vn kPanelVs /Fh "${join(gen, "panel_vs.h")}" "${join(src, "panel.hlsl")}" >nul`,
   `fxc /nologo /O3 /T ps_5_0 /E PsLayer /Vn kLayerPs /Fh "${join(gen, "hudlayer_ps.h")}" "${join(src, "hudlayer.hlsl")}" >nul`,
+  // the HUD's figures for EDEXO
+  `fxc /nologo /O3 /T ps_5_0 /E PsRead /Vn kReadPs /Fh "${join(gen, "hudread_ps.h")}" "${join(src, "hudread.hlsl")}" >nul`,
   // the texture fix's copy pass (mode clean)
   `fxc /nologo /O3 /T vs_5_0 /E VsFull /Vn kTexFixVs /Fh "${join(gen, "texfix_vs.h")}" "${join(src, "texfix.hlsl")}" >nul`,
   `fxc /nologo /O3 /T ps_5_0 /E PsClean /Vn kTexFixPs /Fh "${join(gen, "texfix_ps.h")}" "${join(src, "texfix.hlsl")}" >nul`,

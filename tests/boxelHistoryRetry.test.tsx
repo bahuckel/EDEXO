@@ -52,3 +52,42 @@ it("waits after a page that failed", async () => {
   await act(async () => root.unmount());
   vi.useRealTimers();
 });
+
+/** Scrolling to the end asks for the next page, and so does the end coming into view: often both at once. */
+it("lists a page once when it was asked for twice", async () => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
+  const page = (from: number) => [0, 1, 2].map((i) => ({ prefix: `Testo AB-C d${from + i}-` }) as PreviousBoxelDTO);
+  vi.stubGlobal("fetch", async (url: string) => Response.json({ items: page(Number(/offset=(\d+)/.exec(url)![1])), total: 9 }));
+  let shown: PreviousBoxelDTO[] = [];
+  let next = () => {};
+  function Host() {
+    const [previous, setPrevious] = useState<PreviousBoxelDTO[] | null>(null);
+    const [prevTotal, setPrevTotal] = useState<number | null>(null);
+    const [prevLoading, setPrevLoading] = useState(false);
+    const more = useRef<HTMLDivElement | null>(null);
+    const front = useRef(true);
+    const gen = useRef(0);
+    const { loadPrevious } = useBoxelHistory({
+      showPrevious: true, sideQuery: "", prevDays: 7, previous, setPrevious, prevTotal, setPrevTotal, prevLoading, setPrevLoading,
+      prevGen: gen, prevMore: more, inFront: true, inFrontNow: front, saved: null, currentSystem: "Sol",
+    });
+    shown = previous ?? [];
+    next = () => loadPrevious(false);
+    return <div ref={more} />;
+  }
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<Host />));
+  await act(async () => void (await new Promise((r) => setTimeout(r, 30))));
+  expect(shown).toHaveLength(3);
+  const twice = async () => {
+    await act(async () => {
+      next();
+      next();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    return shown.map((b) => b.prefix);
+  };
+  expect(await twice()).toEqual([0, 1, 2, 3, 4, 5].map((n) => `Testo AB-C d${n}-`));
+  expect(await twice()).toHaveLength(9);
+  await act(async () => root.unmount());
+});

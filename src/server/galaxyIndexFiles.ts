@@ -184,6 +184,8 @@ export async function downloadGalaxyIndex(
   const dir = userGalaxyDir();
   mkdirSync(dir, { recursive: true });
   const files = GALAXY_INDEX_FILES.map((name) => ({ name, target: path.join(dir, name), part: path.join(dir, `${name}.part`) }));
+  // Before GitHub has answered: the button shows it at once, and a second press starts nothing beside it.
+  downloading = { name: GALAXY_INDEX_FILES[0], done: 0, total: null };
   try {
     const assets = await releaseAssets(fetchImpl, AbortSignal.timeout(timeouts.connectMs));
     const digests = files.map(({ name }) => {

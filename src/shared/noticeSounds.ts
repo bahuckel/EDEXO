@@ -161,7 +161,7 @@ export const CHIME_OCCASIONS: readonly {
   { key: "jumponium", group: "scans", label: "Laboratory materials", prefixes: ["jumponium:"], on: false },
   { key: "codexFirst", group: "exobio", label: "Codex firsts (nobody logged it in the region)", prefixes: ["codexfirst:"], on: true },
   { key: "rareColour", group: "exobio", label: "Rare colours", prefixes: ["rarecolour:"], on: true },
-  { key: "nsp", group: "exobio", label: "Notable stellar phenomena", prefixes: ["nsp:"], on: false },
+  { key: "nsp", group: "exobio", label: "Notable stellar phenomena", prefixes: ["nsp:", "nspnear:"], on: false },
   { key: "achievement", group: "progress", label: "Achievements", prefixes: ["achievement:"], on: false },
   { key: "cg", group: "progress", label: "Community goals", prefixes: ["cg:"], on: false },
   { key: "poi", group: "around", label: "Points of interest nearby", prefixes: ["poi:"], on: false },

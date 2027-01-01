@@ -10,6 +10,7 @@ import "./colonize.css";
 import "./cards.css";
 import { depotDisplayLabel } from "../../shared/colonize/depotLabel";
 import { formatTons } from "../../shared/colonize/formatPrice";
+import { typedWhole } from "../../shared/typedNumber";
 import { onGalaxyDrawerLinkClick } from "../galaxyDrawerRequest";
 import { colonizeReadOnly, useColonizeAppState } from "./api";
 import { AppLegalFooter } from "../AppLegalFooter";
@@ -316,15 +317,19 @@ function ColonizeShell({ m, children }: { m: ColonizeModel; children: ReactNode 
 function HoldChip({ m }: { m: ReturnType<typeof useColonize> }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const commit = () => {
+    const tons = Math.round(typedWhole(draft) ?? 0);
+    // What is no number of tons changes nothing: only an empty field (or 0) goes back to the game's own size.
+    if (Number.isFinite(tons) && tons >= 0) m.setCapacity(tons > 0 ? tons : null);
+    setEditing(false);
+  };
   if (editing) {
     return (
       <form
         className="cz-chip"
         onSubmit={(e) => {
           e.preventDefault();
-          const n = Math.round(Number(draft));
-          m.setCapacity(draft.trim() && Number.isFinite(n) && n > 0 ? n : null);
-          setEditing(false);
+          commit();
         }}
       >
         <label className="cz-chip__k" htmlFor="cz-cap">
@@ -338,7 +343,10 @@ function HoldChip({ m }: { m: ReturnType<typeof useColonize> }) {
           value={draft}
           autoFocus
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => setEditing(false)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setEditing(false);
+          }}
           placeholder={String(m.snap?.shipCargoCapacity ?? "")}
         />
         <span className="cz-chip__k">t (empty: the game's)</span>

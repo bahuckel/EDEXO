@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { EVIDENCE_INDEX, allTaxa, cellTotals, type SectorMapFile } from "../src/shared/sectorMapFile.js";
+import { EVIDENCE_INDEX, allTaxa, cellTotals, taxonNamed, type SectorMapFile } from "../src/shared/sectorMapFile.js";
 import { cellMarkerKind, readSectorNames, writeSectorMapFile } from "../src/feeder/sectorMapData.js";
 import { aggregateBySector, type BodyEvidence } from "../src/shared/sectorAggregate.js";
 
@@ -52,6 +52,16 @@ describe("packed counts", () => {
       cells: [cell(), cell({ key: "1:2:3", taxa: { "osseus discus": [1, 0, 0, 0] } })],
     };
     expect(allTaxa(file)).toEqual(["bacterium aurasus", "frutexa acus", "osseus discus"]);
+  });
+
+  it("finds a species the file writes with its words the other way round, and never another species", () => {
+    const taxa = ["bacterium aurasus", "roseum bioluminescent anemone", "roseum brain tree", "roseum sinuous tubers"];
+    expect(taxonNamed(taxa, "brain tree roseum")).toBe("roseum brain tree");
+    expect(taxonNamed(taxa, "sinuous tubers roseum")).toBe("roseum sinuous tubers");
+    expect(taxonNamed(taxa, "bacterium aurasus")).toBe("bacterium aurasus");
+    // Another plant than the bioluminescent one, and not in this file.
+    expect(taxonNamed(taxa, "roseum anemone")).toBeNull();
+    expect(taxonNamed(taxa, "brain tree viride")).toBeNull();
   });
 
   it("gives a cell the strongest colour present across its taxa", () => {

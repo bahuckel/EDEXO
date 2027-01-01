@@ -15,6 +15,7 @@ import {
   restoreOrganicSessionFromJournal,
 } from "../src/server/exoOrganicTracker.js";
 import { getCachedSpeciesDatabase, loadSpeciesDatabase } from "../src/server/snapshot.js";
+import { GameStateStore } from "../src/server/gameState.js";
 import type { JournalLine } from "../src/shared/types.js";
 
 const SA = 668539890289;
@@ -116,5 +117,31 @@ describe("rebuilding a run from the journal after a restart", () => {
     expect(dto.distToFirstM).toBeNull();
     expect(dto.distToSecondM).toBeNull();
     expect(dto.distToThirdM).toBeCloseTo(0.03 * M_PER_DEG, -1);
+  });
+});
+
+describe("a run the commander left behind", () => {
+  const other = (event: string, t: number) =>
+    ({ event, timestamp: at(t), StarSystem: "Test Sector AB-C d1-2", SystemAddress: 42, BodyID: 0, Body: "Test Sector AB-C d1-2", StarPos: [1, 2, 3], JumpType: "Hyperspace" }) as unknown as JournalLine;
+  const ends = ["SupercruiseEntry", "StartJump", "FSDJump", "CarrierJump", "Died"];
+  const goesOn = ["Liftoff", "Touchdown", "Embark", "Disembark", "Resurrect", "LoadGame", "Music"];
+  const restart = (lines: JournalLine[]) => {
+    const s = store([]);
+    return restoreOrganicSessionFromJournal(s, lines, getCachedSpeciesDatabase()) ? buildExoOrganicOverlayDto(s as never, new Map())!.sampleCount : null;
+  };
+  const line = (event: string, t: number) => (event === "Liftoff" || event === "Touchdown" ? land(event, t) : other(event, t));
+
+  it("does not come back after a restart, and ends at exactly what ends it while the app runs", () => {
+    for (const event of [...ends, ...goesOn]) {
+      const live = new GameStateStore();
+      live.exoOrganicTracker = { bodyKey: KEY } as unknown as GameStateStore["exoOrganicTracker"];
+      live.apply(line(event, 100));
+      expect([event, live.exoOrganicTracker === null]).toEqual([event, ends.includes(event)]);
+      expect([event, restart([...hisRun, line(event, 100)])]).toEqual([event, ends.includes(event) ? null : 2]);
+    }
+  });
+
+  it("starts at one when the plant is logged again on coming back to the planet", () => {
+    expect(restart([...hisRun, other("SupercruiseEntry", 100), land("Touchdown", 200), scan("Log", 210)])).toBe(1);
   });
 });

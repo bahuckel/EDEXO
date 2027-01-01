@@ -46,16 +46,17 @@ type CockpitSettings = {
   gameLight: boolean;
   ownOrder: boolean;
   slots: CockpitSlot[];
-  inScanner?: (Partial<CockpitSlot> | null)[];
+  where?: string;
+  lent?: (Partial<CockpitSlot> | null)[];
 };
-const cockpitModule = require("../electron/hudCockpit.cjs") as {
+const cockpitModule = { ...require("../electron/hudPageSize.cjs"), ...require("../electron/hudCockpit.cjs") } as {
   frameHeader: (w: number, h: number, flags: number, slot?: number) => Buffer;
   cockpitPage: (paths: string[], own?: string[], order?: string[]) => string;
   sectionOrderOf: (keys: unknown) => string[];
   readCockpitSettings: (text: string) => CockpitSettings;
   cleanCockpitSettings: (patch: Record<string, unknown>, base?: CockpitSettings) => CockpitSettings;
   cockpitPages: (s: CockpitSettings, paths: string[], order?: string[]) => Map<number, string>;
-  cockpitIniText: (s: CockpitSettings, light?: number | null, scanner?: boolean) => string;
+  cockpitIniText: (s: CockpitSettings, light?: number | null, where?: string) => string;
   cockpitWindowSize: (m: unknown, zoom?: number) => { width: number; height: number } | null;
   readSeenWidths: (text: string) => Map<number, number>;
   readSeenTall: (text: string) => Map<number, number>;
@@ -68,6 +69,7 @@ const cockpitModule = require("../electron/hudCockpit.cjs") as {
     sc: unknown,
     detail: number,
     now: number,
+    flat?: boolean,
   ) => number | null;
   cleanCockpitLook: (o: unknown) => Record<string, unknown> | null;
   COCKPIT_DEFAULTS: CockpitSettings;
@@ -718,6 +720,8 @@ describe("the cockpit feed", () => {
     let z: number | null = null;
     for (let t = 41; t <= 110 && z == null; t++) z = steadyZoom(st, 300, 1, 1.25, at(t));
     expect(z).toBe(0.93);
+    // on the screen its width is no measurement: taken as it is, at once
+    expect([steadyZoom(st, 486, 1, 1, at(111), true), steadyZoom(st, 486, 1, 1, at(112), true), steadyZoom(st, 404, 1, 1, at(113), true)]).toEqual([1.2, null, 1]);
   });
 
   it("tells each slot's page how tall it can be before it leaves the screen (owner 2026-12-23)", async () => {
@@ -1341,7 +1345,7 @@ describe("the cockpit feed", () => {
       // What is saved with the profile, and what the launcher shows.
       const now = cockpit.getSettings();
       expect(now.slots).toEqual(made.slots);
-      expect(now.inScanner).toMatchObject([{ surface: "1024x1534", x: 0.09, tiltMode: "turn" }, { surface: "1024x1534", tiltMode: "turn" }]);
+      expect(now.lent).toMatchObject([{ surface: "1024x1534", x: 0.09, tiltMode: "turn" }, { surface: "1024x1534", tiltMode: "turn" }]);
       // What is not a place goes on being the slot's own.
       cockpit.setSettings({ slot: 2, opacity: 0.5 });
       expect(seen(ini)[1]).toBe(byComms[1]!.replace(/1$/, "0.5"));
@@ -1355,7 +1359,7 @@ describe("the cockpit feed", () => {
       expect(seen(ini)).toEqual(["2048x1280 | 1.1 -0.2 0.21 0.79 | 1", "2048x1280 | 0.3 -0.2 0.21 0.79 | 1"]);
       cockpit.setSettings({ hold: false });
       expect(cockpit.setSettings({ screen: 0 })).toEqual({ ok: true });
-      expect(cockpit.getSettings().inScanner).toBeUndefined();
+      expect(cockpit.getSettings().lent).toBeUndefined();
     });
 
     it("leave a hidden one out: the others share the panel", () => {
@@ -1384,6 +1388,26 @@ describe("the cockpit feed", () => {
       }
     });
 
+    it("the DLL hears that they are a scanner's, also where they stay as they are set, and that they are no longer", () => {
+      const { ini, cockpit } = setup();
+      const scanner = () => /^scanner = (.)\r$/m.exec(readFileSync(ini, "utf8"))![1];
+      cockpit.setSettings({ ...two, slots: [{ ...upright(["fss"], 0.1), surface: "1024x1534" }] });
+      expect(scanner()).toBe("0");
+      cockpit.setGuiFocus(9);
+      expect(scanner()).toBe("0"); // the ship's profile, out of sight
+      cockpit.setSettings({ screen: 9 });
+      expect(scanner()).toBe("1");
+      cockpit.setSettings({ slot: 1, opacity: 0.5 });
+      expect(scanner()).toBe("1");
+      cockpit.setGuiFocus(0);
+      cockpit.setSettings({ screen: "foot" });
+      expect(scanner()).toBe("0");
+      cockpit.setGuiFocus(10);
+      cockpit.setSettings({ screen: 10 });
+      cockpit.setSettings({ enabled: false });
+      expect(scanner()).toBe("0"); // off: nothing of it is anywhere
+    });
+
     it("go back at the next start when EDEXO ended in a scanner", () => {
       const { ini, cockpit } = setup();
       cockpit.setSettings(two);
@@ -1409,7 +1433,7 @@ describe("the cockpit feed", () => {
         { surface: "1024x1534", x: 0.09, tiltMode: "turn", shadow: 0.75, sections: ["fss", "jump"] },
         { surface: "1024x1534", x: 0.6, y: 0.08, depth: 0, sections: ["candidates"] },
       ]);
-      expect(after.inScanner).toEqual([null, null]);
+      expect(after.lent).toEqual([null, null]);
       cockpit.setSettings({ screen: 0 });
       expect(seen(ini)).toEqual([byComms[0], byComms[1]!.replace("0.555", "0.6")]);
     });
@@ -1423,7 +1447,7 @@ describe("the cockpit feed", () => {
       cockpit.setSettings({ screen: 9 });
       expect(seen(ini)).toEqual(["3072x660 | 0.4 -0.2 0.21 0.79 | 1", "2048x1280 | 0.91 -0.2 0.21 0.79 | 0"]);
       expect(readFileSync(ini, "utf8")).toMatch(/^slot2\.shadow = 0\r$/m);
-      expect(cockpit.getSettings()).toMatchObject({ slots: made.slots, inScanner: [null, null] });
+      expect(cockpit.getSettings()).toMatchObject({ slots: made.slots, lent: [null, null] });
       cockpit.setSettings({ screen: 0 });
       expect(seen(ini)[1]).toBe(inCockpit[1]);
     });
@@ -1431,7 +1455,7 @@ describe("the cockpit feed", () => {
     it("are in rows of three, one alone has the whole width, and what is not drawn takes no room", () => {
       const rects = (n: number, patch: Record<string, unknown> = {}) => {
         const s = cleanCockpitSettings({ ...two, slots: Array.from({ length: n }, (_, i) => upright(["fss"], i / 10)), ...patch });
-        const text = cockpitIniText(s, null, true);
+        const text = cockpitIniText(s, null, "scanner");
         expect(readCockpitSettings(text)).toEqual(readCockpitSettings(cockpitIniText(s)));
         return [...text.matchAll(/^(?:slot\d\.)?rect = (.*)$/gm)].map((m) => m[1]!.trim());
       };
@@ -1439,6 +1463,129 @@ describe("the cockpit feed", () => {
       expect(rects(3).map((r) => r.split(" ").slice(1))).toEqual(Array(3).fill(["0.08", "0.29", "0.84"]));
       expect(rects(4)).toEqual(["0.09 0.08 0.29 0.41", "0.4 0.08 0.29 0.41", "0.71 0.08 0.29 0.41", "0.09 0.51 0.29 0.41"]);
       expect(rects(2, { slotMode: false })[0]).toBe("0.09 0.08 0.91 0.84");
+    });
+  });
+
+  describe("slots on foot, where there are no panels", () => {
+    const ship = (sections: string[], x = 0.2) => ({ sections, surface: "2048x1280", x, y: -0.2, width: 0.21, height: 0.79, tiltMode: "rotate", yaw: -19, depth: -0.65, shadow: 0.75 });
+    const screen = (sections: string[], x = 0.5) => ({ sections, surface: "screen", x, y: 0.3, width: 0.25, height: 0.5, shadow: 0.75 });
+    const on = (...slots: object[]) => ({ enabled: true, slotMode: true, ownOrder: true, slots });
+    const seen = (ini: string) => {
+      const line = (key: string) => [...readFileSync(ini, "utf8").matchAll(new RegExp(`^(?:slot\\d\\.)?${key} = (.*)$`, "gm"))].map((m) => m[1]!.trim());
+      return line("surface").map((s, i) => [s, line("rect")[i], line("opacity")[i]].join(" | "));
+    };
+    const [inShip, atRight] = ["2048x1280 | 0.2 -0.2 0.21 0.79 | 1", "screen | 1 0.07 0.19 0.66 | 1"];
+
+    it("a suit's own profile has them at the edges of the screen, flat, and the ship has them back", async () => {
+      const { ini, pipe, cockpit } = setup();
+      cockpit.setSettings(on(ship(["distance"])));
+      const made = cockpit.getSettings();
+      const dll = await listener(pipe, cockpit, 3);
+      cockpit.setSettings({ screen: "foot" });
+      expect([seen(ini), cockpit.getSettings().where]).toEqual([[inShip], "foot"]); // the ship's: as it is, and not drawn
+      await rest();
+      expect(dll.got).toEqual([]);
+      cockpit.setSettings({ screen: "suit" });
+      expect(seen(ini)).toEqual([atRight]);
+      expect(readFileSync(ini, "utf8")).toMatch(/^turn = 0\r\n[^]*^depth = 0\r\n[^]*^shadow = 0.75\r$/m);
+      expect(cockpit.getSettings()).toMatchObject({ slots: made.slots, where: "suit", lent: [{ surface: "screen", x: 1, tiltMode: "turn" }] });
+      await settled();
+      expect(dll.got.splice(0).map((m) => m[1])).toEqual([1, 0]); // away until the DLL has read where it is
+      // A map or a menu is in front on foot too.
+      cockpit.setGuiFocus(6);
+      cockpit.setGuiFocus(0);
+      await rest();
+      expect(dll.got.splice(0).map((m) => m[1])).toEqual([1, 0]);
+      cockpit.setSettings({ screen: 0 });
+      expect([seen(ini), cockpit.getSettings().where]).toEqual([[inShip], undefined]);
+    });
+
+    it("more of them are on the right and the left in turn: the middle stays free", () => {
+      const places = (n: number) => {
+        const text = cockpitIniText(cleanCockpitSettings(on(...Array.from({ length: n }, (_, i) => ship(["fss"], i / 10)))), null, "suit");
+        return [...text.matchAll(/^(?:slot\d\.)?rect = (.*)$/gm)].map((m) => m[1]!.trim());
+      };
+      expect(places(2)).toEqual(["1 0.07 0.19 0.66", "0 0.07 0.19 0.66"]);
+      expect(places(3)).toEqual(["1 0.07 0.19 0.32", "0 0.07 0.19 0.32", "1 0.41 0.19 0.32"]);
+      expect(places(8).at(-1)).toBe("0 0.58 0.19 0.15");
+    });
+
+    it("one set on the screen shows on foot alone, with the ship's profile too, and the others not beside it", () => {
+      const { ini, cockpit } = setup();
+      cockpit.setSettings(on(ship(["jump"]), screen(["distance"])));
+      const there = "screen | 0.5 0.3 0.25 0.5 | 1";
+      expect(seen(ini)).toEqual([inShip, there.replace(/1$/, "0")]);
+      expect(readFileSync(ini, "utf8")).toMatch(/^slot2\.shadow = 0\r$/m);
+      const made = cockpit.getSettings();
+      expect(made.slots[1]).toMatchObject({ opacity: 1, shadow: 0.75 });
+      cockpit.setSettings({ screen: "foot" });
+      expect(seen(ini)).toEqual([inShip, there]);
+      cockpit.setSettings({ screen: "suit" });
+      expect(seen(ini)).toEqual([inShip.replace(/1$/, "0"), there]);
+      cockpit.setGuiFocus(9);
+      cockpit.setSettings({ screen: 9 });
+      expect(seen(ini)).toEqual([inShip.replace(/1$/, "0"), there.replace(/1$/, "0")].map((s, i) => (i ? "1024x1534 | 0.555 0.08 0.445 0.84 | 1" : "1024x1534 | 0.09 0.08 0.445 0.84 | 1")));
+      cockpit.setSettings({ screen: 0 });
+      expect(cockpit.getSettings().slots).toEqual(made.slots);
+    });
+
+    it("one moved there stays there, within the screen", () => {
+      const { ini, cockpit } = setup();
+      cockpit.setSettings(on(ship(["distance"])));
+      cockpit.setSettings({ screen: "suit" });
+      const after = cockpit.setSettings({ slot: 1, x: -0.4, y: 2, height: 3 }).settings!;
+      expect(after).toMatchObject({ slots: [{ surface: "screen", x: 0, y: 0.95, width: 0.19, height: 1, tiltMode: "turn" }], lent: [null] });
+      cockpit.setSettings({ screen: 0 });
+      expect(seen(ini)).toEqual(["screen | 0 0.95 0.19 1 | 0"]);
+      // The next one is beside it.
+      cockpit.setSettings({ slot: 1, x: 1, width: 0.2 });
+      expect(cockpit.setSettings({ addSlot: true }).settings!.slots[1]).toMatchObject({ surface: "screen", x: 0.725, width: 0.2 });
+    });
+
+    it("a new one is beside the others also where the last is at the left edge", () => {
+      const { cockpit } = setup();
+      cockpit.setSettings(on(ship(["distance"]), ship(["jump"], 0.5)));
+      cockpit.setSettings({ screen: "suit" }); // at the right edge and at the left one
+      expect(cockpit.setSettings({ addSlot: true }).settings!.slots.map((s) => [s.surface, s.x])).toEqual([["screen", 1], ["screen", 0], ["screen", 0.741]]);
+      expect(cockpit.setSettings({ addSlot: true }).settings!.slots[3]).toMatchObject({ x: 0.482, y: 0.07 });
+    });
+
+    it("go back at the next start when EDEXO ended on foot", () => {
+      const { ini, cockpit } = setup();
+      cockpit.setSettings(on(ship(["distance"])));
+      cockpit.setSettings({ screen: "suit" });
+      const next = setup();
+      writeFileSync(next.ini, readFileSync(ini, "utf8"));
+      next.cockpit.start();
+      expect(seen(next.ini)).toEqual([inShip]);
+    });
+
+    it("go back at the next start also where one is on the screen: both places have one out of sight", () => {
+      const { ini, cockpit } = setup();
+      cockpit.setSettings(on(ship(["jump"]), screen(["distance"])));
+      const there = seen(ini);
+      cockpit.setSettings({ screen: "suit" });
+      expect(seen(ini)).not.toEqual(there);
+      const next = setup();
+      writeFileSync(next.ini, readFileSync(ini, "utf8"));
+      next.cockpit.start();
+      expect(seen(next.ini)).toEqual(there);
+    });
+
+    it("are drawn a texel on a pixel, whatever the cockpit's Detail", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      try {
+        const { ini, fake, cockpit } = setup();
+        cockpit.setSettings({ ...on(screen(["distance"])), look: { detail: 2 }, screen: "foot" });
+        writeFileSync(path.join(path.dirname(ini), "edexo_hud.seen"), "slot1 = 486\n");
+        const w = only(fake.made);
+        w.page = { h: 300, sc: 1 };
+        await vi.advanceTimersByTimeAsync(1000);
+        await until(() => w.size[0] === 485);
+        expect(w.zooms.at(-1)).toBe(1.2);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

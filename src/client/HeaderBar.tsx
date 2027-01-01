@@ -177,8 +177,8 @@ export const HeaderBar = memo(function HeaderBar({
   const closePhotoPlants = useCallback(() => setPhotoPlantsOpen(false), [setPhotoPlantsOpen]);
   /*
     A notable body's quick facts (owner, 2026-10-31, plan 1.3.4 S-8): shown while it is hovered and gone when the
-    pointer leaves it; a click keeps them (a second click on the same body puts them away) until a jump to another
-    system. Hovering another body while one is kept shows that one, and the kept one again on leaving.
+    pointer leaves it; a click keeps them (a second click on the same body puts them away) until another system is
+    shown. Hovering another body while one is kept shows that one, and the kept one again on leaving.
   */
   const [notableHover, setNotableHover] = useState<{ notable: NotableBodyInfo; x: number; y: number } | null>(null);
   const hoverTimer = useRef<number | null>(null);
@@ -226,11 +226,11 @@ export const HeaderBar = memo(function HeaderBar({
       window.removeEventListener(NOTABLE_HOVER_EVENT, onHover);
     };
   }, [pinNotable, hoverNotable]);
-  // A jump to another system puts them away.
+  // A jump to another system puts them away, and so does another system opened on the main screen.
   useEffect(() => {
     hoverNotable(null);
     setNotableQuick(null);
-  }, [snap.currentSystemAddress, hoverNotable]);
+  }, [snap.currentSystemAddress, snap.viewingSystemAddress, hoverNotable]);
   useEffect(() => () => hoverNotable(null), [hoverNotable]);
   const [trayOpen, setTrayOpen] = useState(() => readLsBool(EDEXO_HEADER_TRAY_LS, true));
   const tray = usePresence(trayOpen);

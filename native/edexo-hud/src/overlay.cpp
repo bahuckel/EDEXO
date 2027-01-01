@@ -41,6 +41,7 @@
 #include "overlay_vs.h"  // kOverlayVs
 #include "readback.h"
 #include "ready.h"
+#include "screen.h"
 
 volatile bool g_overlayBusy = false;
 
@@ -53,6 +54,7 @@ static_assert(kMaxSlots <= kHudLayerSlots);
 struct SlotSet {
   bool present = false;
   UINT shapeW = 2200, shapeH = 1800;             // which surface, by its shape (EDWorld's sizes, at 4K)
+  bool screen = false;                           // none: flat on the screen, for on foot (screen.h; SpotOf)
   float rect[4] = {0.03f, 0.38f, 0.24f, 0.24f};  // x, y, width, height as shares of the surface
   float turn = 0.0f;        // yaw: degrees about its upright middle line (place = panel)
   // 3D rotate (owner 2026-12-15): pitch tips the top edge toward the viewer (+), roll turns it in its own plane (+
@@ -74,6 +76,7 @@ struct Settings {
   int colour = 0;         // place = panel: 0 auto (from the target's format), 1 linear, 2 screen
   bool slotMode = false;  // every slot drawn (always as panels of their own), not slot 1 alone
   int edit = 0;           // the slot with the green dotted outline, 1-based; 0 none
+  bool scanner = false;   // the slots as a scanner (FSS, DSS) shows them: for as long as it is open (SeeCockpit)
   bool giants = false;    // the gas giant scanner (giants.h); with or without the overlay
   bool gameLight = false;  // every slot as bright as the game's own HUD; `brightness` where that cannot be told
   bool layerTwice = false;  // behind the game's HUD: each of its draws made twice always (hudlayer.h), to compare
@@ -144,6 +147,8 @@ volatile LONG g_seenW[kMaxSlots] = {};
 // cut at the slot's height limit (0 = not known). Written beside the width: EDEXO keeps the page that short (owner
 // 2026-12-23: "HUD goes outside of the screen").
 volatile LONG g_seenTall[kMaxSlots] = {};
+// It is on the screen, its width known to the pixel: every change is written, or the picture would be a little off.
+volatile bool g_seenExact[kMaxSlots] = {};
 volatile LONG g_liveFrames = 0;  // frames read since the last summary
 // EDEXO's word that the HUD is out of the way, and how long it takes to fade (the pipe's version 3 message; Shown).
 volatile LONG g_away = 0;
@@ -167,7 +172,8 @@ bool FileTime(const std::wstring& path, FILETIME* t) {
 const char kDefaultIni[] =
     "; EDEXO cockpit HUD. Read again within a second when it changes; nothing to restart.\r\n"
     "; overlay: 1 draws the picture, 0 stops.\r\n"
-    "; surface: which cockpit panel surface, by its shape at 4K: 2200x1800, 3072x660, 2048x1280 or 1024x1534.\r\n"
+    "; surface: which cockpit panel surface, by its shape at 4K: 2200x1800, 3072x660, 2048x1280 or 1024x1534; or screen,\r\n"
+    ";   on foot, where there is none (x and y from 0 to 1 across the screen, width by that of a 16:9 one).\r\n"
     "; rect: x y width height, as shares of that surface (0..1, from its top left).\r\n"
     "; image: a PNG beside this file, or live (EDEXO's own HUD, while EDEXO runs). The picture keeps its shape:\r\n"
     ";   rect height: the picture keeps its shape (from the width) and is cut at the height.\r\n"
@@ -188,6 +194,7 @@ const char kDefaultIni[] =
 bool SlotKey(SlotSet* t, const std::wstring& k, const std::wstring& v) {
   if (k == L"surface") {
     UINT w = 0, h = 0;
+    t->screen = v == L"screen";
     if (swscanf_s(v.c_str(), L"%ux%u", &w, &h) == 2 && w && h) t->shapeW = w, t->shapeH = h;
   } else if (k == L"rect") {
     float r[4];
@@ -243,6 +250,7 @@ bool ReadIni(const std::wstring& path, Settings* out) {
     else if (k == L"slotmode") s.slotMode = v == L"1";
     else if (k == L"giants") s.giants = v == L"1";
     else if (k == L"gamelight") s.gameLight = v == L"1";
+    else if (k == L"scanner") s.scanner = v == L"1";
     else if (k == L"layer") s.layerTwice = v == L"twice";
     else if (k == L"edit") {
       int e = 0;
@@ -483,21 +491,25 @@ DWORD WINAPI PipeReader(void*) {
 }
 
 // The settings as they are now, a line for each slot.
+std::string SurfaceName(const SlotSet& t) {
+  return t.screen ? "screen" : std::to_string(t.shapeW) + "x" + std::to_string(t.shapeH);
+}
+
 void LogSettings(const Settings& s) {
   const SlotSet& one = s.slot[0];
   int count = 0;
   while (count < kMaxSlots && s.slot[count].present) ++count;
-  Log("overlay: settings %s, surface %ux%u, rect %.3f %.3f %.3f %.3f, image %ls, brightness %.2f%s, opacity %.2f, "
+  Log("overlay: settings %s, surface %s, rect %.3f %.3f %.3f %.3f, image %ls, brightness %.2f%s, opacity %.2f, "
       "shadow %.2f, place %s, colour %s, turn %.1f, slots %d (%s), edit %d%s",
-      s.on ? "on" : "off", one.shapeW, one.shapeH, one.rect[0], one.rect[1], one.rect[2], one.rect[3],
+      s.on ? "on" : "off", SurfaceName(one).c_str(), one.rect[0], one.rect[1], one.rect[2], one.rect[3],
       s.image.c_str(), one.brightness, s.gameLight ? " (the game's)" : "", one.opacity, one.shadow, s.panel ? "panel" : "texture",
       s.colour == 1 ? "linear" : s.colour == 2 ? "screen" : "auto", one.turn, count, s.slotMode ? "on" : "off",
       s.edit, one.behind ? ", behind the game's HUD" : "");
   for (int k = 1; k < count; ++k) {
     const SlotSet& o = s.slot[k];
-    Log("overlay:   slot %d: surface %ux%u, rect %.3f %.3f %.3f %.3f, turn %.1f, pitch %.1f, roll %.1f, depth %.3f, "
+    Log("overlay:   slot %d: surface %s, rect %.3f %.3f %.3f %.3f, turn %.1f, pitch %.1f, roll %.1f, depth %.3f, "
         "brightness %.2f, opacity %.2f, shadow %.2f%s",
-        k + 1, o.shapeW, o.shapeH, o.rect[0], o.rect[1], o.rect[2], o.rect[3], o.turn, o.pitch, o.roll, o.depth,
+        k + 1, SurfaceName(o).c_str(), o.rect[0], o.rect[1], o.rect[2], o.rect[3], o.turn, o.pitch, o.roll, o.depth,
         o.brightness, o.opacity, o.shadow, o.behind ? ", behind the game's HUD" : "");
   }
 }
@@ -531,7 +543,7 @@ DWORD WINAPI Worker(void*) {
       for (int k = 0; k < kMaxSlots; ++k) {
         now[k] = g_seenW[k];
         tall[k] = g_seenTall[k];
-        if (changed(now[k], seenWritten[k]) || changed(tall[k], tallWritten[k])) moved = true;
+        if (changed(now[k], seenWritten[k]) || changed(tall[k], tallWritten[k]) || (g_seenExact[k] && now[k] != seenWritten[k])) moved = true;
       }
       if (moved && GetTickCount64() - seenAt >= 1000) {
         std::string text = "; edexo_hud.dll: each HUD slot's picture width for a texel per screen pixel, and how tall it can\r\n"
@@ -557,6 +569,9 @@ DWORD WINAPI Worker(void*) {
       g_set = s;
       InterlockedIncrement(&g_setVersion);
       ReleaseSRWLockExclusive(&g_lock);
+      bool screen = false;
+      for (int k = 0; k < (s.slotMode ? kMaxSlots : 1); ++k) screen = screen || (s.slot[k].present && s.slot[k].screen);
+      ScreenWant(s.on && screen);
       imgTime = {};  // read the picture again too (its name may have changed)
       const bool live = _wcsicmp(s.image.c_str(), L"live") == 0;
       if (live != (g_liveWanted != 0)) {
@@ -719,7 +734,7 @@ bool LinearTarget(DXGI_FORMAT f) {
       return false;
   }
 }
-uint64_t r_draws = 0;
+uint64_t r_draws = 0, r_screenDraws = 0;
 LONG r_dumpRound = 0;
 std::set<std::pair<UINT, UINT>>* r_dumped = nullptr;
 
@@ -1234,10 +1249,11 @@ void Weigh(SurfaceMeshes& sm, PanelMesh& here) {
   }
 }
 
-bool HasShape(UINT w, UINT h, const SlotSet& s) {
-  const double have = static_cast<double>(w) / h, want = static_cast<double>(s.shapeW) / s.shapeH;
+bool IsShape(UINT w, UINT h, UINT ofW, UINT ofH) {
+  const double have = static_cast<double>(w) / h, want = static_cast<double>(ofW) / ofH;
   return have > want * 0.98 && have < want * 1.02;
 }
+bool HasShape(UINT w, UINT h, const SlotSet& s) { return IsShape(w, h, s.shapeW, s.shapeH); }
 
 /*
   Slot k stays with the surface it is on. A panel the game opens over the cockpit can have one of the same shape (1408x880
@@ -1635,6 +1651,7 @@ void Measure(ID3D11DeviceContext* c, const Pending& p, ID3D11RenderTargetView* r
       const double ct =
           (std::max)(0.2, cos(m.turn * 3.14159265358979 / 180.0) * cos(m.pitch * 3.14159265358979 / 180.0));
       const LONG w = static_cast<LONG>(sqrt(pixels * m.aspect / ct) + 0.5);
+      g_seenExact[p.slot] = false;
       if (InterlockedExchange(&g_seenW[p.slot], w) == 0) Log("overlay: slot %d measured %ld px wide on screen", p.slot + 1, w);
     }
   }
@@ -1687,6 +1704,8 @@ bool AlphaShows(ID3D11BlendState* panel) {
   const auto& rt = d.RenderTarget[0];
   return rt.BlendEnable && rt.SrcBlendAlpha == D3D11_BLEND_ZERO && (rt.RenderTargetWriteMask & D3D11_COLOR_WRITE_ENABLE_ALPHA);
 }
+
+float r_shown = 1.0f;  // how much of the HUD shows, 0 .. 1 (StepShown)
 
 double Seconds() {
   static LARGE_INTEGER freq{};
@@ -1778,12 +1797,36 @@ void DrawAnchored(ID3D11DeviceContext* c, const Pending& p) {
   Restore(c, s);
 }
 
-void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTURE2D_DESC& d, const float rect[4],
-          float brightness, float opacity, float shadow) {
+// A picture drawn flat into `rtv`: `vp` is the place of all of it, `cut` what of it may be seen.
+void DrawFlat(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const SlotTex& tex, const D3D11_VIEWPORT& vp, const D3D11_RECT& cut,
+              const float (&look)[kLookOwn]) {
   Saved s;
   Save(c, s);
+  PutLook(c, look, tex);
+  c->IASetInputLayout(nullptr);
+  c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+  c->VSSetShader(r_vs, nullptr, 0);
+  c->PSSetShader(r_ps, nullptr, 0);
+  c->GSSetShader(nullptr, nullptr, 0);
+  c->HSSetShader(nullptr, nullptr, 0);
+  c->DSSetShader(nullptr, nullptr, 0);
+  c->OMSetRenderTargets(1, &rtv, nullptr);  // a surface leaves its PS slot here; Restore binds it again
+  c->PSSetShaderResources(0, 1, &tex.srv);
+  c->PSSetSamplers(0, 1, &r_samp);
+  c->PSSetConstantBuffers(0, 1, &r_look);
+  c->RSSetViewports(1, &vp);
+  c->RSSetScissorRects(1, &cut);
+  c->RSSetState(r_rs);
+  c->OMSetBlendState(tex.premul ? r_blendPremul : r_blend, nullptr, 0xFFFFFFFF);
+  c->OMSetDepthStencilState(r_ds, 0);
+  c->Draw(4, 0);
+  Restore(c, s);
+}
+
+// Slot 1's picture into a game panel's own (`place = texture`).
+void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTURE2D_DESC& d, const float rect[4],
+          float brightness, float opacity, float shadow) {
   const SlotTex& tex = r_tex[0];
-  PutLook(c, {brightness, opacity, tex.premul ? 1.0f : 0.0f, 0.0f, 0.0f, 1.0f, shadow}, tex);
   // The rect's width; the height follows the picture's shape (the live HUD's height changes with what it shows).
   const float w = rect[2] * d.Width;
   const float h = tex.w ? w * static_cast<float>(tex.h) / static_cast<float>(tex.w) : rect[3] * d.Height;
@@ -1797,27 +1840,91 @@ void Draw(ID3D11DeviceContext* c, ID3D11RenderTargetView* rtv, const D3D11_TEXTU
   if (x1 > static_cast<LONG>(d.Width)) x1 = static_cast<LONG>(d.Width);
   if (y1 > static_cast<LONG>(d.Height)) y1 = static_cast<LONG>(d.Height);
   const D3D11_RECT cut{x0, y0, x1, y1};
-  c->IASetInputLayout(nullptr);
-  c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-  c->VSSetShader(r_vs, nullptr, 0);
-  c->PSSetShader(r_ps, nullptr, 0);
-  c->GSSetShader(nullptr, nullptr, 0);
-  c->HSSetShader(nullptr, nullptr, 0);
-  c->DSSetShader(nullptr, nullptr, 0);
-  c->OMSetRenderTargets(1, &rtv, nullptr);  // the surface leaves its PS slot here; Restore binds it again
-  c->PSSetShaderResources(0, 1, &tex.srv);
-  c->PSSetSamplers(0, 1, &r_samp);
-  c->PSSetConstantBuffers(0, 1, &r_look);
-  c->RSSetViewports(1, &vp);
-  c->RSSetScissorRects(1, &cut);
-  c->RSSetState(r_rs);
-  c->OMSetBlendState(tex.premul ? r_blendPremul : r_blend, nullptr, 0xFFFFFFFF);
-  c->OMSetDepthStencilState(r_ds, 0);
-  c->Draw(4, 0);
-  Restore(c, s);
+  DrawFlat(c, rtv, tex, vp, cut, {brightness, opacity, tex.premul ? 1.0f : 0.0f, 0.0f, 0.0f, 1.0f, shadow});
 }
 
-float r_shown = 1.0f;  // how much of the HUD shows, 0 .. 1
+/*
+  A slot's place on the screen. x 0 is at its left edge and 1 at its right one, whatever the HUD's width; y its top, as a
+  share of the height. The width is a share of a 16:9 screen as high as this one, as the game measures its own HUD: the
+  same on every screen of that height. Whole pixels, and a picture that is all but as wide as its place is drawn as it is:
+  its letters stay sharp.
+*/
+struct Spot {
+  float x = 0, y = 0, w = 0, h = 0;  // the whole picture, in pixels
+  float bottom = 0;                  // cut here: the slot's height limit, or the screen's edge
+  float asked = 0;                   // as wide as it is set
+};
+constexpr float kAsItIs = 0.02f;
+Spot SpotOf(const SlotSet& t, const SlotTex& tex, UINT screenW, UINT screenH) {
+  const float W = static_cast<float>(screenW), H = static_cast<float>(screenH);
+  Spot p;
+  p.asked = std::clamp(floorf(t.rect[2] * (std::min)(W, H * 16.0f / 9.0f) + 0.5f), 1.0f, W);
+  const float picture = static_cast<float>(tex.w);
+  p.w = fabsf(picture - p.asked) <= p.asked * kAsItIs && picture <= W ? picture : p.asked;
+  p.h = p.w * static_cast<float>(tex.h) / picture;
+  p.x = floorf(std::clamp(t.rect[0], 0.0f, 1.0f) * (W - p.w) + 0.5f);
+  p.y = floorf(std::clamp(t.rect[1], 0.0f, 0.95f) * H + 0.5f);
+  p.bottom = (std::min)(H, p.y + (std::max)(1.0f, floorf(t.rect[3] * H + 0.5f)));
+  return p;
+}
+
+// How bright the suit's own HUD draws its brightest letters, in screen colours.
+constexpr float kSuitWhite = 0.86f;
+constexpr float kScreenGamma = 2.2f;
+
+void DrawOnScreen(ID3D11DeviceContext* c, int k, const Settings& s, UINT screenW, UINT screenH) {
+  const SlotSet& t = s.slot[k];
+  const SlotTex& tex = r_tex[k];
+  const Spot p = SpotOf(t, tex, screenW, screenH);
+  ID3D11RenderTargetView* into = nullptr;
+  c->OMGetRenderTargets(1, &into, nullptr);
+  if (!into) return;
+  D3D11_RENDER_TARGET_VIEW_DESC vd{};
+  into->GetDesc(&vd);
+  const bool linear = s.colour == 1 || (s.colour == 0 && LinearTarget(vd.Format));
+  // The brightness is one of light, as in the cockpit's scene.
+  const float light = s.gameLight ? powf(kSuitWhite, kScreenGamma) : t.brightness;
+  const float bottom = (std::min)(p.bottom, p.y + p.h);
+  const D3D11_VIEWPORT vp{p.x, p.y, p.w, p.h, 0.0f, 1.0f};
+  const D3D11_RECT cut{static_cast<LONG>(p.x), static_cast<LONG>(p.y), static_cast<LONG>(p.x + p.w), static_cast<LONG>(bottom + 0.5f)};
+  DrawFlat(c, into, tex, vp, cut,
+           {linear ? light : powf(light, 1.0f / kScreenGamma), t.opacity * r_shown, tex.premul ? 1.0f : 0.0f, linear ? 1.0f : 0.0f,
+            s.edit == k + 1 ? 1.0f : 0.0f, (bottom - p.y) / p.h, t.shadow});
+  into->Release();
+  g_seenExact[k] = true;
+  InterlockedExchange(&g_seenTall[k], static_cast<LONG>((p.bottom - p.y) / p.asked * 1000.0f));
+  if (InterlockedExchange(&g_seenW[k], static_cast<LONG>(p.asked)) != static_cast<LONG>(p.asked))
+    Log("overlay: slot %d on the screen (%ux%u): %.0f px wide at %.0f, %.0f", k + 1, screenW, screenH, p.w, p.x, p.y);
+  ++r_screenDraws;
+}
+
+/*
+  In a scanner the game draws its Comms and Info panels alone. EDEXO hears that one was left from the game's status file,
+  1 to 1.5 s after the cockpit is back, and for so long the scanner's HUD stayed on the Comms panel. The cockpit's upright
+  panels are there at once: with the first of them the HUD goes, as if EDEXO had said so, until it has the ship's in place.
+  Where they never were away it stays: nothing says then that the scanner was left. Nor does a pause in which the game
+  drew no panel at all.
+*/
+constexpr ULONGLONG kCockpitMs = 500;  // none of a kind of panel for this long: they are not there
+constexpr LONG kLeaveMs = 200;
+ULONGLONG r_uprightAt = 0, r_seenAt = 0;
+bool r_inScanner = false;  // its two panels alone
+bool r_leftScanner = false;
+void SeeCockpit(UINT w, UINT h, bool scanner, ULONGLONG now) {
+  const bool upright = IsShape(w, h, 2200, 1800) || IsShape(w, h, 2048, 1280);
+  if (now - r_seenAt > kCockpitMs) r_uprightAt = now;
+  r_seenAt = now;
+  if (!scanner) {
+    r_inScanner = r_leftScanner = false;
+  } else if (upright) {
+    r_leftScanner = r_leftScanner || r_inScanner;
+    r_inScanner = false;
+  } else if (now - r_uprightAt > kCockpitMs) {
+    r_inScanner = true;
+    r_leftScanner = false;
+  }
+  if (upright) r_uprightAt = now;
+}
 
 /*
   One step of the fade to where EDEXO wants the HUD (g_away). The cockpit panels are not drawn at all while a map covers
@@ -1830,10 +1937,10 @@ void StepShown() {
   static double last = now;
   double ms = (now - last) * 1000.0;
   last = now;
-  const bool away = g_away != 0;
+  const bool away = g_away != 0 || r_leftScanner;
   if (away ? r_shown <= 0.0f : r_shown >= 1.0f) return;
   if (!away) ms = (std::min)(ms, kMostMs);
-  const LONG fade = g_awayMs;
+  const LONG fade = r_leftScanner && !g_away ? kLeaveMs : g_awayMs;
   const float step = fade > 0 ? static_cast<float>(ms / fade) : 1.0f;
   r_shown = away ? (std::max)(0.0f, r_shown - step) : (std::min)(1.0f, r_shown + step);
 }
@@ -1853,7 +1960,7 @@ void Grow(Settings& s, LONG thousandths) {
     t.at[1] = t.rect[1];
     memcpy(rects[k], t.rect, sizeof(t.rect));
     on[k] = -1;
-    if (!t.present || (k > 0 && !s.slotMode)) continue;
+    if (!t.present || t.screen || (k > 0 && !s.slotMode)) continue;
     on[k] = k;
     for (int j = 0; j < k && on[k] == k; ++j)
       if (on[j] == j && s.slot[j].shapeW == t.shapeW && s.slot[j].shapeH == t.shapeH && !apart(r_slotDraw[j], r_slotDraw[k])) on[k] = j;
@@ -1872,7 +1979,7 @@ void WantLayer(ID3D11DeviceContext* ctx, const Settings& s) {
   bool want = false, outline = false;
   if (s.on && (s.panel || s.slotMode))
     for (int k = 0; k < (s.slotMode ? kMaxSlots : 1); ++k)
-      if (s.slot[k].present && s.slot[k].behind && r_tex[k].w) {
+      if (s.slot[k].present && s.slot[k].behind && !s.slot[k].screen && r_tex[k].w) {
         want = true;
         outline = outline || s.edit == k + 1;
       }
@@ -1886,12 +1993,32 @@ bool SamePlaces(const Settings& a, const Settings& b) {
   if (a.panel != b.panel || a.slotMode != b.slotMode) return false;
   for (int k = 0; k < kMaxSlots; ++k) {
     const SlotSet &x = a.slot[k], &y = b.slot[k];
-    if (x.present != y.present || x.shapeW != y.shapeW || x.shapeH != y.shapeH || x.turn != y.turn || x.pitch != y.pitch ||
+    if (x.present != y.present || x.screen != y.screen || x.shapeW != y.shapeW || x.shapeH != y.shapeH || x.turn != y.turn || x.pitch != y.pitch ||
         x.roll != y.roll || x.depth != y.depth || !std::equal(x.rect, x.rect + 4, y.rect))
       return false;
   }
   return true;
 }
+
+// The render thread's settings: today's, copied when they changed.
+const Settings& SettingsNow() {
+  static Settings r_set;
+  static LONG r_setVersion = -1;
+  if (r_setVersion != g_setVersion || r_regrow) {
+    r_regrow = false;
+    const Settings before = r_set;
+    AcquireSRWLockShared(&g_lock);
+    r_set = g_set;
+    r_setVersion = g_setVersion;
+    ReleaseSRWLockShared(&g_lock);
+    Grow(r_set, g_grow);
+    // On its way out while its places change (into a scanner): gone at once, or the old picture shows at the new place.
+    if (g_away && !SamePlaces(before, r_set)) r_shown = 0.0f;
+  }
+  return r_set;
+}
+
+ULONGLONG r_panelAt = 0;  // the last cockpit panel
 
 }  // namespace
 
@@ -1915,23 +2042,12 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
   surface->GetDesc(&d);
   g_overlayBusy = true;
   if (g_dumpWanted) Dump(dev, ctx, surface, d);
-  static Settings r_set;
-  static LONG r_setVersion = -1;
-  if (r_setVersion != g_setVersion || r_regrow) {
-    r_regrow = false;
-    const Settings before = r_set;
-    AcquireSRWLockShared(&g_lock);
-    r_set = g_set;
-    r_setVersion = g_setVersion;
-    ReleaseSRWLockShared(&g_lock);
-    Grow(r_set, g_grow);
-    // On its way out while its places change (into a scanner): gone at once, or the old picture shows at the new place.
-    if (g_away && !SamePlaces(before, r_set)) r_shown = 0.0f;
-  }
-  const Settings& s = r_set;
-  auto shapeOf = [&](const SlotSet& t) { return HasShape(d.Width, d.Height, t); };
+  r_panelAt = GetTickCount64();
+  const Settings& s = SettingsNow();
+  auto shapeOf = [&](const SlotSet& t) { return !t.screen && HasShape(d.Width, d.Height, t); };
   bool swapped = false;
   r_pendCount = 0;
+  SeeCockpit(d.Width, d.Height, s.scanner, r_panelAt);
   StepShown();
   const SlotSet& one = s.slot[0];
   if (s.on && (s.panel || s.slotMode)) {
@@ -2005,6 +2121,21 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
   return swapped;
 }
 
+void OverlayOnScreen(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
+  UINT w = 0, h = 0;
+  if (!ScreenNow(ctx, &w, &h) || GetTickCount64() - r_panelAt < kCockpitMs) return;
+  g_overlayBusy = true;
+  const Settings& s = SettingsNow();
+  if (!s.scanner) r_inScanner = r_leftScanner = false;  // no panel comes here to say so
+  StepShown();
+  for (int k = 0; k < (s.slotMode ? kMaxSlots : 1); ++k) {
+    if (!s.on || !s.slot[k].present || !s.slot[k].screen) continue;
+    if (!Ensure(dev)) break;
+    if (r_shown > 0.0f && EnsureImage(dev, ctx, k)) DrawOnScreen(ctx, k, s, w, h);
+  }
+  g_overlayBusy = false;
+}
+
 void OverlayForgetDevice() {
   for (int k = 0; k < kMaxSlots; ++k) {
     DropTexture(k);
@@ -2039,6 +2170,7 @@ void OverlayForgetDevice() {
   }
   for (SurfaceMeshes*& on : r_slotOn) on = nullptr;
   for (SlotDraw& on : r_slotDraw) on = SlotDraw{};
+  ScreenTargets(0, nullptr, nullptr);
   ReadyForget();
   HudLayerForget();
   GameLightForgetDevice();
@@ -2075,6 +2207,7 @@ void OverlayLogStats(bool log) {
   const LONG frames = InterlockedExchange(&g_liveFrames, 0), ready = InterlockedExchange(&g_madeReady, 0);
   if (log && (r_draws || frames))
     Log("  overlay: %llu panel draws with the picture, %ld live frames from EDEXO, %ld of them made ahead", r_draws, frames, ready);
+  if (log && r_screenDraws) Log("  overlay: %llu pictures drawn on the screen", r_screenDraws);
   HudLayerLogStats(log);
-  r_draws = 0;
+  r_draws = r_screenDraws = 0;
 }

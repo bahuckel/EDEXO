@@ -1,29 +1,31 @@
-import { makeCargoPool, tonsStillNeededWithPool } from "../basketGap";
 import { itemLabel, resourceNeedId } from "../commodityKey";
 import type { DepotSnapshot } from "../types";
 import { uniqueDepotLabels } from "../depotLabel";
 import type { WingMember } from "../wingManifest";
 import { consumeWingTonsForDepot, makeWingClaimPool } from "../wingManifest";
-import type { DepotNeedState, PlannerNeed, TripAllocationMap, TripDeliverDepot, TripStop } from "./types";
+import type { DepotNeedState, PlannerNeed, TripAllocationMap, TripDeliverDepot, TripDeliverMaterial, TripStop } from "./types";
 
 /** What each site still wants, and who gets the tons once they are bought. */
 
+/** What is left to buy: each site's gap, less what the wing brings, less what the commander owns already. */
 export function collectPlannerNeeds(
   depots: DepotSnapshot[],
-  cargoByKey: Map<string, number>,
+  ownedByKey: Map<string, number>,
   wing: WingMember[],
 ): Map<string, PlannerNeed> {
   const acc = new Map<string, PlannerNeed>();
-  const cargoPool = makeCargoPool(cargoByKey);
+  const ownedPool = new Map(ownedByKey);
   const wingPool = makeWingClaimPool(wing);
   const labels = uniqueDepotLabels(depots);
   for (const d of depots) {
     const depotLabel = labels.get(d.marketId)!;
     for (const r of d.resources) {
-      let need = tonsStillNeededWithPool(r, cargoPool);
+      let need = Math.max(0, r.required - r.provided);
       if (need <= 0) continue;
       const id = resourceNeedId(r);
       if (!id) continue;
+      // The wing first, as in buildDepotNeedStates: the other way round, own cargo could be counted for a site a
+      // wingmate already covers, and the plan bought tons no site took.
       const wingT = consumeWingTonsForDepot({
         members: wing,
         commodityId: id,
@@ -32,6 +34,11 @@ export function collectPlannerNeeds(
         needTons: need,
       });
       need = Math.max(0, need - wingT);
+      const owned = Math.min(need, ownedPool.get(id) ?? 0);
+      if (owned > 0) {
+        ownedPool.set(id, ownedPool.get(id)! - owned);
+        need -= owned;
+      }
       if (need <= 0) continue;
       const label = itemLabel(r);
       let cur = acc.get(id);
@@ -217,4 +224,41 @@ export function seedTripAllocationFromCargo(
     if (onHand <= 0) continue;
     recordTripAllocation(tripAllocation, depotStates, id, commodityLabelFromDepots(depotStates, id), onHand);
   }
+}
+
+/** The part of `cargo` the sites can still use, by commodity, once `before` has gone to them. */
+export function usableCargo(
+  depotStates: DepotNeedState[],
+  cargo: Map<string, number>,
+  before: Map<string, number> = new Map(),
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [id, tons] of cargo) {
+    const wanted = depotStates.reduce((sum, d) => sum + (d.needs.get(id)?.tons ?? 0), 0) - (before.get(id) ?? 0);
+    const use = Math.min(tons, wanted);
+    if (use > 0) out.set(id, use);
+  }
+  return out;
+}
+
+/** Fills what is left of a trip's hold from the carriers' stock, biggest first, and takes it off that stock. */
+export function loadFromCarrier(
+  tripAllocation: TripAllocationMap,
+  depotStates: DepotNeedState[],
+  carrierLeft: Map<string, number>,
+  freeTons: number,
+): TripDeliverMaterial[] {
+  const loads: TripDeliverMaterial[] = [];
+  let free = freeTons;
+  for (const [commodityId, left] of [...carrierLeft].sort((a, b) => b[1] - a[1])) {
+    if (free <= 0) break;
+    const tons = Math.min(left, free);
+    const label = commodityLabelFromDepots(depotStates, commodityId);
+    recordTripAllocation(tripAllocation, depotStates, commodityId, label, tons);
+    if (left - tons > 0) carrierLeft.set(commodityId, left - tons);
+    else carrierLeft.delete(commodityId);
+    loads.push({ commodityId, label, tons });
+    free -= tons;
+  }
+  return loads;
 }

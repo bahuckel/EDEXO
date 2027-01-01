@@ -165,7 +165,6 @@ const huds = createHudWindows({
         const l = huds.layout();
         mainWindow.webContents.send("edexo:hud-visibility", {
           hidden: huds.isHidden(),
-          onFoot: l.onFoot,
           count: huds.count(),
           gameAway: l.gameAway,
           focusAway: l.focusAway && l.hideUnfocused,
@@ -187,9 +186,7 @@ const cockpit = createHudCockpit({
   getBaseUrl: () => (runtime ? runtime.getLocalBaseUrl() : null),
   getPathnames: () => {
     const open = huds.paths();
-    if (open.length) return open;
-    const l = /** @type {{ lastOpen?: { pathname: string }[] }} */ (huds.layout());
-    return Array.isArray(l.lastOpen) ? l.lastOpen.map((o) => o.pathname) : [];
+    return open.length ? open : huds.layout().lastOpen.map((o) => o.pathname);
   },
   getOrder: () => sectionOrderOf(/** @type {{ order?: unknown }} */ (huds.layout()).order),
   getGameLight: createGameHudLight(),
@@ -990,7 +987,9 @@ async function start() {
     trayControl.destroy();
     // The launcher is still the app: closing it closes the app window too, as it always quit — and every other
     // window (galaxy map, privacy page, torn-off tabs): one left open kept the app alive with no launcher and no tray,
-    // holding the single-instance lock so the next start did nothing (1.2.19 review).
+    // holding the single-instance lock so the next start did nothing (1.2.19 review). The torn-off ones may close before
+    // the app window does: they stay listed for the next start.
+    tabWindows.freeze();
     appWindows.closeAppWindow();
     for (const w of BrowserWindow.getAllWindows()) if (w !== launcher && !w.isDestroyed()) w.close();
   });

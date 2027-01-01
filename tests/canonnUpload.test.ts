@@ -22,7 +22,7 @@ const LIVE = [
   { id: 26, definition: '{"event": "Interdicted", "IsPlayer": false, "IsThargoid": true}' },
 ];
 
-function harness(opts: { enabled?: () => boolean; cmdr?: () => string | null; onSleep?: () => void } = {}) {
+function harness(opts: { enabled?: () => boolean; cmdr?: () => string | null; onSleep?: () => void; whitelist?: () => unknown } = {}) {
   const sent: Record<string, unknown>[] = [];
   let clock = 1_000_000;
   const uploader = new CanonnUploader({
@@ -38,14 +38,14 @@ function harness(opts: { enabled?: () => boolean; cmdr?: () => string | null; on
       sent.push(body as Record<string, unknown>);
       return { ok: true };
     },
-    fetchWhitelist: async () => LIVE,
+    fetchWhitelist: async () => (opts.whitelist ? opts.whitelist() : LIVE),
     now: () => clock,
     sleep: async (ms) => {
       clock += ms;
       opts.onSleep?.();
     },
   });
-  return { uploader, sent };
+  return { uploader, sent, pass: (ms: number) => (clock += ms) };
 }
 
 const line = (over: Record<string, unknown>): JournalLine =>
@@ -92,6 +92,28 @@ describe("what gets offered", () => {
     expect(h.uploader.wants(line({ event: "FSSBodySignals" }))).toBe(false);
     await h.uploader.loadWhitelist();
     expect(h.uploader.wants(line({ event: "FSSBodySignals" }))).toBe(true);
+  });
+
+  it("asks for the whitelist again when it could not be had at the start, minutes apart", async () => {
+    let asked = 0;
+    let online = false;
+    const h = harness({ whitelist: () => (asked++, online ? LIVE : null) });
+    await h.uploader.loadWhitelist();
+    online = true;
+    const signals = async () => {
+      h.uploader.offer(line({ event: "FSSBodySignals" }));
+      await h.uploader.idle();
+      await new Promise((done) => setTimeout(done, 0));
+    };
+    await signals();
+    expect([asked, h.sent.length]).toEqual([1, 0]);
+    h.pass(6 * 60_000);
+    await signals(); // this one asks; the next is known to be wanted
+    await signals();
+    expect([asked, h.sent.length]).toEqual([2, 1]);
+    h.pass(60 * 60_000);
+    await signals();
+    expect(asked).toBe(2);
   });
 
   it("ignores everything else", async () => {

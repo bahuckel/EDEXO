@@ -1,4 +1,4 @@
-import { parseBodyRoute, parseBodySort } from "../shared/bodySort.js";
+import { DEFAULT_BODY_ROUTE, parseBodyRoute, parseBodySort } from "../shared/bodySort.js";
 import { parseExoFilter } from "../shared/exoFilter.js";
 import type {
   BodyExoState,
@@ -81,9 +81,16 @@ export class GameStateStore extends GameStateSessionFields {
     footfall.notePopulation(this, line, ts);
   }
 
-  /** When the sampling run for this species on this body began (ms epoch), or undefined. */
+  /** When the sampling run for this species on this body began (ms epoch), the one just finished too, or undefined. */
   organicRunStartedAtMs(bodyKey: string, speciesKey: string): number | undefined {
-    return this.organicRunStartedAt.get(`${bodyKey}::${speciesKey}`);
+    const key = `${bodyKey}::${speciesKey}`;
+    return this.organicRunStartedAt.get(key) ?? (this.organicRunDone?.key === key ? this.organicRunDone.startedAt : undefined);
+  }
+
+  /** When that run was finished; undefined while it goes on. */
+  organicRunEndedAtMs(bodyKey: string, speciesKey: string): number | undefined {
+    const key = `${bodyKey}::${speciesKey}`;
+    return !this.organicRunStartedAt.has(key) && this.organicRunDone?.key === key ? this.organicRunDone.endedAt : undefined;
   }
 
   /** An `Analyse` put back on the body its run was taken on; call it before `apply()` (gameStateExobio.ts). */
@@ -179,11 +186,15 @@ export class GameStateStore extends GameStateSessionFields {
     this.exoFilter = parseExoFilter(raw);
   }
 
-  /** The order under "BODY" and its route's settings, each left alone when missing. Returns whether one changed. */
-  setBodySort(raw: { mode?: unknown; route?: unknown }): boolean {
+  /**
+   * The order under "BODY" and its route's settings, each left alone when missing. `ifUnset`: the route's settings only
+   * while they are still the defaults. Returns whether one changed.
+   */
+  setBodySort(raw: { mode?: unknown; route?: unknown; ifUnset?: boolean }): boolean {
     const was = JSON.stringify([this.bodySort, this.bodyRoute]);
     this.bodySort = parseBodySort(raw.mode) ?? this.bodySort;
-    if (raw.route !== undefined) this.bodyRoute = parseBodyRoute(raw.route);
+    const unset = JSON.stringify(this.bodyRoute) === JSON.stringify(DEFAULT_BODY_ROUTE);
+    if (raw.route !== undefined && (unset || !raw.ifUnset)) this.bodyRoute = parseBodyRoute(raw.route);
     return JSON.stringify([this.bodySort, this.bodyRoute]) !== was;
   }
 

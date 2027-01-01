@@ -280,7 +280,7 @@ describe("Settings, Game", () => {
 
   it("holds the four things that were under Overlay's Extras, which keeps only what is tested", () => {
     for (const id of ["ckGiants", "hudDllTexFix", "hudDllAa", "hudDllAaStrength", "gameHudSwatches"]) expect(el(id).closest("#gameModal")).not.toBeNull();
-    for (const id of ["hudAim", "hudPitchReader", "hudDistanceReader", "hudColour"]) expect(el(id).closest('[data-group="experimental"]')).not.toBeNull();
+    for (const id of ["hudAim", "hudDllReader", "hudPitchReader", "hudDistanceReader", "hudColour"]) expect(el(id).closest('[data-group="experimental"]')).not.toBeNull();
   });
 });
 

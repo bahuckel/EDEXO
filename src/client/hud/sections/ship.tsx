@@ -237,7 +237,11 @@ function InVehicle({ s, v }: { s: ShipDamageState; v: ShipVehicle }) {
         <VehicleRow key={x.key} v={x} />
       ))}
       <p className="hud-note hud-explain">
-        {v.hull == null ? "No hit taken since it launched." : `Its hull as of its last hit, ${ago(v.hullAt)}.`}
+        {v.hull != null
+          ? `Its hull as of its last hit, ${ago(v.hullAt)}.`
+          : v.hullAt
+            ? `Repaired since its last hit, ${ago(v.hullAt)}; the journal does not say how far.`
+            : "No hit taken since it launched."}
       </p>
     </>
   );
@@ -253,7 +257,7 @@ function Ship({ s }: { s: ShipDamageState }) {
   const vehicles = vehicleRows(s);
   const more = emptyBays(s);
   // Shot at since the modules were last read: the figures are from before it.
-  const hitSince = s.hullAt != null && s.loadoutAt != null && s.hullAt > s.loadoutAt && s.hull != null && s.hull < 1;
+  const hitSince = s.hullAt != null && s.loadoutAt != null && s.hullAt > s.loadoutAt && s.hull !== 1;
   return (
     <>
       <Head title="Ship" status={`hull ${pct(s.hull)}`} />

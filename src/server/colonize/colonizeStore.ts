@@ -304,7 +304,9 @@ export class ColonizeStore {
         ),
         ledger: d.ledger ?? [],
       }));
-    const purchases = [...this.journal.journalShops.values()].flatMap((s) => s.purchases);
+    // A purchase can be in both (the last week is read again after the shops were forgotten): "Spent" takes the last
+    // price before a delivery, so one that is there twice costs nothing more.
+    const purchases = [...this.journal.pastPurchases, ...[...this.journal.journalShops.values()].flatMap((s) => s.purchases)];
     this.creditsCache = creditsBySystem(sites, purchases);
     this.creditsCacheGen = this.journal.mutationGen;
     return this.creditsCache;
@@ -445,6 +447,7 @@ export class ColonizeStore {
 
   /** Drop cached market visits (Inara/Spansh/index stay in material-buy-index.json). */
   async clearJournalShopCache(): Promise<void> {
+    stateFns.keepPurchasesOfShops(this);
     this.journal.journalShops.clear();
     this.shopHistoryCache = [];
     this.shopHistoryCacheGen = -1;

@@ -78,7 +78,7 @@ export function setMarkers(eng: GalaxyEngine, layer: string, items: MarkerItem[]
   }
   if (items.length) {
     const n = items.length;
-    const uniforms = { uPixelRatio: eng.ringUniforms.uPixelRatio, uMarkerScale: eng.markerScale };
+    const uniforms = { uPixelRatio: eng.ringUniforms.uPixelRatio, uMarkerScale: eng.markerScale, uMarkerStars: eng.markerStars };
     const points = markerPoints(items, uniforms, priority, wasVisible, look);
     eng.overlay.add(points);
     eng.markerLayers.set(layer, {

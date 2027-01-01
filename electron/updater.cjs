@@ -176,8 +176,17 @@ function installOnQuit(staged, o) {
     return { how: /** @type {const} */ ("none"), refused: why };
   };
   if (/[\\/]$/.test(target)) return refuse("a program folder at a drive root");
-  if (typeof staged.sha256 !== "string" || sha256File(staged.file) !== staged.sha256.toLowerCase())
+  if (typeof staged.sha256 !== "string" || sha256File(staged.file) !== staged.sha256.toLowerCase()) {
+    // It never will again: gone, so the next start offers the download instead of this file once more.
+    for (const f of [path.join(path.dirname(staged.file), "ready.json"), staged.file]) {
+      try {
+        fs.rmSync(f, { force: true });
+      } catch {
+        /* held by a scanner: without either of the two the next start counts nothing as downloaded */
+      }
+    }
     return refuse("the downloaded file no longer matches its checksum");
+  }
   if (o.form === "appimage") {
     // Same folder, then a rename over the running image: atomic, and Linux lets a running file go.
     const next = target + ".new";

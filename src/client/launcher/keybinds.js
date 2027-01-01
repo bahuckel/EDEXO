@@ -290,6 +290,9 @@ export function start() {
       modalEl.classList.remove("on");
     }
     btn.addEventListener("click", open);
+    // Every other key is off while one is recorded, so a launcher left that way (for the game, or to the tray) ends it.
+    window.addEventListener("blur", stopRecording);
+    document.addEventListener("visibilitychange", function () { if (document.hidden) stopRecording(); });
     // From another dialog, with the group it is about open.
     window.addEventListener("edexo:keybinds", function (e) {
       const group = /** @type {CustomEvent<string>} */ (e).detail;

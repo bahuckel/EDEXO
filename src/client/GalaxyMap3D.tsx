@@ -49,7 +49,8 @@ import { LayersMenu } from "./galaxy3d/LayersMenu";
 import { StatusBar } from "./galaxy3d/StatusBar";
 import { FindBox } from "./galaxy3d/FindBox";
 import { useGalaxyEngine } from "./galaxyMap/useGalaxyEngine";
-import { useBookmarksChanged, useExtraLayers, useOwnBadges, useRoutePoll, useStationsChanged } from "./galaxyMap/useMapFeeds";
+import { useBookmarksChanged, useExtraLayers, useMapDataChanged, useOwnBadges, useRoutePoll } from "./galaxyMap/useMapFeeds";
+import { useFlownRoute } from "./galaxyMap/useFlownRoute";
 import {
   useDrawerMarkers,
   useExpeditionOverlays,
@@ -99,7 +100,8 @@ const isPictureDetail = (v: unknown): v is number => typeof v === "number" && (P
 export function GalaxyMap3D() {
   const [drawing, setDrawing] = useState(0);
   const onIndexReplaced = useCallback(() => {
-    forgetKept("galaxy.selection"); // a place in the old file
+    // Places in the old file: in the new one they are other systems.
+    for (const key of ["galaxy.selection", "galaxy.target", "galaxy.skipped"]) forgetKept(key);
     setDrawing((n) => n + 1);
   }, []);
   return <GalaxyMap key={drawing} onIndexReplaced={onIndexReplaced} />;
@@ -296,6 +298,8 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
   const mineRev = useRef<string | null>(null);
   const followRef = useRef(follow);
   followRef.current = follow;
+  const eliteRef = useRef(elite);
+  eliteRef.current = elite;
   const barRef = useRef<HTMLElement | null>(null);
 
   // Drawers, the panel and the banner sit under the toolbar whatever its height (it wraps when narrow).
@@ -332,20 +336,22 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
     setRegionAnchors,
     loadMine,
     setMine,
+    eliteRef,
     onIndexReplaced,
   });
   useRoutePoll({ graphics, inFront, setRoute, engine, mineRev, loadMine, lastShip, followRef, readRouteNow });
 
-  // Elite controls on the engine (it starts without them).
+  // Elite controls on the engine.
   useEffect(() => {
     engine.current?.setEliteControls(elite);
   }, [elite, stats?.phase]);
 
-  useStationsChanged({ engine, setExtraData });
+  useMapDataChanged({ inFront, setExtraData });
   useBookmarksChanged({ engine, inFront, setExtraData });
   useExtraLayers({ extraOn, extraData, setExtraData, layerAsked, track, engine, stats });
   useOwnBadges({ engine, stats, inFront });
   useExpeditionOverlays({ engine, expField, drawer, setDrawer, stats, expByKey, expPlan, route });
+  useFlownRoute({ inFront, setNeutronHops });
   useNeutronOverlay({ engine, neutronHops, stats });
   useDrawerMarkers({ engine, jumpPicked, setJumpPicked, finderHits, finderRefs, drawer, stats });
   useFinderAround({ drawer, selection, finderHitFor, setFinderAround });

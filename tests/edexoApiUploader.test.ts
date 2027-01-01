@@ -2,9 +2,9 @@
  * Sending live events to EDEXO-API (owner 2026-12-06): the EDDN messages, filtered to what the service keeps, batched,
  * gzipped, under an install token, without the commander's name; backing off when the service can't be reached.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { gunzipSync } from "node:zlib";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { EdexoApiInstall, type EdexoApiPostResult } from "../src/server/edexoApiInstall.js";
@@ -244,5 +244,92 @@ describe("EDEXO-API sender", () => {
     await vi.waitFor(() => expect(h.up.pending).toBe(0));
     expect(h.calls).toHaveLength(3);
     h.cleanup();
+  });
+});
+
+describe("EDEXO closes with events still waiting", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "edexo-api-kept-"));
+  const keepFile = path.join(dir, "waiting.json");
+  afterEach(() => rmSync(keepFile, { force: true }));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  /** One run of the app; `answer`: what the service says, null for nothing at all. */
+  const run = (answer: number | null, enabled = true) => {
+    const got: unknown[] = [];
+    const up = new EdexoApiUploader({
+      isEnabled: () => enabled,
+      noTimers: true,
+      keepFile,
+      install: {
+        send: async (_route, body) => {
+          got.push(...(body as { messages: Sent[] }).messages.map((m) => m.message.event));
+          return answer === null ? new Promise<EdexoApiPostResult>(() => {}) : { status: answer, body: "{}" };
+        },
+      },
+    });
+    for (const l of [FILEHEADER, LOADGAME]) up.observe(l);
+    return { up, got };
+  };
+
+  it("sends them on the way out", async () => {
+    const a = run(200);
+    a.up.offer(JUMP);
+    a.up.offer(SCAN);
+    await a.up.close();
+    expect(a.got).toEqual(["FSDJump", "Scan"]);
+    expect(existsSync(keepFile)).toBe(false);
+  });
+
+  it("keeps what did not get through for the next start, without the commander's name", async () => {
+    const a = run(0);
+    a.up.offer(JUMP);
+    a.up.offer(SCAN);
+    await a.up.close();
+    expect(readFileSync(keepFile, "utf8")).not.toContain("TestCmdr");
+    const b = run(200);
+    expect(b.up.pending).toBe(2);
+    await b.up.flush();
+    expect(b.got).toEqual(["FSDJump", "Scan"]);
+    expect(existsSync(keepFile)).toBe(false);
+    expect(run(200).up.pending).toBe(0);
+  });
+
+  it("keeps no message that got through at the last close, when more waited than one batch takes", async () => {
+    const a = run(0);
+    a.up.offer(JUMP);
+    for (let i = 1; i < 300; i++) a.up.offer(SCAN);
+    await a.up.close();
+    const b = run(200);
+    expect(b.up.pending).toBe(300);
+    await b.up.close();
+    const left = 300 - b.got.length;
+    expect(left).toBeGreaterThan(0);
+    expect(run(200).up.pending).toBe(left);
+  });
+
+  it("is not held up by a service that does not answer", async () => {
+    const a = run(null);
+    a.up.offer(JUMP);
+    const t0 = Date.now();
+    await a.up.close(30);
+    expect(Date.now() - t0).toBeLessThan(1_000);
+    expect(run(200).up.pending).toBe(1);
+  });
+
+  it("sends nothing of it once the commander switched the sending off", async () => {
+    const a = run(0);
+    a.up.offer(JUMP);
+    await a.up.close();
+    const b = run(200, false);
+    await b.up.flush();
+    expect(b.got).toEqual([]);
+    expect(existsSync(keepFile)).toBe(false);
+  });
+
+  it("starts with nothing when the file cannot be read", () => {
+    for (const text of ["{ torn", "[]", '{"messages":[null,{"message":1}]}']) {
+      writeFileSync(keepFile, text);
+      expect(run(200).up.pending).toBe(0);
+    }
   });
 });

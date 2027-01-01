@@ -28,7 +28,7 @@
  */
 import path from "node:path";
 import { promises as fs } from "node:fs";
-import { listJournalFilesChronological, readJournalFull } from "./journalWatcher.js";
+import { earlierParts, listJournalFilesChronological, readJournalFull } from "./journalWatcher.js";
 import {
   EDSM_BATCH_GAP_MS,
   EDSM_BATCH_SIZE,
@@ -97,6 +97,22 @@ const sleep = (ms: number): Promise<void> =>
     : new Promise((r) => {
         setTimeout(r, ms).unref?.();
       });
+
+/** Where each finished part of a long session left the commander: the live run reads the next one every few minutes. */
+const partEnds = new Map<string, EdsmTransientTracker>();
+
+/** Puts the tracker where the parts before this one left the commander: the game does not say it again in a later part. */
+async function goOnFrom(tracker: EdsmTransientTracker, parts: string[]): Promise<void> {
+  const last = parts.at(-1);
+  if (!last) return;
+  let end = partEnds.get(last);
+  if (!end) {
+    const reading = new EdsmTransientTracker();
+    for (const p of parts) await readJournalFull(p, (line) => reading.observe(line));
+    partEnds.set(last, (end = reading));
+  }
+  tracker.follow(end);
+}
 
 /** One line to send, with the position that acknowledges it. */
 interface QueuedLine {
@@ -197,9 +213,10 @@ export async function runEdsmCatchUp(opts: EdsmCatchUpOptions): Promise<EdsmCatc
       of them on every run to discover that is the difference between a catch-up that can be repeated
       every few minutes and one that can be run once a day.
 
-      Safe only because every journal file begins with `Fileheader`, `Commander`, `LoadGame` and
-      `Location` — the game re-states where the commander is at the top of each one, so skipping the
-      earlier files does not leave the tracker without a system for the next file's first events.
+      Safe because every session begins with `Fileheader`, `Commander`, `LoadGame` and `Location` — the
+      game re-states where the commander is at the top, so skipping the earlier files does not leave the
+      tracker without a system for the next file's first events. A session's later parts do not: what
+      those go on from is read below.
     */
     const done = ledger.files[name];
     if (done && done.doneSize === size) {
@@ -225,10 +242,12 @@ export async function runEdsmCatchUp(opts: EdsmCatchUpOptions): Promise<EdsmCatc
         progress.eventsDiscarded++;
         return;
       }
+      if (tracker.aboardAnother(line)) return;
       queue.push({ event: tracker.stamp(line), lineNo });
     };
 
     try {
+      await goOnFrom(tracker, earlierParts(file));
       await readJournalFull(file, collect);
     } catch (e) {
       readError = e instanceof Error ? e.message : "journal file could not be read";

@@ -93,7 +93,7 @@ export function ViewMenu({
       />
       <MenuRow
         label="Colour by"
-        hint="Star: the class of each system's main star. Evidence: how sure the record is (mapped, codex logged, signals only). Species count and Value: how rich the system is."
+        hint="Star: the class of each system's main star; what the layers mark is drawn as a star too, in the layer's colour. Evidence: how sure the record is (mapped, codex logged, signals only). Species count and Value: how rich the system is."
       >
         <select
           className="g3d-select g3d-row__val"

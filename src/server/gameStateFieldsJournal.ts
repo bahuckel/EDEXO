@@ -295,6 +295,8 @@ export class GameStateJournalFields {
   /** Open legs, cleared as they complete. Not persisted: a half-finished trip is not a measurement. */
   scExitAt: { at: number; body: string } | null = null;
   organicRunStartedAt = new Map<string, number>();
+  /** The run finished last, for the time on its "Complete" card. Not persisted: the card stays up for a minute. */
+  organicRunDone: { key: string; startedAt: number; endedAt: number } | null = null;
   /** Completed samples (3× Analyse) not removed by SellOrganicData / Died — FIFO for sales without body on BioData. */
   pendingOrganicSales: PendingOrganicSample[] = [];
 

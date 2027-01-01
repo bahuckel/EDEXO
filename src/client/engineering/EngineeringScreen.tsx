@@ -112,7 +112,7 @@ export function EngineeringScreen({ rev, onClose }: { rev: number | undefined; o
           ) : null}
           <ListContext.Provider value={listApi}>
           <div className="eng-body">
-            {dataError || error ? (
+            {dataError || (error && !reply) ? (
               <p className="dim">{dataError ?? error}</p>
             ) : !data || !reply ? (
               <p className="dim">Loading…</p>

@@ -179,6 +179,8 @@ export interface ScanRouteShipDTO {
   atFrom?: "journal" | "netlog" | null;
   /** The body targeted in the game (Status.json Destination), when it is in this system. */
   targetId: number | null;
+  /** Moves with each plant scanned, finished or lost: the stops and the minutes are then asked for again. */
+  plantsRev: number;
   flight: ShipFlight;
   /**
    * Where the ship is measured from: the netlog's newest fix in this system (the body the game measures from and the

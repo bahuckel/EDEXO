@@ -40,8 +40,8 @@ export function rowProgress(m: Match, ctx: RowContextValue): RowProgress {
     const n = Math.max(0, Math.min(3, live.sampleCount));
     return { text: `${n}/3`, cls: "live", rank: 0 };
   }
-  // The body's own finds: a sibling moon's species copied here as a hint were never seen here.
-  if (ctx.locks.some((l) => !l.fromSibling && l.speciesLocalised.trim().toLowerCase() === name)) {
+  // The commander's own finds here: not a sibling moon's species copied as a hint, nor what others logged (Spansh).
+  if (ctx.locks.some((l) => !l.fromSibling && l.source !== "spansh" && l.speciesLocalised.trim().toLowerCase() === name)) {
     return { text: "seen", cls: "seen", rank: 2 };
   }
   return null;

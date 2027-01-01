@@ -100,6 +100,8 @@ export interface RouteDTO {
   /** Asked with predicted neutron stars: whether the facts table is there, how many the way offered, from what chance. */
   predicted?: { facts: boolean; candidates: number; minChance: number } | null;
   waypoints: Stop[];
+  /** The range it was planned with, and the supercharge when one was picked (else the ship's own). */
+  ship?: { rangeLy: number; boost?: number };
   ms: number;
   /** "Use Jumponium" (owner, 2026-10-13: a toggle): what the injections do on this route and what they take. */
   jumponium?: {

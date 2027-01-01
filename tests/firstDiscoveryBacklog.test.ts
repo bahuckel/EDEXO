@@ -12,6 +12,7 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { GameStateStore } from "../src/server/gameState.js";
 import {
+  backlogBodyRanges,
   codexWorthATrip,
   computeFirstDiscoveryBacklog,
   clearFirstDiscoveryBacklogCache,
@@ -174,6 +175,25 @@ describe("what must never appear", () => {
     st.apply(star(SYS, false, name));
     st.apply(planet(SYS, 3, name, true));
     st.apply(bioSignals(SYS, 3, name));
+    expect(keys(st)).toHaveLength(0);
+  });
+
+  it("keeps a body the commander was first to walk on, at the same 5x, until a plant is sampled there", async () => {
+    const st = seeded();
+    const before = computeFirstDiscoveryBacklog(st).rows[0]!;
+    st.apply(
+      j({ timestamp: TS, event: "Disembark", SRV: false, Taxi: false, Multicrew: false, ID: 1, SystemAddress: SYS, Body: "Test Sector AB-C d1-2 3", BodyID: 3, OnStation: false, OnPlanet: true }),
+    );
+    expect(st.firstFootfallBodies.has(`${SYS}:3`)).toBe(true);
+    // The same pass memory as before the step: the kept answer must not stand in for the new one.
+    const after = computeFirstDiscoveryBacklog(st).rows;
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ minCr: before.minCr, maxCr: before.maxCr, footfallObserved: true });
+    expect(after[0]!.footfallLost).toBeUndefined();
+    // My discoveries prices the body with the same range.
+    expect((await backlogBodyRanges(st)).get(`${SYS}:3`)).toEqual({ minCr: before.minCr, maxCr: before.maxCr });
+
+    st.apply(scanOrganic(SYS, 3));
     expect(keys(st)).toHaveLength(0);
   });
 

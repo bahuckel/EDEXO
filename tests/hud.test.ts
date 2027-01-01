@@ -413,6 +413,28 @@ describe("HUD tracker", () => {
     expect(show(null)).toContain("hiding in 0s");
   });
 
+  it("keeps the run's time on the finished card, standing still", () => {
+    const runTime = (phase: string, runEndedIso: string | null) => {
+      HUD.render({
+        exoMinimap: { headingDeg: 0, radiusM: 500, minSampleDistanceM: 500, marks: [] },
+        exoOrganicOverlay: {
+          visible: true,
+          phase,
+          sampleCount: 3,
+          minSampleDistanceM: 500,
+          speciesDisplay: "Bacterium Acies",
+          footfallMult: 1,
+          celebrationUntilMs: Date.now() + 30_000,
+          runStartedIso: new Date(Date.now() - 600_000).toISOString(),
+          runEndedIso,
+        },
+      });
+      return [...document.querySelectorAll(".row")].find((r) => r.textContent?.includes("Run time"))?.textContent;
+    };
+    expect(runTime("tracking", null)).toContain("10:0");
+    expect(runTime("celebrate", new Date(Date.now() - 300_000).toISOString())).toContain("5:00");
+  });
+
   it("draws the walk-this-way arc only when the second sample would be too close", () => {
     const mm = {
       headingDeg: 0,
@@ -998,6 +1020,9 @@ describe("HUD Colonize (1.3.0)", () => {
     expect(f("next")?.textContent).toContain("20 / 80 t");
     expect((f("next")?.querySelector(".hud-bar__fill") as HTMLElement).style.width).toBe("25%");
     expect(f("next")?.textContent).toContain("Then to Alpha Port");
+    expect(f("next")?.textContent).not.toContain("carrier");
+    HUD.render({ colonizeHud: { ...hud, next: { ...hud.next, fromCarrier: [{ label: "Titanium", tons: 1200 }] } } });
+    expect(f("next")?.textContent).toContain("Take from your carrier: Titanium 1,200 t");
     // The site's materials: open ones with bars, the delivered one gone, counted.
     expect(f("site")?.textContent).toContain("8,000 t · 300 aboard");
     expect(f("site")?.textContent).not.toContain("Aluminium");

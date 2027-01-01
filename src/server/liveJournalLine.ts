@@ -13,8 +13,7 @@ import type { NeutronReplanner } from "./neutronReplan.js";
 import type { NeutronFuelWatch } from "./neutronFuelWatch.js";
 import type { JumpGuard } from "./neutronJumpGuard.js";
 import { onPredictedStarLine } from "./neutronPredictedCheck.js";
-import type { BoxelRun } from "./boxelRun.js";
-import type { SavedBoxelsService } from "./savedBoxels.js";
+import { boxelCopyUsed, type BoxelRun } from "./boxelRun.js";
 import type { SessionLog } from "./sessionLog.js";
 import type { createJournalSideFiles } from "./journalSideFiles.js";
 import { activeCommander } from "./activeCommander.js";
@@ -51,7 +50,6 @@ export type LiveJournalLineDeps = {
   neutronJumpGuard: JumpGuard;
   shipHere: () => Here;
   boxelRun: BoxelRun;
-  savedBoxels: SavedBoxelsService;
   sessionLog: SessionLog;
   unknownExobio: Offer;
   backupService: OnEvent;
@@ -115,9 +113,10 @@ export function createLiveJournalLine(d: LiveJournalLineDeps): (line: JournalLin
         const flying = neutronLive.active();
         const onStop = neutronLive.onJump(d.shipHere()) != null;
         if (flying && !onStop && neutronLive.offRoute(d.shipHere())) void d.neutronReplanner.replan();
-        if (!flying) d.boxelRun.onJump();
-        // A run can end on a jump (its last system flown): the HUD line says so.
-        if (store.boxelCopied) store.boxelCopied.run = d.savedBoxels.runId() != null;
+        const next = flying ? null : d.boxelRun.onJump();
+        // Nothing new to copy: the HUD's "Copied …" line goes once the ship is there, or out of that boxel.
+        const c = store.boxelCopied;
+        if (c && c.source !== "neutron" && next == null && boxelCopyUsed(c.name, store.currentSystem)) store.boxelCopied = null;
       }
       // A predicted neutron stop's star class, as the game names it on targeting or at the countdown.
       onPredictedStarLine(line, { neutronLive, replanner: d.neutronReplanner });

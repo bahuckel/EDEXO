@@ -1,12 +1,10 @@
 import { colonizeApi } from "../../api";
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errText } from "../../../../shared/colonize/formatPrice";
-import { enrichMaterialListingsGalaxyLy } from "../../../../shared/colonize/galaxyDistanceTargets";
 import type { MissingBuyIndexedItem } from "../../../../shared/colonize/logisticsPlanner";
 import type { MaterialBuyListing } from "../../../../shared/colonize/materialBuyIndexTypes";
 import { depotNeedLabel, type DepotNeedItem } from "../../../../shared/colonize/plannerDepotNeeds";
-import type { DepotSnapshot } from "../../../../shared/colonize/types";
-import { useDebouncedValue } from "./useDebouncedValue";
+import type { DepotSnapshot, DockMarketBrief } from "../../../../shared/colonize/types";
 
 export type DepotBuyListingsArgs = {
   depotNeeds: DepotNeedItem[];
@@ -17,6 +15,11 @@ export type DepotBuyListingsArgs = {
   systemDistanceLy: Record<string, number>;
   /** Bump to re-fetch getDepotMaterialListings after Spansh / buy-index writes. */
   buyIndexRefreshToken: number;
+  /**
+   * The market last opened in the game. Its goods are in the server's journal by then, so the saved sellers are read
+   * once more; it is apart from the token above because that one also starts a look on Spansh.
+   */
+  dockMarket: DockMarketBrief | null | undefined;
 };
 
 export type DepotBuyListings = {
@@ -50,6 +53,7 @@ export function useDepotBuyListings({
   homeSystem,
   systemDistanceLy,
   buyIndexRefreshToken,
+  dockMarket,
 }: DepotBuyListingsArgs): DepotBuyListings {
   const [indexListings, setIndexListings] = useState<MaterialBuyListing[]>([]);
   const [indexListingsReady, setIndexListingsReady] = useState(false);
@@ -60,8 +64,6 @@ export function useDepotBuyListings({
   const indexListingsReadyRef = useRef(false);
   indexListingsReadyRef.current = indexListingsReady;
   const indexFetchGenRef = useRef(0);
-
-  const debouncedDistanceLy = useDebouncedValue(systemDistanceLy, 2000);
 
   const depotNeedsSig = useMemo(
     () =>
@@ -80,6 +82,10 @@ export function useDepotBuyListings({
     .filter(Boolean)
     .join("|");
   const depotMarketSig = (activeDepots ?? []).map((d) => d.marketId).join("|");
+  // Leaving the station clears the market: nothing new to read then, so the last one opened stays the key.
+  const dockMarketSigRef = useRef("");
+  if (dockMarket) dockMarketSigRef.current = `${dockMarket.marketId ?? dockMarket.stationName}@${dockMarket.timestamp ?? ""}`;
+  const dockMarketSig = dockMarketSigRef.current;
 
   /** Where the sellers are looked up from and measured to, and which stations are sites (never sellers). */
   const scope = useMemo(() => {
@@ -113,18 +119,15 @@ export function useDepotBuyListings({
           setLocalFetchNotice(res.err);
           return;
         }
-        let listing = res.listings.find((m) => m.id === item.id) ?? res.listings[0];
+        const listing = res.listings.find((m) => m.id === item.id) ?? res.listings[0];
         if (!listing?.stations.length) {
           setLocalFetchNotice(`Material not found in scan range, use Inara to find the closest one — ${item.label}.`);
           return;
         }
-        if (site && Object.keys(systemDistanceLy).length) {
-          listing = enrichMaterialListingsGalaxyLy([listing], site, systemDistanceLy)[0] ?? listing;
-        }
         startTransition(() => {
           setIndexListings((prev) => {
             const rest = prev.filter((m) => m.id !== item.id);
-            return [...rest, listing!].sort((a, b) => a.label.localeCompare(b.label));
+            return [...rest, listing].sort((a, b) => a.label.localeCompare(b.label));
           });
         });
         setLocalFetchNotice(null);
@@ -172,12 +175,8 @@ export function useDepotBuyListings({
           setLocalFetchNotice(res.err);
           return;
         }
-        let listings = res.listings;
-        if (site && Object.keys(systemDistanceLy).length) {
-          listings = enrichMaterialListingsGalaxyLy(listings, site, systemDistanceLy);
-        }
         startTransition(() => {
-          setIndexListings(listings);
+          setIndexListings(res.listings);
           setIndexListingsReady(true);
         });
         setLocalFetchNotice(null);
@@ -187,7 +186,7 @@ export function useDepotBuyListings({
         if (gen === indexFetchGenRef.current) setIndexListingsLoading(false);
       }
     })();
-    // Keyed by the *Sig strings: the arrays they summarise are new every snapshot, and distances are applied below.
+    // Keyed by the *Sig strings: the arrays they summarise are new every snapshot, and the plan measures the distances.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     depotNeedsSig,
@@ -196,17 +195,8 @@ export function useDepotBuyListings({
     depotMarketSig,
     homeSystem,
     buyIndexRefreshToken,
+    dockMarketSig,
   ]);
-
-  useEffect(() => {
-    const site = constructionSiteSystems[0]?.trim() || constructionRefSystems[0]?.trim() || homeSystem;
-    if (!indexListingsReady || !site || !Object.keys(debouncedDistanceLy).length) return;
-    startTransition(() => {
-      setIndexListings((prev) =>
-        prev.length ? enrichMaterialListingsGalaxyLy(prev, site, debouncedDistanceLy) : prev,
-      );
-    });
-  }, [debouncedDistanceLy, constructionSiteSystems, constructionRefSystems, homeSystem, indexListingsReady]);
 
   return {
     listings: indexListings,

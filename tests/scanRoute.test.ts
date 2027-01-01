@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 import type { ExplorationScanRecord } from "../src/shared/types.js";
 import { distLs, METRES_PER_LS, orbitOffset, systemPositions, type Vec3 } from "../src/shared/orbitPositions.js";
 import { EXACT_MAX, SKIP_MAX, shortestScanRoute, skipParam, skipsFor } from "../src/shared/scanRoute.js";
-import { buildScanRoute } from "../src/server/scanRouteView.js";
+import type { JournalLine } from "../src/shared/types.js";
+import { computeBody } from "../src/server/bodyComputeCore.js";
+import { GameStateStore } from "../src/server/gameState.js";
+import { buildScanRoute, journalScanRoute } from "../src/server/scanRouteView.js";
+import { scanRouteShip } from "../src/server/shipInSystem.js";
+import { getCachedPrices, getCachedSpeciesDatabase } from "../src/server/speciesDb.js";
 import { travelSeconds } from "../src/shared/scanRouteTime.js";
 
 const EPOCH = Date.parse("2026-10-30T00:00:00Z");
@@ -357,5 +362,103 @@ describe("a system half scanned", () => {
     // A DSS is fired from beside the body.
     s.apply({ timestamp: T, event: "SAAScanComplete", BodyName: "Here 2", SystemAddress: 4343, BodyID: 2, ProbesUsed: 3, EfficiencyTarget: 4 } as never);
     expect(journalScanRoute(s, 4343, "Here", opts, EPOCH)).toMatchObject({ startId: 2, startShip: true });
+  });
+});
+
+describe("a body's plants in the scan route", () => {
+  const HERE = 4242;
+  const PLANTS = {
+    bacterium: { Genus: "$Codex_Ent_Bacterial_Genus_Name;", Genus_Localised: "Bacterium", Species: "$Codex_Ent_Bacterial_01_Name;", Species_Localised: "Bacterium Aurasus", Variant: "$Codex_Ent_Bacterial_01_K_Name;", Variant_Localised: "Bacterium Aurasus - Green" },
+    tussock: { Genus: "$Codex_Ent_Tussocks_Genus_Name;", Genus_Localised: "Tussock", Species: "$Codex_Ent_Tussocks_01_Name;", Species_Localised: "Tussock Pennata", Variant: "$Codex_Ent_Tussocks_01_K_Name;", Variant_Localised: "Tussock Pennata - Green" },
+  }; // prettier-ignore
+  type Plant = keyof typeof PLANTS;
+  /** A mapped rocky moonless planet with two biological signals, the ship at its star. */
+  function visit() {
+    const s = new GameStateStore();
+    let n = 0;
+    const does = (o: Record<string, unknown>) => s.apply({ timestamp: new Date(EPOCH + 1000 * n++).toISOString(), ...o } as unknown as JournalLine);
+    const scan = (o: Record<string, unknown>) => does({ event: "Scan", ScanType: "Detailed", StarSystem: "Here", SystemAddress: HERE, ...o });
+    does({ event: "FSDJump", StarSystem: "Here", SystemAddress: HERE, StarPos: [100, 0, 100] });
+    scan({ BodyName: "Here A", BodyID: 0, StarType: "K", StellarMass: 0.8, SurfaceTemperature: 4500, Radius: 5e8, DistanceFromArrivalLS: 0 });
+    scan({
+      BodyName: "Here 1", BodyID: 1, PlanetClass: "Rocky body", Landable: true, MassEM: 0.02, Radius: 1.9e6, SurfaceGravity: 2.2, SurfaceTemperature: 180, SurfacePressure: 900,
+      AtmosphereType: "CarbonDioxide", Atmosphere: "thin carbon dioxide atmosphere", Volcanism: "", DistanceFromArrivalLS: 300, Parents: [{ Star: 0 }],
+    }); // prettier-ignore
+    does({ event: "FSSBodySignals", BodyName: "Here 1", BodyID: 1, SystemAddress: HERE, Signals: [{ Type: "$SAA_SignalType_Biological;", Type_Localised: "Biological", Count: 2 }] });
+    does({ event: "SAAScanComplete", BodyName: "Here 1", SystemAddress: HERE, BodyID: 1, ProbesUsed: 4, EfficiencyTarget: 4 });
+    const sample = (p: Plant, ...types: string[]) => {
+      for (const ScanType of types) does({ event: "ScanOrganic", ScanType, SystemAddress: HERE, Body: 1, ...PLANTS[p] });
+    };
+    return {
+      does,
+      sample,
+      finish: (p: Plant) => sample(p, "Log", "Sample", "Sample", "Analyse"),
+      compScan: (p: Plant) =>
+        does({ event: "CodexEntry", EntryID: 1, Name: PLANTS[p].Variant, Name_Localised: PLANTS[p].Variant_Localised, SubCategory: "$Codex_SubCategory_Organic_Structures;", Category: "$Codex_Category_Biology;", Region: "$Codex_RegionName_18;", Region_Localised: "Inner Orion Spur", System: "Here", SystemAddress: HERE, BodyID: 1 }), // prettier-ignore
+      sell: (p: Plant) => does({ event: "SellOrganicData", MarketID: 1, BioData: [{ ...PLANTS[p], Value: 1_000_000, Bonus: 0 }] }),
+      /** The stops, the plants left on the planet and the minutes of work there. */
+      route: () => {
+        const v = journalScanRoute(s, HERE, "Here", { minDssCr: 0, bioMinCr: 0, codexOn: false }, EPOCH)!;
+        return { stops: v.route.order, left: v.bodies.find((b) => b.id === 1)!.speciesLeft, workS: v.time!.workTotalS };
+      },
+      /** What makes the tab ask for the route again. */
+      plantsRev: () => scanRouteShip(s, null).plantsRev,
+      /** What the body's own page has as done: the order of the body tabs and of the HUD is planned again when it moves. */
+      doneOnItsPage: () => computeBody(s.bodies.get(`${HERE}:1`)!, getCachedSpeciesDatabase(), getCachedPrices(), s).matches.filter((m) => m.organicAnalysisComplete).length,
+    };
+  }
+
+  it("keeps a body whose plants were only seen, with the work of every one of them", () => {
+    const untouched = visit().route();
+    expect(untouched).toMatchObject({ stops: [1], left: 2 });
+    const scanned = visit();
+    scanned.compScan("bacterium");
+    scanned.compScan("tussock");
+    expect(scanned.route()).toEqual(untouched);
+    const logged = visit();
+    logged.sample("bacterium", "Log");
+    logged.sample("tussock", "Log", "Sample");
+    expect(logged.route()).toEqual(untouched);
+  });
+
+  it("takes off each plant finished, and the body with the last one", () => {
+    const v = visit();
+    const all = v.route().workS;
+    const before = v.plantsRev();
+    v.finish("bacterium");
+    expect(v.plantsRev()).not.toBe(before);
+    expect(v.route()).toMatchObject({ stops: [1], left: 1 });
+    expect(v.route().workS).toBeLessThan(all);
+    expect(v.doneOnItsPage()).toBe(1);
+    v.sample("tussock", "Log", "Sample", "Sample");
+    expect(v.route()).toMatchObject({ stops: [1], left: 1 });
+    v.sample("tussock", "Analyse");
+    expect(v.route()).toEqual({ stops: [], left: 0, workS: 0 });
+    expect(v.doneOnItsPage()).toBe(2);
+  });
+
+  it("keeps a plant finished once it is sold, and seen again on another visit", () => {
+    const v = visit();
+    v.finish("bacterium");
+    v.sell("bacterium");
+    v.sample("bacterium", "Log");
+    v.compScan("bacterium");
+    expect(v.route()).toMatchObject({ stops: [1], left: 1 });
+    v.finish("tussock");
+    v.sell("tussock");
+    expect(v.route()).toMatchObject({ stops: [], left: 0 });
+  });
+
+  it("brings a body back when a death takes what was not sold", () => {
+    const v = visit();
+    v.finish("bacterium");
+    v.sell("bacterium");
+    v.finish("tussock");
+    expect(v.route().stops).toEqual([]);
+    const before = v.plantsRev();
+    v.does({ event: "Died" });
+    expect(v.plantsRev()).not.toBe(before);
+    expect(v.route()).toMatchObject({ stops: [1], left: 1 });
+    expect(v.doneOnItsPage()).toBe(1);
   });
 });

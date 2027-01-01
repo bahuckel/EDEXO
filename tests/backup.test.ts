@@ -11,6 +11,8 @@ import {
   appDataExclusion,
   applyPendingRestore,
   backupFileName,
+  BACKUP_PC_FILE,
+  backupPcId,
   DEFAULT_BACKUP_SETTINGS,
   fullestBackup,
   listBackups,
@@ -110,6 +112,7 @@ describe("what goes in", () => {
     expect(appDataExclusion("edexo-predictions.json.before-smoke-removal.bak", s)).toMatch(/old copy/);
     expect(appDataExclusion("restore-pending/x.json", s)).toMatch(/restore/);
     expect(appDataExclusion("colonize/spansh-debug-last.json", s)).toMatch(/cache/);
+    expect(appDataExclusion("commanders/F111/edexo-api-waiting.json", s)).toMatch(/EDEXO-API/);
   });
   it("keeps Colonize's system positions (discuss item 7)", () => {
     expect(appDataExclusion("colonize/system-coords.json", s)).toBeNull();
@@ -144,6 +147,7 @@ describe("backups", () => {
     expect(b!.manifest).toMatchObject({ kind: "full", chain: r.file, previous: null, commander: "FALrenica" });
     expect(b!.manifest.appData.excluded.map((x) => x.path).sort()).toEqual([
       ".edexo-cache/merge.bin",
+      "edexo-backup-pc.json",
       "edexo-bio-bodies.bin",
       "edexo-compare-edsm-key.json",
       "window-state.json",
@@ -196,7 +200,7 @@ describe("backups", () => {
   it("keeps the newest `keep` backups, each one complete", async () => {
     const w = world();
     for (let i = 0; i < 7; i++) await runBackup(w.src, { ...w.settings, keep: 1000 }, minute(i));
-    expect(await pruneBackups(w.out, 5)).toHaveLength(2);
+    expect(await pruneBackups(w.out, 5, backupPcId(w.app))).toHaveLength(2);
     const left = await listBackups(w.out);
     expect(left).toHaveLength(5);
     expect(left.every((b) => b.manifest.kind === "full")).toBe(true);
@@ -213,10 +217,10 @@ describe("backups", () => {
     await legacyZip(w.out, minute(1), "incremental", full, ["Journal.2026-09-02T100000.01.log"]);
     await runBackup(w.src, w.settings, minute(2));
     // Keep 2: the new backup and the incremental one — which needs its full one, so that stays too.
-    expect(await pruneBackups(w.out, 2)).toEqual([]);
+    expect(await pruneBackups(w.out, 2, backupPcId(w.app))).toEqual([]);
     expect(await listBackups(w.out)).toHaveLength(3);
     // Keep 1: only the new backup; the pair goes together.
-    expect((await pruneBackups(w.out, 1)).sort()).toHaveLength(2);
+    expect((await pruneBackups(w.out, 1, backupPcId(w.app))).sort()).toHaveLength(2);
   });
 
   it("a file rewritten at the same length within the zip's 2 s is compressed again, not copied stale (code review, 2026-10-14)", async () => {
@@ -291,6 +295,33 @@ describe("backups", () => {
     // Back in the old folder, the next one has them all again and one is enough.
     const next = await runBackup(w.src, settings, minute(4));
     expect((await listBackups(w.out)).map((b) => b.file)).toEqual([next.file]);
+  });
+
+  it("two PCs with one backup folder each keep their own, and never remove the other's", async () => {
+    const desk = world();
+    const laptop = world();
+    const settings = { ...desk.settings, keep: 2 };
+    const from = (w: typeof desk, n: number) => runBackup(w.src, settings, minute(n));
+    const laptops = [await from(laptop, 0), await from(laptop, 1)];
+    const desks = [];
+    for (let i = 2; i < 6; i++) desks.push(await from(desk, i));
+    expect((await listBackups(desk.out)).map((b) => b.file)).toEqual([...laptops, ...desks.slice(-2)].map((r) => r.file));
+    expect((await from(laptop, 7)).pruned).toEqual([laptops[0]!.file]);
+    // The id says nothing about the PC, and stays on it.
+    expect(readFileSync(path.join(desk.app, BACKUP_PC_FILE), "utf8")).toMatch(/^\{"id":"[0-9a-f-]{36}"\}$/);
+    expect((await listZip(desks[3]!.path)).some((e) => e.name.includes(BACKUP_PC_FILE))).toBe(false);
+    expect(restoreExclusion(BACKUP_PC_FILE)).not.toBeNull();
+  });
+
+  it("backups from before they named a PC still count as this PC's own, and restore", async () => {
+    const w = world();
+    mkdirSync(w.out, { recursive: true });
+    const old = [await legacyZip(w.out, minute(0), "full", null, ["Journal.2026-09-01T100000.01.log"]), await legacyZip(w.out, minute(1), "full", null, ["Journal.2026-09-01T100000.01.log"])];
+    expect(await restoreJournals(w.out, old[1]!, path.join(w.root, "back"))).toMatchObject({ written: 1 });
+    const now = await runBackup(w.src, { ...w.settings, keep: 2 }, minute(2));
+    expect(now.pruned).toEqual([old[0]]);
+    // What an earlier version looks at is as it was.
+    expect((await listBackups(w.out)).at(-1)!.manifest).toMatchObject({ format: "edexo-backup/1", kind: "full", chain: now.file, previous: null });
   });
 
   it("keeps the newest backup of a commander who has no journals yet", async () => {

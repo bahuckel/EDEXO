@@ -136,7 +136,8 @@ module.exports = {
     "electron/hudGeometry.cjs",
     "electron/hudWindowOptions.cjs",
     "electron/hudCockpit.cjs",
-    "electron/hudScannerSlots.cjs",
+    "electron/hudSlotPlaces.cjs",
+    "electron/hudPageSize.cjs",
     "electron/gameHudLight.cjs",
     // Loaded into the cockpit's pages by hudCockpit.cjs, not required: list it by hand.
     "electron/cockpitPreload.cjs",
@@ -177,6 +178,8 @@ module.exports = {
     { from: "build/app.cjs", to: "edexo/app.cjs" },
     // The candidate search's worker thread (finderWorkerClient.ts looks for it beside app.cjs).
     { from: "build/finder-worker.cjs", to: "edexo/finder-worker.cjs" },
+    // The thread that reads the game's HUD through the DLL (hudRead.ts looks for it there too).
+    { from: "build/hud-read-worker.cjs", to: "edexo/hud-read-worker.cjs" },
     // The journals read again beside the running app after an update (journalRebuild.ts looks for it there too).
     { from: "build/journal-rebuild.cjs", to: "edexo/journal-rebuild.cjs" },
     // The EDEXO browser's blocking engine (plan 9.1): outside the asar, a worker thread loads it.

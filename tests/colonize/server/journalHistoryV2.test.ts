@@ -188,6 +188,54 @@ describe("the store across restarts", () => {
     expect(store.getJournalShopRecords().find((r) => r.marketId === "128")?.purchases).toHaveLength(1);
   });
 
+  it("keeps what the cargo cost when the markets docked at are forgotten, also over a restart", async () => {
+    writeFileSync(
+      path.join(journalDir, journalName(2)),
+      lines(
+        { timestamp: iso(2), event: "Location", StarSystem: "Laso", SystemAddress: 5 },
+        { timestamp: iso(2, 1), event: "MarketBuy", MarketID: 128, Type: "aluminium", Count: 30, BuyPrice: 500, TotalCost: 15000 },
+        { timestamp: iso(2, 2), event: "Docked", StationName: "Orbital Construction Site: Test Port", StationType: "SpaceConstructionDepot", MarketID: 900, StarSystem: "Laso", SystemAddress: 5 },
+        {
+          timestamp: iso(2, 3),
+          event: "ColonisationConstructionDepot",
+          MarketID: 900,
+          ConstructionProgress: 0.1,
+          ConstructionComplete: false,
+          ConstructionFailed: false,
+          ResourcesRequired: [{ Name: "$aluminium_name;", Name_Localised: "Aluminium", RequiredAmount: 1000, ProvidedAmount: 30, Payment: 3000 }],
+        },
+        { timestamp: iso(2, 4), event: "ColonisationContribution", MarketID: 900, Contributions: [{ Name: "$aluminium_name;", Name_Localised: "Aluminium", Amount: 30 }] },
+        { timestamp: iso(2, 5), event: "Undocked", StationName: "Orbital Construction Site: Test Port", MarketID: 900 },
+      ),
+    );
+    store = await start();
+    const total = () => store!.getSnapshot().creditsBySystem?.[0]?.total;
+    const was = { tons: 30, paid: 90_000, spent: 15_000, unpricedTons: 0 };
+    expect(total()).toEqual(was);
+    // A file from before has no list of them: it is loaded as it is.
+    await store.shutdown();
+    expect(JSON.parse(readFileSync(path.join(dataDir, "edexo-colonize-state.json"), "utf8"))).not.toHaveProperty("pastPurchases");
+    store = await start();
+
+    await store.clearJournalShopCache();
+    expect(store.getJournalShopRecords()).toEqual([]);
+    expect(total()).toEqual(was);
+    await store.clearJournalShopCache();
+    await store.shutdown();
+    // Two purchases at the shop forgotten, each kept once.
+    const saved = () => JSON.parse(readFileSync(path.join(dataDir, "edexo-colonize-state.json"), "utf8")).pastPurchases;
+    expect(saved()).toHaveLength(2);
+
+    // The week's journals bring the shop back with its purchase: still the same sum, and nothing kept twice.
+    store = await start();
+    expect(total()).toEqual(was);
+    await store.clearJournalShopCache();
+    expect(total()).toEqual(was);
+    await store.shutdown();
+    expect(saved()).toHaveLength(2);
+    store = null;
+  });
+
   it("reads the history once more for a folder read by an older version (v1)", async () => {
     writeFileSync(path.join(dataDir, "edexo-colonize-state.json"), JSON.stringify({ v: 3, depots: {}, historyScannedDir: journalDir }));
     store = await start();

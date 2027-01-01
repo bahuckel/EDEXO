@@ -13,6 +13,7 @@ import type { GalaxyFindDTO } from "@shared/dto/galaxy";
 import { G3D_HELP, MenuHead, MenuRow } from "./galaxy3d/G3dMenu";
 import { PickList, type PickOption } from "./galaxy3d/PickList";
 import { crShort } from "./expeditionFocus";
+import { DraftNumber } from "./options/DraftNumber";
 import { ExpeditionKnownBodies } from "./ExpeditionKnownBodies";
 import { ExpeditionWolfRayets } from "./ExpeditionWolfRayets";
 import { heliumStatus, HeliumRows, NameAndOpenRows, namedWords, searchedWhere, SearchNotes, type HeliumFirst } from "./ExpeditionSearchRows";
@@ -272,7 +273,8 @@ export function ExpeditionDrawer({
   const [suggested, setSuggested] = useState<EndPoint[]>([]);
   const [found, setFound] = useState<EndPoint[]>([]);
   const [endQuery, setEndQuery] = useState("");
-  const from = fromSelected && selected ? selected : ship;
+  // A route starts at the ship, as its suggestions and its plan do; the others can start at the selected point.
+  const from = fromSelected && selected && mode !== "route" ? selected : ship;
   // "Known bodies, first footfall open" is offered only while EDEXO-API is online and asked (Options' Look-ups).
   const [known, setKnown] = useState<KnownBodiesStatusDTO | null>(null);
   useEffect(() => {
@@ -430,11 +432,12 @@ export function ExpeditionDrawer({
   // A new whole-galaxy search is a new hunt: the HUD shows it again.
   useEffect(() => setHudOff(false), [target, askCodes, lookFor, name, open, heliumFirst]);
   const lookupsQueued = field?.lookups?.queued ?? 0;
+  // Counted from the end of each ask, a failed one too: that one brings no new field, and the asking would end with it.
   useEffect(() => {
-    if (!lookupsQueued) return;
+    if (!lookupsQueued || busy) return;
     const t = window.setTimeout(() => setPoll((n) => n + 1), LOOKUP_POLL_MS);
     return () => window.clearTimeout(t);
-  }, [lookupsQueued, field]);
+  }, [lookupsQueued, field, busy]);
 
   useEffect(() => {
     if (!planKeys.length || !ship) {
@@ -646,16 +649,13 @@ export function ExpeditionDrawer({
           // Its own row (owner 2026-12-05: "% or more" wrapped onto two lines beside the select).
           <MenuRow label="Chance at least" hint="A name counts when the star predictor gives it this share of the star or more.">
             <label className="g3d-row__val tw:whitespace-nowrap">
-              <input
-                type="number"
+              <DraftNumber
                 min={1}
                 max={100}
-                step={1}
                 value={visitPct}
-                onChange={(e) => setVisitPct(clampPct(Number(e.target.value)))}
-                aria-label="Likely names: chance at least, percent"
-                data-testid="g3d-expedition-visit-pct"
-                style={{ width: "4em" }}
+                onCommit={setVisitPct}
+                ariaLabel="Likely names: chance at least, percent"
+                className="tw:w-[4em]"
               />{" "}
               %
             </label>

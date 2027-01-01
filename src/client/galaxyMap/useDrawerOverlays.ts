@@ -14,6 +14,7 @@ import type { ExpeditionFieldDTO, ExpeditionPlanDTO } from "@shared/dto/expediti
 import type { GalaxyRouteDTO } from "@shared/types";
 import type { Drawer } from "../galaxy3d/mapConstants";
 import { jsonOrNull } from "../http";
+import { keepChosen } from "./keepChosen";
 import type { EngineRef, Setter } from "./mapTypes";
 
 /** The expedition's boxels, the "Next boxel" focus, the species rule's rings, and the plan's and route's lines. */
@@ -133,8 +134,10 @@ export function useNeutronOverlay({
   useEffect(() => {
     const e = engine.current;
     if (!e) return;
+    const stops = neutronMarkers(neutronHops);
+    keepChosen(e, "neutron", stops);
     e.setPathLine("neutron-route", neutronHops, NEUTRON_LINE_COLOUR);
-    e.setMarkers("neutron", neutronMarkers(neutronHops), 4);
+    e.setMarkers("neutron", stops, 4);
   }, [neutronHops, stats?.phase, engine]);
 }
 

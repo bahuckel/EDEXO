@@ -65,7 +65,6 @@ contextBridge.exposeInMainWorld("edexoElectron", {
   setHudLayout: (opts) => ipcRenderer.invoke("edexo:set-hud-layout", opts),
   /** Hide/show every HUD window; same as the global shortcut. @param {{ hidden?: boolean }} [opts] */
   toggleHudVisibility: (opts) => ipcRenderer.invoke("edexo:toggle-hud-visibility", opts),
-  setHudOnFoot: (opts) => ipcRenderer.invoke("edexo:set-hud-on-foot", opts),
   /** Free move: start or end placing the HUDs. @param {{ on: boolean }} opts @returns {Promise<{ moving: boolean }>} */
   setHudMoveMode: (opts) => ipcRenderer.invoke("edexo:set-hud-move-mode", opts),
   /** The screen marker over the game on or off. @param {{ on: boolean }} opts @returns {Promise<{ on: boolean }>} */
@@ -192,6 +191,9 @@ contextBridge.exposeInMainWorld("edexoElectron", {
     stop: () => browserCall({ op: "stop" }),
     state: () => browserCall({ op: "state" }),
     downloadLists: () => browserCall({ op: "downloadLists" }),
+    /** A page's download that stopped on the way: go on where it was, or give it up. */
+    downloadResume: (id) => browserCall({ op: "downloadResume", id }),
+    downloadCancel: (id) => browserCall({ op: "downloadCancel", id }),
     /** Where the page goes in this window (CSS pixels), or null to hide it. */
     bounds: (rect) => browserCall({ op: "bounds", rect }),
     /** A still of the page in front, shown in its place while a menu covers it. */

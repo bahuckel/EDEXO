@@ -76,9 +76,16 @@ describe("the pins", () => {
     expect(engine.current.select).toHaveBeenLastCalledWith(null);
   });
 
-  it("are not read for a map behind another tab", async () => {
+  it("are not read for a map behind another tab, and once when it is back", async () => {
+    await s.show(<Map />);
     await s.show(<Map inFront={false} />);
     expect(changed.listeners.has("bookmarks")).toBe(false);
+    expect(waiting).toHaveLength(0);
+    await s.show(<Map />);
+    expect(waiting).toHaveLength(1);
+    waiting[0]!(list(7));
+    await settle();
+    expect(drawn).toEqual(list(7));
   });
 });
 

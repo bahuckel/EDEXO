@@ -68,6 +68,13 @@ describe("when the chime rings (owner 2026-12-05: \"ring on custom occasions, re
     expect(chimeOccasionOf("test:2026")).toBeNull();
   });
 
+  it("rings for a stellar phenomenon nearby as for one in the system", () => {
+    for (const id of ["nsp:12", "nspnear:12"]) {
+      expect(chimeOccasionOf(id), id).toBe("nsp");
+      expect(chimeForNotices([id], { ...base, forOccasion: { nsp: "scanner", other: "off" } }), id).toBe("scanner");
+    }
+  });
+
   it("rings the default sound, a sound of its own, or not at all", () => {
     expect(chimeForNotices(["ggg:1:2"], base)).toBe("codex");
     expect(chimeForNotices(["ggg:1:2"], { ...base, forOccasion: { ggg: "scanner" } })).toBe("scanner");

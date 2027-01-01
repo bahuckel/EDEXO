@@ -67,7 +67,8 @@ function distance(ls: number | null): string {
 function verdictOf(rows: TriageRow[]): { text: string; tone: "none" | "low" | "good" } {
   if (rows.length === 0) return { text: "Nothing here", tone: "none" };
   const total = rows.reduce((a, r) => a + r.expectedCredits, 0);
-  const best = rows[0]!;
+  // By credits whatever the rows are sorted by: the first of "distance" is only the nearest.
+  const best = rows.reduce((a, r) => (r.expectedCredits > a.expectedCredits ? r : a));
   if (total < 1_000_000) return { text: `Thin — ${credits(total)} across ${rows.length}`, tone: "low" };
   return { text: `${credits(total)} · best ${best.bodyName}`, tone: "good" };
 }

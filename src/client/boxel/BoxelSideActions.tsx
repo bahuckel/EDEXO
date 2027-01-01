@@ -42,6 +42,8 @@ export function BoxelSideActions({
   };
   const n = Number(end);
   const endOk = end !== "" && Number.isInteger(n) && n >= 0;
+  // Not always the number after the end: a catalogue star's is passed over.
+  const probed = b.probe?.slice(b.prefix.length);
   return (
     <Popover
       open={open}
@@ -101,7 +103,7 @@ export function BoxelSideActions({
             title={`Copies ${b.probe}: search it in the galaxy map. Found: plot a route to it or target it, and the boxel extends itself. Not found: say so with the next button.`}
             onClick={() => onCopy(b.probe!)}
           >
-            {copied === b.probe ? "Copied" : `Copy -${b.end + 1} to search the map`}
+            {copied === b.probe ? "Copied" : `Copy -${probed} to search the map`}
           </button>
           <button
             type="button"
@@ -112,7 +114,7 @@ export function BoxelSideActions({
               close();
             }}
           >
-            -{b.end + 1} isn&apos;t in the map
+            -{probed} isn&apos;t in the map
           </button>
         </div>
       ) : null}

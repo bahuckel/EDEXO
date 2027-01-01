@@ -253,21 +253,26 @@ export const ringFragment = /* glsl */ `
 `;
 
 /**
- * Marker layers (G3): the commander's systems, codex dots. Solid dots with a dark rim so they read
- * over the brightest part of the galaxy; colour and size per marker.
+ * Marker layers (G3): the commander's systems, codex dots, the sites. Solid dots with a dark rim so they read
+ * over the brightest part of the galaxy; colour and size per marker. With "Colour by: Star" they are stars like the
+ * systems round them, in their layer's colour.
  */
 export const markerVertex = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uMarkerScale;
+  uniform float uMarkerStars; // 0: dots; else stars, and how much of their glow: 1 close in
   in vec3 aColor;
   in float aSize;
   out vec3 vColor;
   out float vRim;
+  flat out vec2 vStar;        // the star's own size, px, and how many times that the sprite is; 0 for a dot
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     float s = max(2.0, aSize * uMarkerScale);
-    gl_PointSize = s * uPixelRatio;
+    bool star = uMarkerStars > 0.0;
+    vStar = star ? vec2(s * uPixelRatio, 1.0 + 2.2 * uMarkerStars) : vec2(0.0, 1.0);
+    gl_PointSize = s * uPixelRatio * vStar.y;
     vColor = aColor;
     // A dark rim only when the dot is big enough to carry one: from afar thousands of rimmed dots
     // along a route read as a thick black line (G3).
@@ -275,13 +280,36 @@ export const markerVertex = /* glsl */ `
   }
 `;
 
+/**
+ * As a star: a core that burns white, a glow in its colour and the four rays of a lens, which tell it from the systems
+ * round it. Laid over what is there, never added to it: thousands on one spot stay their colour instead of burning to
+ * white. From further out the glow goes, or they run together.
+ */
 export const markerFragment = /* glsl */ `
   in vec3 vColor;
   in float vRim;
+  flat in vec2 vStar;
   out vec4 outColor;
   void main() {
-    float r = length(gl_PointCoord - 0.5);
+    vec2 c = gl_PointCoord - 0.5;
+    float r = length(c);
     if (r > 0.5) discard;
+    if (vStar.x > 0.0) {
+      vec2 p = c * vStar.x * vStar.y;
+      float at = length(p);
+      float near = (vStar.y - 1.0) / 2.2;
+      float rim = (1.0 - 2.0 * r) * (1.0 - 2.0 * r);
+      float wide = vStar.x * 0.3;
+      float body = 1.0 - smoothstep(wide - 0.6, wide + 0.7, at);
+      float hot = exp(-at * at / (wide * wide * 0.5)) * mix(0.35, 0.85, near);
+      vec2 q = p * p * 1.3;
+      float light = rim * 0.6 + (exp(-q.x) + exp(-q.y)) * (1.0 - 2.0 * r) * 0.75;
+      float lit = max(body, min(1.0, light) * near);
+      // Further out a dark edge in the glow's place keeps neighbours apart.
+      float a = max(lit, vRim * (1.0 - near) * 0.6 * (1.0 - smoothstep(0.36, 0.5, r)));
+      outColor = vec4(mix(vColor, vec3(1.0), hot) * lit / max(a, 1e-3), a);
+      return;
+    }
     bool rim = vRim > 0.5 && r > 0.36;
     outColor = vec4(rim ? vec3(0.02, 0.02, 0.04) : vColor, rim ? 0.85 : 1.0);
   }

@@ -63,6 +63,7 @@ let catalogueOf: ((base: bigint) => ReadonlyMap<number, Vec3>) | null = null;
 export function setBoxelCatalogueSource(get: ((base: bigint) => ReadonlyMap<number, Vec3>) | null): void {
   catalogueOf = get;
   memo.clear();
+  unnamed.clear();
 }
 
 /**
@@ -244,6 +245,25 @@ function frameOf(prefix: string, addresses: readonly number[]): BoxelFrame | nul
 /** The system numbers of a boxel's catalogue stars (`base`: its system 0's address): real stars, not rolled. */
 export function catalogueNumbersOf(base: bigint): Set<number> {
   return new Set(catalogueOf?.(base)?.keys() ?? []);
+}
+
+/** By boxel, once its frame is known: they never change, and the saved boxels and the run ask after every jump. */
+const unnamed = new Map<string, ReadonlySet<number>>();
+
+/**
+ * The numbers of the boxel `prefix` no system is called by, its catalogue stars' (none while its frame is not known).
+ * A system a look-up lists under such a number all the same is one to fly, as the Boxels table has it.
+ */
+export function unnamedNumbersIn(prefix: string): ReadonlySet<number> {
+  const key = prefix.toLowerCase();
+  let numbers = unnamed.get(key);
+  if (!numbers) {
+    const frame = catalogueOf ? boxelFrameFor(prefix) : null;
+    if (!frame) return new Set();
+    unnamed.set(key, (numbers = catalogueNumbersOf(frame.base)));
+  }
+  const looked = numbers.size ? lookupOf?.(prefix)?.systems : null;
+  return looked ? new Set([...numbers].filter((n) => !looked[String(n)])) : numbers;
 }
 
 /**

@@ -10,7 +10,7 @@ import { elevationFromGravity } from "../shared/journalPhysics.js";
 import { RADAR_RADIUS_DEFAULT_M, clampRadarRadiusM } from "../shared/radarRadius.js";
 import { resolveFootFixForOrganicLine } from "./footTravelStatus.js";
 import type { JournalLine, SpeciesDatabase } from "../shared/types.js";
-import { displayLabelFromOrganicLine, speciesKeyFromOrganicJournal, normOrganicToken } from "./organicTracking.js";
+import { displayLabelFromOrganicLine, ENDS_ORGANIC_RUN, speciesKeyFromOrganicJournal, normOrganicToken } from "./organicTracking.js";
 import {
   normStatusBodyName,
   schedulePersistOrganicSampleSession,
@@ -58,6 +58,8 @@ export type ExoOrganicOverlayHost = {
   exoOrganicLastFix: FootTravelFix | null;
   /** When the run for this species on this body began (ms epoch), for the HUD timer. Optional on test hosts. */
   organicRunStartedAtMs?: (bodyKey: string, speciesKey: string) => number | undefined;
+  /** When that run was finished; undefined while it goes on. */
+  organicRunEndedAtMs?: (bodyKey: string, speciesKey: string) => number | undefined;
   readonly firstFootfallBodies: Set<string>;
   /** Where each plant was sampled — the radar's dots, kept across bodies and across restarts. */
   surfaceSampleMarks: SurfaceMark[];
@@ -215,12 +217,14 @@ export function restoreOrganicSessionFromJournal(
     that does not say which), or a scan on another body. A plant is sampled on one surface, so
     anything older belongs to a different one. Landings on the same body do not end it: hopping the
     ship from plant to plant is ordinary play, and stopping at the last Touchdown counted one scan of
-    the owner's two (2026-10-02).
+    the owner's two (2026-10-02). Leaving the planet or dying does end it, as it does live: the game has dropped the
+    samples by then.
   */
   const recent: JournalLine[] = [];
   let surfaceKey: string | null = null;
   for (let i = lines.length - 1; i >= 0; i--) {
     const e = lines[i]!.event;
+    if (ENDS_ORGANIC_RUN.has(String(e))) break;
     if (e === "Liftoff" || e === "Touchdown") {
       const sa = lines[i]!.SystemAddress;
       const bid = lines[i]!.BodyID;
@@ -365,7 +369,7 @@ export function restoreOrganicSessionFromJournal(
 /**
  * Live journal tail only (do not call during full journal hydration merge).
  * Tracks `ScanOrganic` Log/Sample/Analyse for live distance + codex-new 5× payout hints.
- * `WasLogged: true` on Sample clears an active session for that species bundle (resample / already logged).
+ * `WasLogged` is not read: it says that somebody logged the species there before, and the sample counts all the same.
  */
 export function ingestExoOrganicJournalLine(
   store: ExoOrganicJournalStore,
@@ -474,13 +478,6 @@ export function ingestExoOrganicJournalLine(
 
   /** Log (initial codex) + Sample (physical samples) both carry position for distance tracking. */
   if (scanKind === "sample" || scanKind === "log") {
-    const wl = line.WasLogged;
-    if (wl === true) {
-      const t = store.exoOrganicTracker;
-      if (t && t.bundleKey === bundleKey) wipeOrganicSampleSession(store, projectRoot);
-      return;
-    }
-
     let t = store.exoOrganicTracker;
     if (t && t.phase === "celebrate") {
       if (t.bundleKey === bundleKey) return;

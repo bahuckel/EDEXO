@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /** The Scan route screen: its system's copy button, stops skipped and put back, kept per system on this PC. */
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScanRouteScreen } from "../src/client/scanRoute/ScanRouteScreen";
-import { readSkips, skippedIn, SKIPS_KEY, withSkips } from "../src/client/scanRoute/routeAsk";
+import { keep, MIN_KEY, readSkips, skippedIn, SKIPS_KEY, tellRouteSettings, withSkips } from "../src/client/scanRoute/routeAsk";
 import { answerWith, screen, type Screen } from "./helpers/screen";
 
 // No WebGL in jsdom: the view is a stand-in.
@@ -84,6 +85,46 @@ describe("the scan route screen", () => {
     await s.click(s.button("put all back"));
     expect(stopsShown()).toEqual(["1", "2", "3"]);
     expect(JSON.parse(localStorage.getItem(SKIPS_KEY)!)).toEqual([]);
+  });
+
+  it("asks for the route again when a plant is finished where the ship stands", async () => {
+    vi.useFakeTimers();
+    try {
+      let plantsRev = 4;
+      const asked = answerWith((url) => (url.startsWith("/api/scan-route/ship") ? { ...ship, atId: 1, plantsRev } : answers(url)));
+      const routes = () => asked.filter((a) => a.url.startsWith("/api/scan-route?")).length;
+      s = screen();
+      await s.show(<ScanRouteScreen />);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      const before = routes();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(routes()).toBe(before);
+      plantsRev++;
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(routes()).toBe(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells the app what is changed here, and nothing when it is only opened", async () => {
+    answerWith(answers);
+    const sent: unknown[] = [];
+    const stop = tellRouteSettings((body) => sent.push(body));
+    s = screen();
+    await s.show(<ScanRouteScreen />);
+    await new Promise((r) => setTimeout(r, 450));
+    expect(sent).toEqual([]);
+    await s.click(s.button("Skip 2"));
+    expect(sent).toEqual([{ route: expect.objectContaining({ skips: [["42", [2]]] }) }]);
+    stop();
+  });
+
+  it("a window with settings of its own offers them at its start, for an app that has none", () => {
+    keep(MIN_KEY, "250000");
+    const sent: unknown[] = [];
+    tellRouteSettings((body) => sent.push(body))();
+    expect(sent).toEqual([{ route: expect.objectContaining({ minDssCr: 250_000 }), ifUnset: true }]);
   });
 
   it("can take back a skip when it was the last stop", async () => {

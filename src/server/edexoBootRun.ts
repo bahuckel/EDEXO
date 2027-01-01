@@ -181,7 +181,7 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
   const shutdown = async () => {
     if (ctx.warmUpTimer != null) clearTimeout(ctx.warmUpTimer);
     // Beside the rest: the desktop app ends this process after a few seconds.
-    const inaraSent = ctx.uploads?.inaraUploader.close();
+    const lastSent = Promise.all([ctx.uploads?.inaraUploader.close(), ctx.uploads?.eddnUploader.close(), ctx.uploads?.edexoApiUploader.close()]);
     // Closed while the journals were being read: what waited for the end of it first, the newer states below after it.
     releaseReplayWrites();
     // The foot catalog writes at most once a second; closing must not drop the last second. Nor the other
@@ -197,6 +197,7 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
     ctx.eddnCollector.flush();
     procgenChecks.stop();
     ctx.hudDllAuto.stop();
+    ctx.hudRead.stop();
     ctx.gameSettings.stop();
     gamePresence.dispose();
     dataAutoRefresh.stop();
@@ -214,7 +215,7 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
     await new Promise<void>((res) => {
       server.close(() => res());
     });
-    await inaraSent;
+    await lastSent;
   };
 
   return {
@@ -236,7 +237,10 @@ export function edexoRuntime(ctx: BootContext, ready: Promise<void>, booted: Pro
       ctx.rhinoListeners.add(cb);
       return () => ctx.rhinoListeners.delete(cb);
     },
-    flushNow: () => flushFootScannedCatalog(),
+    flushNow: () => {
+      flushFootScannedCatalog();
+      ctx.uploads?.edexoApiUploader.keep();
+    },
     uiCommand: (cmd) => {
       const pages = ctx.broadcastUiCommand(cmd);
       if (cmd.cmd === "bodyTab") ctx.bodyKeys.pressed(cmd.dir, pages);

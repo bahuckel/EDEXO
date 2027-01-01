@@ -26,6 +26,36 @@ export function isStarOnSystemMap(r: ExplorationScanRecord, starSystemName: stri
   return explorationRecordIsStellar(r) && !explorationRecordHasPlanetSlotDesignation(r, starSystemName);
 }
 
+/**
+ * Each star's letter, by body id: its own name's ("Sol C"), so a star not scanned yet leaves a gap and the ones after it
+ * keep theirs. A star whose name has none goes by its place among the stars, past the letters that are taken.
+ */
+export function starLetters(starsOrderedByBodyId: readonly ExplorationScanRecord[], starSystemName: string): Map<number, string> {
+  const out = new Map<number, string>();
+  const taken = new Set<string>();
+  const give = (s: ExplorationScanRecord, letter: string) => {
+    out.set(s.bodyId, letter);
+    taken.add(letter);
+  };
+  for (const s of starsOrderedByBodyId) {
+    const own = shortBodyLabel(s.bodyName, starSystemName);
+    if (/^[A-Z]$/.test(own) && !taken.has(own)) give(s, own);
+  }
+  starsOrderedByBodyId.forEach((s, i) => {
+    if (out.has(s.bodyId)) return;
+    let code = 65 + i;
+    while (taken.has(String.fromCharCode(code))) code++;
+    give(s, String.fromCharCode(code));
+  });
+  return out;
+}
+
+/** The stars that letters in a body's name stand for ("AB 1"), by body id; a letter of a star not known gives none. */
+function starIdsOfLetters(letters: string, starsOrderedByBodyId: readonly ExplorationScanRecord[], starSystemName: string): number[] {
+  const byLetter = new Map([...starLetters(starsOrderedByBodyId, starSystemName)].map(([id, letter]) => [letter, id]));
+  return [...new Set([...letters].flatMap((ch) => byLetter.get(ch) ?? []))].sort((a, b) => a - b);
+}
+
 /*
   Each record's short label and parsed designation, kept across sorts: the comparator used to parse
   both sides on every comparison of every snapshot (~0.7 ms a refresh, profiled 2026-10-01). Records
@@ -176,11 +206,7 @@ export function buildOrbitChildMapFromJournalChains(
       if (p.starLetters === "") {
         if (stars.length === 1) targetId = stars[0]!.bodyId;
       } else {
-        const letter = p.starLetters[0]!;
-        if (letter >= "A" && letter <= "Z") {
-          const idx = letter.charCodeAt(0) - 65;
-          if (idx >= 0 && idx < stars.length) targetId = stars[idx]!.bodyId;
-        }
+        targetId = starIdsOfLetters(p.starLetters[0]!, stars, sys)[0] ?? null;
       }
       if (targetId != null && !orbitReaches(orbitChild, targetId, r.bodyId)) orbitChild.set(r.bodyId, targetId);
     }
@@ -296,7 +322,7 @@ export function attachMoonsByParsedDesignation(
 
 /**
  * Stable key for grouping multi-star “belt” bodies on separate map rows: which primaries the body orbits.
- * Prefers journal `Parents` Star ids; otherwise parses `AB 1`-style letters (A → lowest bodyId star, …).
+ * Prefers journal `Parents` Star ids; otherwise parses `AB 1`-style letters ({@link starLetters}).
  */
 export function orbitPrimaryKeyFromRecord(
   r: ExplorationScanRecord,
@@ -312,30 +338,12 @@ export function orbitPrimaryKeyFromRecord(
   const short = shortBodyLabel(r.bodyName, starSystemName).trim();
   const m = short.match(/^([A-Z]+)\s+\d+/);
   if (m) {
-    const letters = m[1]!.toUpperCase();
-    const ids: number[] = [];
-    for (const ch of letters) {
-      if (ch < "A" || ch > "Z") continue;
-      const idx = ch.charCodeAt(0) - 0x41;
-      if (idx >= 0 && idx < starsOrderedByBodyId.length) {
-        ids.push(starsOrderedByBodyId[idx]!.bodyId);
-      }
-    }
-    const joined = [...new Set(ids)].sort((a, b) => a - b).join(",");
+    const joined = starIdsOfLetters(m[1]!, starsOrderedByBodyId, starSystemName).join(",");
     if (joined) return joined;
   }
   const tail = parseDesignationTailFromFullBodyName(r.bodyName);
   if (tail?.starLetters) {
-    const letters = tail.starLetters;
-    const ids: number[] = [];
-    for (const ch of letters) {
-      if (ch < "A" || ch > "Z") continue;
-      const idx = ch.charCodeAt(0) - 0x41;
-      if (idx >= 0 && idx < starsOrderedByBodyId.length) {
-        ids.push(starsOrderedByBodyId[idx]!.bodyId);
-      }
-    }
-    const joined = [...new Set(ids)].sort((a, b) => a - b).join(",");
+    const joined = starIdsOfLetters(tail.starLetters, starsOrderedByBodyId, starSystemName).join(",");
     if (joined) return joined;
   }
   // Single primary: designations are often "1", "2", "1 a" without an A/B prefix — treat as orbiting A implicitly.

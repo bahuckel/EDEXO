@@ -13,7 +13,7 @@ export function BoxelSummary({
 }: {
   ticked: SavedBoxelDTO[];
   sources: BoxelSources;
-  /** Every system of the ticked boxels. */
+  /** Every number of the ticked boxels; those of catalogue stars are no systems to fly. */
   rowCount: number;
 }) {
   return (
@@ -26,7 +26,7 @@ export function BoxelSummary({
       <span title={sources.split}>
         <strong>
           <RollingNumber text={sources.flown.toLocaleString("en-US")} />
-        </strong> / {rowCount.toLocaleString("en-US")} flown
+        </strong> / {(rowCount - sources.catalogue).toLocaleString("en-US")} flown
         {sources.skipped ? ` · ${sources.skipped.toLocaleString("en-US")} skipped` : ""}
         {sources.catalogue ? ` · ${sources.catalogue.toLocaleString("en-US")} catalogue` : ""}
         {sources.elsewhere ? ` · ${sources.elsewhere.toLocaleString("en-US")} known elsewhere` : ""}

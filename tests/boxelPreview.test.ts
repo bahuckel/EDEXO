@@ -26,6 +26,7 @@ const base = {
   index: new Map<number, IndexedSystem>(),
   looked: new Map<number, { mainStar: string | null }>(),
   sighted: new Map<number, string>(),
+  unnamed: new Set<number>(),
   places: () => places({}, []),
   stars: () => null,
   lookup: { state: "none" as const },
@@ -70,6 +71,18 @@ describe("a boxel on the galaxy map", () => {
     const d = boxelPreview({ ...base, index: new Map([[far, inIndex(far, STAR_NONE)]]), visited: new Map([[1, null]]) })!;
     expect(d.systems.map((s) => s.n)).toEqual([far]);
     expect(d).toMatchObject({ end: far, unplaced: far, predicted: 0, exact: null });
+  });
+
+  it("leaves out the numbers of catalogue stars, which no system is called by, unless one was seen under it", () => {
+    const d = boxelPreview({
+      ...base,
+      query: `${PREFIX}4`,
+      visited: new Map([[1, "F"]]),
+      unnamed: new Set([0, 1, 3, 9]),
+      places: () => places({ 0: 10, 1: 11, 2: 12, 3: 13, 4: 14 }, [2, 4]),
+    })!;
+    expect(d.systems.map((s) => [s.n, s.state])).toEqual([[1, "visited"], [2, "predicted"], [4, "predicted"]]);
+    expect(d).toMatchObject({ end: 4, visited: 1, known: 0, predicted: 2, unplaced: 0, catalogue: 2 });
   });
 
   it("is null for a system with a name of its own", () => {

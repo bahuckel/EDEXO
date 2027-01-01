@@ -25,6 +25,7 @@ let root: Root;
 /** The main process says the state changed. */
 let push: (state: BrowserState) => void;
 const passwordAnswer = vi.fn();
+const downloadAnswer = vi.fn();
 
 const state: BrowserState = {
   tabs: [
@@ -71,6 +72,7 @@ beforeEach(() => {
         ? (cb: (m: { type: "state"; state: BrowserState }) => void) => ((push = (s) => cb({ type: "state", state: s })), () => {})
         : k === "passwordAnswer"
           ? async (...a: unknown[]) => (passwordAnswer(...a), { state })
+          : k === "downloadResume" || k === "downloadCancel" ? async (id: number) => downloadAnswer(k, id)
           : k === "openInara" ? asks.openInara : k === "snapshot" ? async () => ({ dataUrl: null }) : vi.fn(async () => state),
   });
   (window as unknown as { edexoElectron: unknown }).edexoElectron = { browser: api };
@@ -82,6 +84,34 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   delete (window as unknown as { edexoElectron?: unknown }).edexoElectron;
+});
+
+describe("a download that stopped on the way", () => {
+  const download = { id: 7, name: "map.zip", state: "interrupted", received: 30, total: 120, canResume: true };
+  const note = () => host.querySelector<HTMLElement>(".ebr-note");
+  const press = (text: string) => act(async () => [...note()!.querySelectorAll("button")].find((b) => b.textContent === text)!.click());
+  beforeEach(async () => {
+    downloadAnswer.mockClear();
+    await act(async () => root.render(<BrowserScreen />));
+  });
+
+  it("is said above the page, with a way on and a way out", async () => {
+    await act(async () => push({ ...state, downloads: [{ ...download, state: "progressing" }] }));
+    expect(note()).toBeNull();
+    await act(async () => push({ ...state, downloads: [{ ...download, id: 8, state: "completed" }, download] }));
+    expect(note()!.textContent).toContain("Downloading map.zip stopped at 25 %.");
+    await press("Go on");
+    await press("Cancel");
+    expect(downloadAnswer.mock.calls).toEqual([["downloadResume", 7], ["downloadCancel", 7]]);
+  });
+
+  it("offers no way on when there is none", async () => {
+    await act(async () => push({ ...state, downloads: [{ ...download, canResume: false }] }));
+    expect(note()!.textContent).toContain("It cannot go on");
+    expect([...note()!.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["OK"]);
+    await press("OK");
+    expect(downloadAnswer.mock.calls).toEqual([["downloadCancel", 7]]);
+  });
 });
 
 describe("browser toolbar menus", () => {

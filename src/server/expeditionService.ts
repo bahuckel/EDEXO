@@ -17,6 +17,7 @@ import { runSliced } from "./sliced.js";
 import { regionForCoords } from "../shared/regionMap.js";
 import { gateForSpeciesId, type SpatialCatalogue, type SpatialGate, type SpatialPoint } from "../shared/spatialGates.js";
 import { nebulaNumbersIn } from "./nebulaNumbers.js";
+import { unnamedNumbersIn } from "./boxelPositions.js";
 import { hFileKnown, hPredictedCount, serialBoxelSize } from "./huntStarPredictor.js";
 import { boxelCubeLy, MASS_CODE_LETTERS, type MassCode } from "../shared/boxelAdvice.js";
 import { twoOptOrder } from "./tourOrder.js";
@@ -694,6 +695,9 @@ export function expeditionCandidates(
   const jumpRangeLy = q.jumpRangeLy && q.jumpRangeLy > 0 ? q.jumpRangeLy : DEFAULT_JUMP_RANGE_LY;
   const prefix = b.name ? systemPrefixOf(b.name) : "";
   const nebulae = b.name ? nebulaNumbersIn(deps.catalogue, prefix) : new Set<number>();
+  // Nor is there a system under a catalogue star's number: it carries its catalogue name in the game.
+  const catalogueStars = new Set([...(b.name ? unnamedNumbersIn(prefix) : [])].filter((n) => !known.has(`${prefix}${n}`.toLowerCase())));
+  const notSystems = new Set([...nebulae, ...catalogueStars]);
   // An h boxel's numbers the Wolf-Rayet table knows (Spansh / EDAstro), as the hunt counts them (§4a3).
   const fileKnown = b.name && b.code === "h" ? hFileKnown(deps.root, prefix) : null;
   if (fileKnown) for (const n of fileKnown.known) known.add(`${prefix}${n}`.toLowerCase());
@@ -718,7 +722,7 @@ export function expeditionCandidates(
     const p = stars?.get(n);
     return p ? Math.min(1, keys.reduce((a, k) => a + predictedShareOf(p, k), 0)) : 0;
   };
-  const parts = candidateParts(b, size, known, nebulae, keys.length && stars ? shareOf : undefined);
+  const parts = candidateParts(b, size, known, notSystems, keys.length && stars ? shareOf : undefined);
   /*
     How many of the target the star predictor itself expects among the names (owner 2026-12-04: a Wolf-Rayet hunt's card
     was "a wall of TTS"): the hunt's count is the average of boxels like it (region tables), this is the sum of each
@@ -729,7 +733,7 @@ export function expeditionCandidates(
   if (keys.length && stars && b.name) {
     const lowKnown = new Set([...known].map((k) => k.slice(prefix.length)));
     for (const n of stars.keys()) {
-      if (nebulae.has(n) || lowKnown.has(String(n))) continue;
+      if (notSystems.has(n) || lowKnown.has(String(n))) continue;
       if (parts.highestKnown != null && n <= parts.highestKnown) predictedSure += shareOf(n);
       else predictedMaybe += shareOf(n);
     }
@@ -747,6 +751,7 @@ export function expeditionCandidates(
   return {
     ...(Object.keys(starsDto).length ? { stars: starsDto } : {}),
     ...(nebulae.size ? { nebulae: nebulae.size } : {}),
+    ...(catalogueStars.size ? { catalogueStars: catalogueStars.size } : {}),
     ...(keys.length && stars ? { predicted: { sure: Math.round(predictedSure * 100) / 100, maybe: Math.round(predictedMaybe * 100) / 100 } } : {}),
     boxel: dtoOf(b, region, s, 0, jumpRangeLy),
     candidates: parts.sure,

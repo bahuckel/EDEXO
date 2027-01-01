@@ -101,12 +101,23 @@ export interface EngineOptions {
   onLabels?: (labels: EngineLabel[]) => void;
   onHover?: (h: HoverInfo | null) => void;
   onSelect?: (s: Selection | null) => void;
-  /** The part of the map no menu or panel covers, CSS px: where the arrow to a chosen system out of view may stand. */
-  room?: () => { left: number; top: number; right: number; bottom: number };
+  room?: () => MapRoom;
   /** Clicked empty space while plane-click mode is on (the Codex mode picks a region with it). */
   onPlaneClick?: (g: { x: number; z: number }) => void;
   /** The server reads another index than the map was drawn from (downloaded meanwhile): its ordinals name other systems. */
   onIndexReplaced?: () => void;
+}
+
+interface ScreenBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+/** The part of the map no menu or panel covers, CSS px: where the arrow to a chosen system out of view may stand. */
+export interface MapRoom extends ScreenBox {
+  /** What does lie over the map: a system under one of these is out of view as well. */
+  covers?: ScreenBox[];
 }
 
 export interface TileEntry {

@@ -134,18 +134,17 @@ export function rankSellersByCommodity(
   catalog: Map<string, PlannerStation>,
   proof: ListingProof,
   filterArgs: MaterialBuyStationFilter,
-  constructionSite = "",
-  distanceBySystem: Record<string, number> = {},
   byPrice = false,
 ): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  const site = constructionSite.trim();
   const shopHistory = filterArgs.shopHistory ?? [];
   for (const mat of listings) {
     const eligibleHits = [...filterMaterialBuyStationHits(mat.stations, filterArgs)].sort((a, b) =>
-      compareBuyStationHits(a, b, shopHistory, site, distanceBySystem),
+      compareBuyStationHits(a, b, shopHistory),
     );
     const keys: string[] = [];
+    // This commodity's own distance: the station's can be a shorter one, of another commodity it sells.
+    const lyByKey = new Map<string, number>();
     for (const hit of eligibleHits) {
       if (!buyStationHitMatchesNeed(mat.id, mat.label, hit)) continue;
       const key = catalogStationKey(hit.systemName, hit.stationName, hit.marketId);
@@ -156,10 +155,11 @@ export function rankSellersByCommodity(
       const offer = station.offers.get(mat.id);
       if (!offer || offer.supply <= 0) continue;
       if (!keys.includes(key)) keys.push(key);
+      if (isKnownLy(hit.distanceLy)) lyByKey.set(key, hit.distanceLy);
     }
     if (byPrice) {
       const maxLy = filterArgs.maxDistanceLy ?? Infinity;
-      const beyond = (key: string) => (lyOrLast(catalog.get(key)?.distanceLy ?? null) > maxLy ? 1 : 0);
+      const beyond = (key: string) => (lyOrLast(lyByKey.get(key) ?? catalog.get(key)?.distanceLy) > maxLy ? 1 : 0);
       const price = (key: string) => catalog.get(key)?.offers.get(mat.id)?.buyPrice || Number.MAX_VALUE;
       const lowest = Math.min(...keys.map(price));
       const step = (key: string) => Math.floor((price(key) / lowest - 1) / SAME_PRICE_SHARE);

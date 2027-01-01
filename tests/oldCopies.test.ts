@@ -32,6 +32,16 @@ describe("old copies", () => {
     expect(isOldCopyName("before-restore-notes.txt")).toBe(false);
   });
 
+  it("never offers a commander's own files that were set aside: they can be the only ones", () => {
+    const own = "commanders/F111/edexo-bookmarks.json.bak-2026-10-25T12-00-00-000Z";
+    mkdirSync(path.join(dir, "commanders", "F111"), { recursive: true });
+    writeFileSync(path.join(dir, own), "y".repeat(900));
+    writeFileSync(path.join(dir, "commanders", "F111", "edexo-bookmarks.json.bak"), "y".repeat(50));
+    expect(listOldCopies(dir).files.map((f) => f.path)).not.toContain(own);
+    expect(removeOldCopies([own, "commanders/F111/edexo-bookmarks.json.bak"], dir)).toEqual({ removed: ["commanders/F111/edexo-bookmarks.json.bak"], skipped: [own] });
+    expect(existsSync(path.join(dir, own))).toBe(true);
+  });
+
   it("lists them biggest first, skipping the browser's folder", () => {
     const { files, bytes } = listOldCopies(dir);
     expect(files.map((f) => f.path)).toEqual([

@@ -38,7 +38,8 @@ export interface BrowserState {
     bytes: number;
     lists: { name: string; url: string }[];
   };
-  downloads: { name: string; state: string; received: number; total: number }[];
+  /** `canResume`: stopped on the way ("interrupted"), and it can go on from there. */
+  downloads: { id: number; name: string; state: string; received: number; total: number; canResume: boolean }[];
   links: { name: string; url: string; builtIn: boolean }[];
   engines: { key: string; label: string }[];
   engine: string;
@@ -62,6 +63,8 @@ export interface BrowserBridge {
   stop(): Promise<unknown>;
   state(): Promise<BrowserState>;
   downloadLists(): Promise<BrowserState>;
+  downloadResume(id: number): Promise<unknown>;
+  downloadCancel(id: number): Promise<unknown>;
   bounds(rect: Rect | null): Promise<unknown>;
   snapshot(): Promise<{ dataUrl: string | null }>;
   open(text?: string): Promise<{ id?: number; error?: string }>;

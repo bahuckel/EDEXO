@@ -170,7 +170,8 @@ export function edhmActiveFolder(folders: () => string[] = hudDllGameFolders, na
 /**
  * When the game last started: the newest journal's creation time (ms), or null without journals. The newest is found by
  * the time stamped in its name, so only that one file is stat'ed (the aim overlay asks each minute, and a folder holds
- * thousands of journals); names without the stamp (pre-2017) are all stat'ed, as before.
+ * thousands of journals); names without the stamp (pre-2017) are all stat'ed, as before. Of a session's parts, which
+ * share that stamp, the first counts: the later ones are made while the game goes on.
  */
 export function lastGameStart(journalDir: string | null | undefined): number | null {
   if (!journalDir) return null;
@@ -186,7 +187,7 @@ export function lastGameStart(journalDir: string | null | undefined): number | n
     for (const f of logs) {
       const stamp = filenameUtcMs(f);
       if (stamp > 0) {
-        if (stamp > newestStamp || (stamp === newestStamp && f > newest!)) {
+        if (stamp > newestStamp || (stamp === newestStamp && f < newest!)) {
           newest = f;
           newestStamp = stamp;
         }

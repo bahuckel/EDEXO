@@ -1,7 +1,8 @@
 import { compareBuyStationHits } from "./buyStationSort";
-import { bestGalaxyLyFromSites, galaxyLyFromSite, isKnownLy } from "./systemDistanceLy";
+import { resourceNeedId } from "./commodityKey";
+import { bestGalaxyLyFromSites, constructionHopLy, isKnownLy, type Ly } from "./systemDistanceLy";
 import type { MaterialBuyListing } from "./materialBuyIndexTypes";
-import type { BasketCheckoutBundle } from "./types";
+import type { BasketCheckoutBundle, DepotSnapshot } from "./types";
 import type { ShopHistoryEntry } from "./shopHistory";
 
 const GALAXY_DISTANCE_TARGET_CAP = 400;
@@ -51,7 +52,10 @@ export function collectGalaxyDistanceTargets(args: {
   return out;
 }
 
-/** Seller systems that still lack a cached construction-site → seller Ly pair. */
+/**
+ * Seller systems that still lack their Ly from one of the sites. From every site, not from any: with a second site, a
+ * seller measured only from the first had no distance at all as soon as the second one came first.
+ */
 export function filterUnresolvedGalaxyDistanceTargets(
   constructionRefs: string[],
   targets: string[],
@@ -63,10 +67,43 @@ export function filterUnresolvedGalaxyDistanceTargets(
   for (const raw of targets) {
     const t = raw.trim();
     if (!t) continue;
-    const d = bestGalaxyLyFromSites(t, refs, distanceMap);
-    if (!isKnownLy(d)) out.push(t);
+    if (refs.some((ref) => !isKnownLy(constructionHopLy(ref, t, distanceMap)))) out.push(t);
   }
   return out;
+}
+
+/** The systems being built in: all of them, and for each commodity those that still need it. */
+export type BuildSites = { all: string[]; needing: Map<string, string[]> };
+
+export function buildSites(depots: DepotSnapshot[], all: string[]): BuildSites {
+  const needing = new Map<string, string[]>();
+  for (const d of depots) {
+    const system = d.starSystem?.trim();
+    if (!system) continue;
+    for (const r of d.resources) {
+      const id = r.required > r.provided ? resourceNeedId(r) : "";
+      if (!id) continue;
+      const systems = needing.get(id) ?? [];
+      if (!systems.includes(system)) needing.set(id, [...systems, system]);
+    }
+  }
+  return { all: all.map((s) => s.trim()).filter(Boolean), needing };
+}
+
+/**
+ * How far a seller of this commodity is: from the nearest site that needs it, when that is measured, else from the
+ * nearest site. Null while nobody has measured it from any.
+ */
+export function sellerLyForNeed(
+  sellerSystem: string,
+  commodityId: string,
+  sites: BuildSites,
+  distanceMap: Record<string, number>,
+): Ly {
+  return (
+    bestGalaxyLyFromSites(sellerSystem, sites.needing.get(commodityId) ?? [], distanceMap) ??
+    bestGalaxyLyFromSites(sellerSystem, sites.all, distanceMap)
+  );
 }
 
 /**
@@ -75,20 +112,19 @@ export function filterUnresolvedGalaxyDistanceTargets(
  */
 export function enrichMaterialListingsGalaxyLy(
   listings: MaterialBuyListing[],
-  constructionSite: string,
+  sites: BuildSites,
   distanceMap: Record<string, number>,
   shopHistory: ShopHistoryEntry[] = [],
 ): MaterialBuyListing[] {
-  const site = constructionSite.trim();
-  if (!site || !Object.keys(distanceMap).length) return listings;
+  if (!sites.all.length || !Object.keys(distanceMap).length) return listings;
   return listings.map((mat) => ({
     ...mat,
     stations: [...mat.stations]
       .map((hit) => {
-        const galaxy = galaxyLyFromSite(hit.systemName, site, distanceMap);
+        const galaxy = sellerLyForNeed(hit.systemName, mat.id, sites, distanceMap);
         if (galaxy == null) return hit;
         return galaxy === hit.distanceLy ? hit : { ...hit, distanceLy: galaxy };
       })
-      .sort((a, b) => compareBuyStationHits(a, b, shopHistory, site, distanceMap)),
+      .sort((a, b) => compareBuyStationHits(a, b, shopHistory)),
   }));
 }

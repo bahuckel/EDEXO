@@ -170,6 +170,55 @@ describe("the Spansh drawer while a route is flown", () => {
     expect(onRoute).toHaveBeenLastCalledWith([expect.objectContaining({ name: "Sol", jumps: 0 }), expect.objectContaining({ name: "Colonia", jumps: 3, boosted: 0 })]);
   });
 
+  it("has EDEXO plan it at Spansh's range with Spansh's supercharge, or as the ship is", async () => {
+    await mount();
+    await read();
+    const asked = async () => {
+      act(() => button("Plan it with EDEXO too")!.click());
+      await settle();
+      const sent = vi.mocked(fetch).mock.calls.filter(([url]) => url === "/api/neutron/plan").at(-1)!;
+      const { rangeLy, boost } = JSON.parse(String(sent[1]!.body)) as { rangeLy?: number; boost?: number };
+      return { rangeLy, boost };
+    };
+    expect(await asked()).toEqual({ rangeLy: 60, boost: 6 });
+    act(() => button("My ship's range")!.click());
+    expect(await asked()).toEqual({ rangeLy: undefined, boost: undefined });
+  });
+
+  it("drops the stops under what is typed, with a decimal comma or thousands set apart", async () => {
+    const worth = { 21: 1_900_000, 22: 2_600_000, 23: 30_000_000 } as Record<string, number>;
+    const stops = [stop("Sol", 0, 0), ...Object.keys(worth).map((id64, i) => ({ ...stop(`Plant ${i}`, 100 * (i + 1), 2), id64 }))];
+    const was = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const u = String(url);
+      const value = (addr: string) => ({ addr, name: "", state: "ok", bioCr: worth[addr], totalCr: 0 });
+      const body = u.startsWith("/api/route/system-values")
+        ? init?.method === "POST"
+          ? { values: (JSON.parse(String(init.body)) as { systems: { addr: number }[] }).systems.map((s) => value(String(s.addr))) }
+          : value(new URL(u, "http://x").searchParams.get("addr")!)
+        : u.startsWith("/api/spansh-route?")
+          ? { state: "ok", route: { ...ROUTE, kind: "exobiology", stops } }
+          : null;
+      return body ? ({ ok: true, status: 200, json: async () => body } as Response) : was(url, init);
+    });
+    await mount();
+    await read();
+    await settle();
+    const under = (text: string) => {
+      const input = host.querySelector<HTMLInputElement>('input[aria-label="Drop stops EDEXO values under"]')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => button("Drop them")!.click());
+      return [0, 1, 2].filter((i) => !host.querySelector<HTMLInputElement>(`input[aria-label="Fly to Plant ${i}"]`)!.checked);
+    };
+    expect(under("2,5m")).toEqual([0]);
+    expect(under("2.7 M")).toEqual([0, 1]);
+    expect(under("2,000,000")).toEqual([0]);
+    expect(under("2,700k")).toEqual([0, 1]);
+  });
+
   it("draws a route read with nothing flown", async () => {
     live = { active: false, view: null, hops: null, version: 0 };
     await mount();

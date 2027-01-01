@@ -31,8 +31,7 @@ type Huds = {
   paths: () => string[];
   count: () => number;
   isHidden: () => boolean;
-  setOnFoot: (on: boolean) => void;
-  layout: () => { corner: string; order: string[]; hidden: boolean; shortcut: string };
+  layout: () => { corner: string; order: string[]; hidden: boolean; shortcut: string; lastOpen: { pathname: string }[] };
   setLayout: (o: unknown) => { corner: string; order: string[] };
   request: (
     p: string,
@@ -351,34 +350,6 @@ describe("hiding and showing (the hotkey)", () => {
     expect(huds.toggleVisibility()).toBe(false);
     expect(live()[0]!.visible).toBe(true);
     huds.toggleVisibility(true); // leave no keep-on-top timer running
-  });
-
-  it("is a choice of its own on foot: shown there also for who hides them in the ship, and both are kept", async () => {
-    const huds = make();
-    await huds.request("/distance-overlay.html", 404, 330, null, "open");
-    const seen = () => [huds.isHidden(), live()[0]!.visible];
-    huds.toggleVisibility(true);
-    expect(seen()).toEqual([true, false]);
-    huds.setOnFoot(true);
-    expect(seen()).toEqual([false, true]);
-    huds.setFocusAway(true); // another program in front: away there as in the ship
-    expect(live()[0]!.visible).toBe(false);
-    huds.setFocusAway(false);
-    huds.setOnFoot(false);
-    expect(seen()).toEqual([true, false]);
-    huds.setOnFoot(true);
-    expect(huds.toggleVisibility()).toBe(true); // the key, on foot
-    huds.setOnFoot(false);
-    huds.toggleVisibility(false);
-    huds.setOnFoot(true);
-    expect(seen()).toEqual([true, false]);
-
-    const next = make();
-    next.loadLayout();
-    expect(next.isHidden()).toBe(false);
-    next.setOnFoot(true);
-    expect(next.isHidden()).toBe(true);
-    huds.toggleVisibility(true);
   });
 
   it("reopens the remembered set when there is nothing on screen to show", async () => {
@@ -880,6 +851,17 @@ describe("the layout file", () => {
     // Scale 1.5 widens the column: 380 × 1.5.
     expect(live()[0]!.bounds).toMatchObject({ x: 14, width: 570 });
     huds.toggleVisibility(true);
+  });
+
+  it("says which HUDs were open last while none is: the cockpit HUD that follows them shows those cards", async () => {
+    saved({ open: [], lastOpen: [{ pathname: "/hud-overlay.html?s=jump,fss", width: 404, height: 330 }] });
+    const huds = make();
+    huds.loadLayout();
+    const last = () => huds.layout().lastOpen.map((o) => o.pathname);
+    expect([huds.paths(), last()]).toEqual([[], ["/hud-overlay.html?s=jump,fss"]]);
+    await huds.request("/distance-overlay.html", 404, 330, null, "open");
+    huds.close("/distance-overlay.html");
+    expect([huds.paths(), last()]).toEqual([[], ["/distance-overlay.html"]]);
   });
 
   /*

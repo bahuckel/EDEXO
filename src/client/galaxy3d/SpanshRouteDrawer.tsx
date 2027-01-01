@@ -22,12 +22,15 @@ import type { RouteSystemValuesDTO } from "@shared/dto/routeSystem";
 import { fmtCrShort } from "@shared/format";
 import { rangeText } from "@shared/jumpRange";
 import { spanshWays } from "@shared/spanshWays";
+import { typedNumber } from "@shared/typedNumber";
 import { useRouteValues } from "../routeValues";
 import { G3D_HELP, MenuHead, MenuRow } from "./G3dMenu";
 import { SpanshPlanForm } from "./SpanshPlanForm";
 import { SpanshStopTable } from "./SpanshStopTable";
 import { keepNeutronMarks, type NeutronMark } from "./neutronMarks";
 import { handToNeutron } from "../NeutronDrawer";
+import { flownLine } from "../neutronDrawer/neutronKept";
+import type { LiveDTO } from "../neutronDrawer/neutronTypes";
 import { LiveRouteBanner, useLiveRoute } from "./LiveRouteBanner";
 import { sendJson, jsonOrNull } from "../http";
 
@@ -328,7 +331,7 @@ export function SpanshRouteDrawer({
   }, [route, dropped, values]);
 
   const dropUnder = () => {
-    const min = Number(floor.replace(/[^\d.]/g, "")) * (/m/i.test(floor) ? 1e6 : /k/i.test(floor) ? 1e3 : 1);
+    const min = (typedNumber(floor.replace(/[^\d.,]/g, "")) ?? 0) * (/m/i.test(floor) ? 1e6 : /k/i.test(floor) ? 1e3 : 1);
     if (!route || !(min > 0)) return;
     const next = new Set<number>();
     route.stops.forEach((s, i) => {
@@ -358,8 +361,9 @@ export function SpanshRouteDrawer({
           { name: a.name, x: a.x, y: a.y, z: a.z },
           { name: b.name, x: b.x, y: b.y, z: b.z },
         ],
-        // Without a range the planner takes the ship's.
+        // Without a range the planner takes the ship's. Spansh's goes with its supercharge: it may be another ship's.
         rangeLy: rangeFrom === "spansh" ? (route.rangeLy ?? undefined) : undefined,
+        boost: rangeFrom === "spansh" && route.rangeLy ? route.boost : undefined,
       });
       const j = (await r.json()) as {
         jumps?: number;
@@ -436,6 +440,9 @@ export function SpanshRouteDrawer({
     const r = await sendJson("/api/neutron/live", { stop: true, why: "Spansh route drawer" }).catch(() => null);
     // Said only when it did (review 2026-11-05: "Stopped." showed after a failed request too).
     if (!r?.ok) return setError("Could not stop the route: is EDEXO's server running?");
+    // Seen here, so the map does not take the line drawn below away again when it hears of this stop.
+    const stopped = (await r.json().catch(() => null)) as LiveDTO | null;
+    if (stopped) flownLine(stopped);
     refreshLive();
     // Nothing flown now: the route read here gets the map's line, else the line goes.
     if (route) {

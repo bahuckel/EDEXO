@@ -21,7 +21,7 @@
 import { parseBoxel } from "../shared/boxel.js";
 import { shortestBoxelOrder, type Vec3 } from "../shared/boxelOrder.js";
 import { boxelPositions } from "./boxelPositions.js";
-import { BOXEL_MAX_ROWS, type VisitedSystem } from "./boxel.js";
+import type { VisitedSystem } from "./boxel.js";
 import type { SavedBoxelsService } from "./savedBoxels.js";
 
 export interface BoxelRun {
@@ -35,6 +35,14 @@ export interface BoxelRun {
   toggle(): { running: boolean; boxel: string; copied: string | null } | null;
   /** A jump (FSDJump) just landed: copies what the run or the setting asks for. */
   onJump(): string | null;
+}
+
+/** A copied system has had its use: the ship is in it, or has left its boxel. */
+export function boxelCopyUsed(copied: string, current: string | null): boolean {
+  const c = parseBoxel(copied);
+  const here = current ? parseBoxel(current) : null;
+  if (!c || !here || c.prefix.toLowerCase() !== here.prefix.toLowerCase()) return true;
+  return c.index === here.index;
 }
 
 export function createBoxelRun(d: {
@@ -77,7 +85,7 @@ export function createBoxelRun(d: {
   const todoOf = (id: string) => {
     const r = d.saved.remaining(id, d.visited(), d.sightings(), d.currentSystem());
     if (!r) return null;
-    const probe = r.endKnown || r.end >= BOXEL_MAX_ROWS - 1 ? [] : [r.end + 1];
+    const probe = r.probe == null ? [] : [r.probe];
     // The shortest order: previous / next step along it, so `todo` is the same list as `queue`. With no position known
     // yet it is next in line as before, not the lowest number (review 2026-11-05).
     const at = d.here?.() ?? null;

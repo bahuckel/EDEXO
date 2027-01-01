@@ -6,6 +6,7 @@ import { lookupSourceName } from "@shared/lookupSource";
 import { useEffect, useRef, useState } from "react";
 import type { ExpeditionBoxelDTO, ExpeditionCandidatesDTO } from "@shared/dto/expedition";
 import { fmtLy } from "@shared/format";
+import { catalogueStarsTitle } from "./boxel/catalogueStars";
 import { formatValue } from "./galaxy3d/clusters";
 import { CopySystemButton } from "./CopySystemButton";
 import { ExpeditionKnownSystems } from "./ExpeditionKnownSystems";
@@ -323,6 +324,9 @@ function CandidateNames({
           : `Highest known system number: ${top} · ${plural(c.knownSystems, "system", "systems")} known`}
         {c.estimate ? ` · about ${c.estimate.toLocaleString("en-US")} expected in all` : ""}
         {c.nebulae ? ` · ${plural(c.nebulae, "nebula", "nebulae")} left out` : ""}
+        {c.catalogueStars ? (
+          <span title={catalogueStarsTitle(c.catalogueStars)}> · {plural(c.catalogueStars, "catalogue star", "catalogue stars")} left out</span>
+        ) : null}
         {checked ? "" : " · not checked against Spansh yet: some below may be known"}
         {ranked ? " · likeliest for the hunt first, by their predicted star" : ""}
       </p>

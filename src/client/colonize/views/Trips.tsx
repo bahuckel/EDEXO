@@ -84,6 +84,13 @@ export function NextTripCard({ trips, completed, onBan, sites = [], readOnly = f
         );
   const firstOpen = stops.find((s) => !stopDone(s));
   const loadPct = next.capacity > 0 ? Math.min(100, (next.loadTons / next.capacity) * 100) : 0;
+  // What of the load no stop below buys: it was aboard when the plan was made, or waits on a carrier switched on.
+  const carrierLoads = next.carrierLoads ?? [];
+  const carrierTons = carrierLoads.reduce((a, l) => a + l.tons, 0);
+  const notBought = [
+    next.aboardTons ? `${t(next.aboardTons)} aboard already` : "",
+    carrierTons ? `${t(carrierTons)} from your carrier` : "",
+  ].filter(Boolean);
   let n = 0;
   return (
     <Panel
@@ -93,6 +100,7 @@ export function NextTripCard({ trips, completed, onBan, sites = [], readOnly = f
       aside={
         <span className="cz-aside-note">
           loads {t(next.loadTons)} of {t(next.capacity)}
+          {notBought.length ? ` (${notBought.join(", ")})` : ""}
           {next.buyRouteLy > 0 ? ` · about ${Math.round(next.buyRouteLy)} ly of buying` : ""}
         </span>
       }
@@ -210,6 +218,9 @@ export function NextTripCard({ trips, completed, onBan, sites = [], readOnly = f
           </span>
         </div>
         {next.buyRouteLy > 0 ? <span className="cz-small cz-dim">about {Math.round(next.buyRouteLy)} ly of buying</span> : null}
+        {carrierLoads.length ? (
+          <span className="cz-small cz-dim">Take from your carrier: {carrierLoads.map((l) => `${l.label} ${t(l.tons)}`).join(", ")}</span>
+        ) : null}
       </div>
     </Panel>
   );
@@ -233,17 +244,21 @@ export function TripList({ trips, completed }: Pick<TripProps, "trips" | "comple
           const done = tripDone(tr, completed);
           const buy = tr.stops.find((s) => s.kind === "buy" && s.buys.length);
           // One chip per commodity: a trip can buy the same one at two stops when the first runs short (review
-          // 2026-10-24: two chips with one key).
+          // 2026-10-24: two chips with one key), or take the rest of it from a carrier.
+          const loads: Pick<TripStop["buys"][number], "commodityId" | "label" | "buyTons">[] = [
+            ...tr.stops.flatMap((s) => s.buys),
+            ...(tr.carrierLoads ?? []).map((l) => ({ commodityId: l.commodityId, label: l.label, buyTons: l.tons })),
+          ];
           const buys = [
-            ...tr.stops
-              .flatMap((s) => s.buys)
+            ...loads
               .reduce((by, b) => {
                 const had = by.get(b.commodityId);
                 by.set(b.commodityId, had ? { ...had, buyTons: had.buyTons + b.buyTons } : b);
                 return by;
-              }, new Map<string, (typeof tr.stops)[number]["buys"][number]>())
+              }, new Map<string, (typeof loads)[number]>())
               .values(),
           ];
+          const from = buy?.stationName ?? (tr.carrierLoads?.length ? "Your carrier" : tr.aboardTons ? "Already aboard" : "—");
           const sites = [...new Set(tr.stops.flatMap((s) => (s.deliveries ?? []).map((d) => d.depotLabel)))];
           const loadPct = tr.capacity > 0 ? Math.min(100, (tr.loadTons / tr.capacity) * 100) : 0;
           const more = buys.slice(CHIPS);
@@ -258,7 +273,7 @@ export function TripList({ trips, completed }: Pick<TripProps, "trips" | "comple
                 <span className="cz-badge">#{tr.tripNumber}</span>
                 <b className="ell">
                   {done ? <span className="cz-live"><Done />{" "}</span> : null}
-                  {buy?.stationName ?? "—"}
+                  {from}
                 </b>
                 <span className="cz-small cz-dim">{buy ? formatHopLy(buy.distanceLy) : ""}</span>
               </div>

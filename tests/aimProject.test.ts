@@ -119,6 +119,28 @@ describe("marks between Status.json writes (glide)", () => {
     const jump = nextGlide(nextGlide(null, a, 0), map([codex(0, 100)]), 100);
     expect(jump.vN).toBe(0);
   });
+
+  it("goes on evenly through the HUD's steps, with maps of a new heading alone between them", () => {
+    // 60 m/s north, turning; the HUD's place in steps of 20 m, a map every 100 ms.
+    let g: ReturnType<typeof nextGlide> | null = null;
+    const off: number[] = [];
+    for (let t = 0; t <= 5000; t += 50) {
+      const flown = (60 * t) / 1000;
+      if (t % 100 === 0) g = nextGlide(g, map([codex(0, 900 - Math.floor(flown / 20) * 20)], { altitudeM: 40, headingDeg: t / 300 }), t);
+      if (t > 1500) off.push(glidedMap(g, t)!.marks[0]!.northM - (900 - flown));
+    }
+    const steps = off.slice(1).map((v, i) => Math.abs(v - off[i]!));
+    expect(Math.max(...steps)).toBeLessThan(8);
+    expect(Math.max(...off) - Math.min(...off)).toBeLessThan(20);
+    expect(g!.map.headingDeg).toBeCloseTo(5000 / 300);
+  });
+
+  it("stands at once where Status.json says the same place again", () => {
+    const flying = nextGlide(nextGlide(null, map([codex(0, 300)]), 0), map([codex(0, 270)]), 1500);
+    expect(flying.vN).toBe(20);
+    const stands = nextGlide(flying, map([codex(0, 270)], { headingDeg: 12 }), 3000);
+    expect(glidedMap(stands, 3500)!.marks[0]!.northM).toBe(270);
+  });
 });
 
 describe("readEliteView", () => {

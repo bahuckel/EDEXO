@@ -487,7 +487,7 @@ export function installHudDll(dir: string, bundled: string, now = new Date()): H
 
 /**
  * Take out only what is ours: d3dx.ini's block and our DLL, our d3d11.dll, or the one behind ED-UP and its name there. An
- * EDHM that EDEXO has set aside is back in its place then.
+ * EDHM that EDEXO has set aside is back in its place then; where another mod (ED-UP) has that place, it stays as it is.
  */
 export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
   const ini = path.join(dir, "d3dx.ini");
@@ -526,10 +526,13 @@ export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
       rmSync(d3d11);
       did = true;
     }
+    const aside = path.join(dir, EDHM_ASIDE);
+    let kept = "";
     if (edhmIsAside(dir)) {
-      renameWithRetry(path.join(dir, EDHM_ASIDE), d3d11);
+      renameWithRetry(aside, d3d11);
       did = true;
-    } else rmSync(path.join(dir, EDHM_ASIDE), { force: true }); // an old one: EDHM was put in anew or taken out since
+    } else if (!existsSync(ini) || isEdhm(d3d11)) rmSync(aside, { force: true }); // an old one: EDHM was put in anew or taken out since
+    else if (existsSync(aside)) kept = `. EDHM's own DLL is still there as ${EDHM_ASIDE}, as another mod is d3d11.dll now`;
     if (chained.length) {
       const edits = edupChainEdits(dir, null, chained.map((f) => path.basename(f)));
       const here = chained.filter((f) => isIn(dir, f));
@@ -539,7 +542,7 @@ export function uninstallHudDll(dir: string, now = new Date()): HudDllResult {
       writeEdupEdits(edits);
       did = true;
     }
-    return { ok: true, message: did ? `Removed from ${dir}` : `Nothing of EDEXO's in ${dir}`, backup: saved };
+    return { ok: true, message: `${did ? "Removed from" : "Nothing of EDEXO's in"} ${dir}${kept}`, backup: saved };
   } catch (e) {
     return { ok: false, message: failText(e), backup: saved };
   }

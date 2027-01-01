@@ -391,6 +391,18 @@ export function createBoxelLookups(opts: {
           break;
         }
       }
+      // Stopped part-way: a whole earlier look-up knows more than the pages read so far.
+      if (stopAsked && !complete && before?.complete && before.q === LOOKUP_QUERY) {
+        records = [before, ...records.filter((r) => !same(r))];
+        persist();
+        state = {
+          ...state!,
+          running: false,
+          systems: Object.keys(before.systems).length,
+          note: `Stopped; the last whole look-up (${before.fetchedAt.slice(0, 10)}) is kept.`,
+        };
+        return;
+      }
       // EDSM's names too, one request: what Spansh has not taken in yet is known all the same.
       if (complete && !stopAsked) {
         const edsm = await fromEdsm(prefix).catch(() => null);

@@ -16,7 +16,7 @@ import { JournalBootScreen, useBootTick } from "./JournalBootScreen";
 import type { EncyclopediaSpawnCompare } from "./EncyclopediaModal";
 import { EliteTipRotator } from "./EliteTipRotator";
 import type { AppSnapshot, BodyComputed, OwnFindEntry, UiCommand } from "@shared/types";
-import { keptRouteSettings, onRouteSettings } from "./scanRoute/routeAsk";
+import { tellRouteSettings } from "./scanRoute/routeAsk";
 import { isLoopback } from "./uiMirror";
 import { buildBodyOrbitGroups } from "@shared/bodyTabGroups";
 import { bodyTabSections, type BodySortMode } from "@shared/bodySort";
@@ -218,9 +218,7 @@ export function App() {
   // What its "Scan route" is planned with: the Scan route's own settings, kept in this browser.
   useEffect(() => {
     if (!APP_HERE) return;
-    const tell = () => void sendJson("/api/settings/body-sort", { route: keptRouteSettings() }).catch(() => {});
-    tell();
-    return onRouteSettings(tell);
+    return tellRouteSettings((body) => void sendJson("/api/settings/body-sort", body).catch(() => {}));
   }, []);
   /*
     The exobiology filter (shared/exoFilter.ts; owner, 2026-12-23): bodies without a match go behind the others in

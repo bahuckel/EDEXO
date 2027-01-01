@@ -131,6 +131,8 @@ function createBrowserTabs(o) {
   let bounds = null;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let detachTimer = null;
+  /** A Browser tab shows the browser: from its "start" until its "stop" or its window's end. */
+  let onScreen = false;
   /*
     Windows told the pages went to another window ("elsewhere"). When that window lets them go (its Browser tab or the
     window closes), they are told the pages are free and take them back; the pages used to close after the grace while
@@ -151,8 +153,13 @@ function createBrowserTabs(o) {
   const plainHttpOk = new Set();
   /** Hosts this run asked for over HTTPS instead of the HTTP a link named: only these may fall back to HTTP. */
   const upgradedHosts = new Set();
-  /** @type {{ name: string, state: string, received: number, total: number }[]} */
+  /**
+   * `item` is Electron's own, null once the download is over. An "interrupted" one is over too unless it `canResume`.
+   * @type {{ id: number, name: string, state: string, received: number, total: number, canResume: boolean,
+   *   item: import("electron").DownloadItem | null }[]}
+   */
   const downloads = [];
+  let nextDownload = 1;
 
   const domainOf = (/** @type {string} */ url) => o.blocker.hostOf(url).domain;
 
@@ -225,17 +232,22 @@ function createBrowserTabs(o) {
         title: "Save the download",
         defaultPath: path.join(app.getPath("downloads"), name),
       });
-      const d = { name, state: "progressing", received: 0, total: item.getTotalBytes() };
+      /** @type {typeof downloads[number]} */
+      const d = { id: nextDownload++, name, state: "progressing", received: 0, total: item.getTotalBytes(), canResume: false, item };
       downloads.unshift(d);
       downloads.length = Math.min(downloads.length, 10);
       changed();
-      item.on("updated", () => {
+      item.on("updated", (_ev, state) => {
+        d.state = state;
+        d.canResume = state === "interrupted" && item.canResume();
         d.received = item.getReceivedBytes();
         d.total = item.getTotalBytes();
         changed();
       });
       item.once("done", (_ev, state) => {
         d.state = state;
+        d.canResume = false;
+        d.item = null;
         d.name = path.basename(item.getSavePath() || name);
         changed();
       });
@@ -360,7 +372,7 @@ function createBrowserTabs(o) {
       tabs: order.map((id) => tabView(/** @type {BrowserTab} */ (tabs.get(id)))),
       active,
       blocker: o.blocker.status(),
-      downloads: downloads.slice(0, 5),
+      downloads: downloads.slice(0, 5).map((d) => ({ id: d.id, name: d.name, state: d.state, received: d.received, total: d.total, canResume: d.canResume })),
       links: o.prefs.links(),
       engines: o.prefs.engines(),
       engine: o.prefs.engine(),
@@ -899,11 +911,17 @@ function createBrowserTabs(o) {
   }
 
   function armDetach() {
+    onScreen = false;
     clearTimeout(detachTimer ?? undefined);
     detachTimer = setTimeout(() => {
       detachTimer = null;
       if (!bounds || !host) closeAll();
     }, DETACH_GRACE_MS);
+  }
+
+  /** The browser on screen with nothing open yet: a start page, as soon as the blocker is ready. */
+  function startPage() {
+    if (onScreen && host && !host.isDestroyed() && !order.length && o.blocker.status().ready) openTab(null);
   }
 
   // ---- calls from the app's window -------------------------------------------------------------------------------
@@ -929,6 +947,7 @@ function createBrowserTabs(o) {
         // The Browser tab is on screen in this window: its pages come here, the engine is read.
         clearTimeout(detachTimer ?? undefined);
         detachTimer = null;
+        onScreen = true;
         // The window that had them (Compare and Colonize can both have a Browser tab) is told, so it says so.
         if (host && host !== win && !host.isDestroyed()) {
           host.webContents.send("edexo:browser-event", { type: "elsewhere" });
@@ -940,7 +959,7 @@ function createBrowserTabs(o) {
           await clearUnremembered().catch((err) => o.log?.(`browser: clear failed: ${err}`));
         }
         await o.blocker.ensure();
-        if (!order.length && o.blocker.status().ready) openTab(null);
+        startPage();
         changed();
         return state();
       }
@@ -955,8 +974,8 @@ function createBrowserTabs(o) {
         offerToWaiting();
         return { ok: true };
       case "downloadLists": {
-        const ok = await o.blocker.download();
-        if (ok && !order.length) openTab(null);
+        await o.blocker.download();
+        startPage();
         changed();
         return state();
       }
@@ -1091,6 +1110,22 @@ function createBrowserTabs(o) {
         changed();
         return { ok: true };
       }
+      case "downloadResume": {
+        const d = downloads.find((x) => x.id === a?.id);
+        if (!d?.item?.canResume()) return { error: "This download cannot go on." };
+        d.state = "progressing";
+        d.canResume = false;
+        d.item.resume();
+        changed();
+        return { ok: true };
+      }
+      // Given up, or one that is over taken off the list.
+      case "downloadCancel": {
+        const i = downloads.findIndex((x) => x.id === a?.id);
+        if (i >= 0) downloads.splice(i, 1)[0].item?.cancel();
+        changed();
+        return { ok: true };
+      }
       case "clearAll":
         // Every site's cookies, storage and cache, the remembered ones' too; the settings stay.
         await getSession()
@@ -1161,7 +1196,10 @@ function createBrowserTabs(o) {
       return !!(bounds && t && !t.startPage) && reload(t);
     },
     /** Something the toolbar shows changed (the blocklists' download, from browserBlocker.cjs). */
-    changed,
+    changed() {
+      startPage();
+      changed();
+    },
     /** At quit: what a site stored goes, as at the next start (best effort; the next start clears it anyway). */
     clearOnQuit() {
       if (ses) void clearUnremembered().catch(() => {});

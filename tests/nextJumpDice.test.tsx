@@ -251,6 +251,35 @@ describe("the grid on the Next jump HUD", () => {
     expect(host.querySelector<HTMLElement>('[data-f="dice"]')!.hidden).toBe(true);
   });
 
+  it("keeps showing while the same system is asked again: on arrival, at the honk and with each scan", async () => {
+    localStorage.setItem("edexoHudNextDice", "1");
+    const name = "Kept AB-C d1-4";
+    let release: (() => void)[] = [];
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((res) => release.push(() => res(new Response(JSON.stringify(answer)))))));
+    const grid = () => host.querySelector<HTMLElement>('[data-f="dice"]')!;
+    const draw = (s: HudSnapshot) => act(async () => root.render(<>{jump.render(s)}</>));
+    const answered = () =>
+      act(async () => {
+        for (const r of release.splice(0)) r();
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    await draw(snap(name));
+    expect(grid().hidden).toBe(true);
+    await answered();
+    expect(grid().hidden).toBe(false);
+    const here = { ...(snap(name) as unknown as { jumpTarget: object }).jumpTarget, arrived: true };
+    for (const found of [null, 0, 4]) {
+      await draw({ jumpTarget: here, dScanBodies: found == null ? null : { systemName: name, found, total: 16 } } as unknown as HudSnapshot);
+      expect(release).toHaveLength(1);
+      expect(grid().hidden).toBe(false);
+      await answered();
+    }
+    // Another system: nothing of the last one's.
+    await draw(snap("Other Kept AB-C d1-5"));
+    expect(grid().hidden).toBe(true);
+    release = [];
+  });
+
   it("on: asks once for the system and shows its cells, the dice's dimmer", async () => {
     localStorage.setItem("edexoHudNextDice", "1");
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(answer)));

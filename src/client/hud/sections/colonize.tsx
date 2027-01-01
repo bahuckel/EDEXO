@@ -166,6 +166,9 @@ function Colonize({ d }: { d: HudSnapshot }) {
             <BuyRow key={b.commodityId ?? b.label} b={b} />
           ))}
           <More n={buys.open.length + buys.finished.length - most} />
+          {next.fromCarrier?.length ? (
+            <p className="hud-note">{"Take from your carrier: " + next.fromCarrier.map((l) => `${l.label} ${t(l.tons)}`).join(", ")}</p>
+          ) : null}
           {next.deliverTo.length && next.kind !== "deliver" ? <p className="hud-note">{"Then to " + next.deliverTo.join(", ")}</p> : null}
           {c.plan === "stale" ? <p className="hud-note hud-explain">Plan made for other sites: open Colonize to update it.</p> : null}
         </div>

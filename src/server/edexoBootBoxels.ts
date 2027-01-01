@@ -7,9 +7,10 @@ import { spawn } from "node:child_process";
 import { plottedSystems } from "./navRouteLog.js";
 import { resolveCommanderDataDir } from "./paths.js";
 import { createBoxelRun } from "./boxelRun.js";
+import { unnamedNumbersIn } from "./boxelPositions.js";
 import { createSavedBoxels } from "./savedBoxels.js";
 import { createNeutronLive, neutronLiveLogger } from "./neutronLive.js";
-import { createNeutronReplanner } from "./neutronReplan.js";
+import { catchUpWithJournals, createNeutronReplanner } from "./neutronReplan.js";
 import { createNeutronFuelWatch, storeFuel } from "./neutronFuelWatch.js";
 import { createJumpGuard } from "./neutronJumpGuard.js";
 import { chargedReachLy, driveLaw, neutronShip } from "./neutronShip.js";
@@ -21,12 +22,17 @@ export function createBoxelAndNeutron(ctx: BootContext): void {
   const savedBoxels = createSavedBoxels({
     filePath: path.join(resolveCommanderDataDir(), "edexo-boxels.json"),
     visitedAt: (addr) => store.systemVisitedAt.get(addr) ?? null,
+    unnamed: unnamedNumbersIn,
     // A boxel run takes the clipboard over from a neutron route being flown (plan 8.5).
     onRun: (id) => {
       if (id && neutronLive.active()) {
         neutronLive.stop("a boxel run started (one owner of the clipboard)");
         neutronStopped();
       }
+      // Over, by the key, in the Boxels screen or with its last jump: the HUD's "Copied … · boxel run" goes with it.
+      if (!id && store.boxelCopied?.source !== "neutron") store.boxelCopied = null;
+      store.boxelsRevision++;
+      queueMicrotask(() => ctx.push());
     },
   });
   ctx.savedBoxels = savedBoxels;
@@ -93,6 +99,7 @@ export function createBoxelAndNeutron(ctx: BootContext): void {
   /* Off the route: planned again from where the ship is (server/neutronReplan.ts). */
   const neutronReplanner = createNeutronReplanner({ store, neutronLive, push: () => ctx.push(), shipHere });
   ctx.neutronReplanner = neutronReplanner;
+  catchUpWithJournals({ neutronLive, replanner: neutronReplanner, shipHere });
   /* More or less fuel than the plan had: planned again from here too (plan 1.3.4 S-9, server/neutronFuelWatch.ts). */
   const fuelReplan = (why: string, fuelT: number) => void neutronReplanner.replan({ why, fuelT });
   // A Spansh carrier route follows his carrier's arrivals instead of the ship's jumps (plan 1.3.6).

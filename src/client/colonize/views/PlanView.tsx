@@ -9,8 +9,9 @@
 import { useMemo } from "react";
 import { isConstructionDepotStation } from "../../../shared/colonize/constructionDepot";
 import { formatTons } from "../../../shared/colonize/formatPrice";
-import type { MissingBuyIndexedItem } from "../../../shared/colonize/logisticsPlanner";
+import type { HaulTrip, MissingBuyIndexedItem } from "../../../shared/colonize/logisticsPlanner";
 import type { MinLandingPad } from "../../../shared/colonize/stationFilter";
+import { typedNumber } from "../../../shared/typedNumber";
 import type { CheckoutRoutingMode } from "../../../shared/colonize/types";
 import { useBackgroundScanScheduler } from "../planner/hooks/useBackgroundScanScheduler";
 import { useDeferredPlannerInputs } from "../planner/hooks/useDeferredPlannerInputs";
@@ -35,7 +36,8 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
   const docked = snap?.liveDocked ?? null;
   const dockMarketSystem = snap?.dockMarket?.starSystem;
   const f = m.filters;
-  const maxDistanceLy = f.maxDistanceLy.trim() && Number(f.maxDistanceLy) > 0 ? Number(f.maxDistanceLy) : null;
+  const withinLy = typedNumber(f.maxDistanceLy) ?? 0;
+  const maxDistanceLy = withinLy > 0 ? withinLy : null;
 
   const { depotNeeds, checkouts, checkoutAge, checkoutStale } = usePlannerCheckouts({
     activeDepots,
@@ -53,11 +55,14 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
     homeSystem: m.homeSystem,
     systemDistanceLy: m.systemDistanceLy,
     buyIndexRefreshToken: m.buyIndexRefreshToken,
+    dockMarket: snap?.dockMarket,
   });
   const deferred = useDeferredPlannerInputs({
     checkouts,
     buyListings: listings,
-    cargoByKey: m.cargoByKey,
+    shipCargoByKey: m.shipCargoByKey,
+    carrierByKey: m.carrierByKey,
+    haulingCarrierIds: m.haulingCarrierIds,
     shopHistory: m.shopHistory,
     systemDistanceLy: m.systemDistanceLy,
   });
@@ -119,8 +124,9 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
   ];
   const near = m.constructionSiteRefs[0]?.trim() || m.homeSystem;
   const trips = displayPlan?.trips ?? [];
-  // What the listed trips carry, and what is left after them when the plan stopped at its trip limit (a small hold).
-  const totalTons = trips.reduce((a, tr) => a + tr.loadTons, 0);
+  // What the listed trips bring to the sites (a hold can also carry what none of them wants), and what is left after
+  // them when the plan stopped at its trip limit (a small hold).
+  const totalTons = trips.reduce((a, tr) => a + deliveredTons(tr), 0);
   const afterTons = plan?.afterTripsTons ?? 0;
   // Without a hold there is nothing to fill, whatever the sellers have.
   const noHold = m.capacity == null && !trips.length;
@@ -206,8 +212,7 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
           <div className="cz-note cz-note--info" role="status">
             <span className="cz-note__text">
               Your hold takes {formatTons(m.capacity ?? 0)}, so the plan lists the first {trips.length} trips;{" "}
-              {formatTons(afterTons)} more come after them. Switching on a carrier with cargo, or a
-              bigger hold, cuts that down.
+              {formatTons(afterTons)} more come after them. A bigger hold cuts that down.
             </span>
           </div>
         ) : null}
@@ -254,6 +259,9 @@ export function PlanView({ m, shown = true }: { m: ColonizeModel; shown?: boolea
     </div>
   );
 }
+
+const deliveredTons = (trip: HaulTrip) =>
+  trip.stops.flatMap((s) => s.deliveries ?? []).reduce((a, d) => a + d.materials.reduce((b, x) => b + x.tons, 0), 0);
 
 /** The Haul plan folded: its rules in one line (cards mockup). */
 function planSummary(m: ColonizeModel): string {
@@ -305,7 +313,7 @@ function PlanFilters({ m }: { m: ColonizeModel }) {
           size={4}
           value={f.maxDistanceLy}
           placeholder="any"
-          onChange={(e) => set({ maxDistanceLy: e.target.value.replace(/[^\d.]/g, "") })}
+          onChange={(e) => set({ maxDistanceLy: e.target.value.replace(/[^\d.,]/g, "") })}
         />
         <span className="cz-dim">ly</span>
       </label>

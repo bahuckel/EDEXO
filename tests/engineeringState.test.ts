@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carrierOf, engineeringLine, hydrateEngineering, isSuitOrVehicle, newEngineering, type EngineeringState } from "../src/shared/engineeringState.js";
+import { carrierOf, ENGINEERING_EVENTS, engineeringLine, hydrateEngineering, isSuitOrVehicle, newEngineering, type EngineeringState } from "../src/shared/engineeringState.js";
 import { GameStateStore } from "../src/server/gameState.js";
 
 const T = "2026-12-13T10:00:00Z";
@@ -129,6 +129,27 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
       expect(kinds(st)).toEqual({ 1: "fleet", 2: "squadron", 3: "fleet" });
     });
 
+    it("follows a carrier that jumps, with the commander aboard or away, and leaves ships elsewhere where they are", () => {
+      const places = (st: ReturnType<typeof newEngineering>) => Object.fromEntries(Object.values(st.ships).map((s) => [s.id, s.system]));
+      const st = feed(
+        newEngineering(),
+        { event: "Docked", StarSystem: "Far", StationName: "ABC-12D", StationType: "FleetCarrier", MarketID: 3700001024 },
+        { event: "Loadout", Ship: "asp", ShipID: 9, Modules: [] },
+        list([away(2, 3713000192), away(3, 128016896)], [{ ShipID: 1, ShipType: "python" }], { StarSystem: "Far", StationName: "ABC-12D", MarketID: 3700001024 }),
+        { event: "StoredModules", Items: [{ Name: "$int_cargorack_size4_class1_name;", StorageSlot: 1, StarSystem: "Far", MarketID: 3700001024 }] },
+      );
+      expect(places(st)).toEqual({ 1: "Far", 2: "Far", 3: "Far", 9: "Far" });
+      feed(st, { event: "CarrierJump", Docked: true, StarSystem: "Farther", StationName: "ABC-12D", MarketID: 3700001024 });
+      expect(places(st)).toEqual({ 1: "Farther", 2: "Far", 3: "Far", 9: "Farther" });
+      expect(st.stored![0]!.system).toBe("Farther");
+
+      // The other one jumps while the commander is somewhere else: only its own line says so.
+      const line = { event: "CarrierLocation", CarrierType: "SquadronCarrier", CarrierID: 3713000192, StarSystem: "Farthest" };
+      expect(engineeringLine(st, line)).toBe(true);
+      expect(places(st)).toEqual({ 1: "Farther", 2: "Farthest", 3: "Far", 9: "Farther" });
+      expect(engineeringLine(st, line)).toBe(false);
+    });
+
     it("takes no station for a carrier, whatever its name", () => {
       const st = feed(newEngineering(), { event: "Docked", StarSystem: "Far", StationName: "NOVA", StationType: "Coriolis", MarketID: 3790000128 }, list([away(1, 3790000128)]));
       expect(kinds(st)).toEqual({ 1: null });
@@ -160,6 +181,23 @@ describe("Engineering state (shared/engineeringState.ts)", () => {
     expect(st.ships["7"]).toMatchObject({ inTransit: true, system: "Deciat", marketId: 5 });
     feed(st, { event: "Undocked", StationName: "Garay Terminal" }, { event: "FSDJump", StarSystem: "Next" });
     expect(st.ships["2"]).toMatchObject({ system: "Next", station: null });
+  });
+
+  it("forgets the ship traded in for a new one, and keeps one that is stored", () => {
+    const bought = (buy: object) => {
+      const st = feed(
+        newEngineering(),
+        { event: "Docked", StarSystem: "Deciat", StationName: "Garay Terminal", MarketID: 5 },
+        { event: "Loadout", Ship: "asp", ShipID: 4, Modules: [] },
+        { event: "ShipyardBuy", ShipType: "python", ShipPrice: 1, MarketID: 5, ...buy },
+        { event: "ShipyardNew", ShipType: "python", NewShipID: 8 },
+      );
+      return [st.currentShipId, ...Object.keys(st.ships)];
+    };
+    expect(ENGINEERING_EVENTS.has("ShipyardBuy")).toBe(true);
+    expect(bought({ SellOldShip: "Asp", SellShipID: 4, SellPrice: 1 })).toEqual([8, "8"]);
+    expect(bought({ SellOldShip: "Asp", SellPrice: 1 })).toEqual([8, "8"]);
+    expect(bought({ StoreOldShip: "Asp", StoreShipID: 4 })).toEqual([8, "4", "8"]);
   });
 
   it("keeps stored modules and follows store, retrieve and remote sale", () => {

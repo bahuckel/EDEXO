@@ -9,6 +9,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { BookmarkDTO } from "../src/shared/bookmarks";
 import { BookmarkButton, BookmarkEditor, removeBookmark } from "../src/client/BookmarkButton";
+import { BookmarksModal } from "../src/client/Bookmarks";
+import { UiFeedbackProvider } from "../src/client/ui/feedback";
 
 class FakeResizeObserver {
   observe() {}
@@ -106,5 +108,41 @@ describe("the bookmark editor, server away", () => {
 
   it("removeBookmark answers false instead of throwing", async () => {
     await expect(removeBookmark("bm1")).resolves.toBe(false);
+  });
+});
+
+describe("the bookmark editor left open", () => {
+  const other: BookmarkDTO = { ...existing, id: "bm2", system: "Quiet Harbour", systemAddress: 2, note: "the other one's note" };
+  const written = () =>
+    vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(String(init!.body)) as { id?: string; system: string });
+
+  it("saves for the system it was opened for after a jump to one with a bookmark of its own", async () => {
+    write = "ok";
+    act(() => root!.render(createElement(BookmarkButton, { system: "Smoke Colony", systemAddress: 1, existing })));
+    await act(async () => document.querySelector<HTMLButtonElement>(".bm-star")!.click());
+    await flush();
+    act(() => root!.render(createElement(BookmarkButton, { system: "Quiet Harbour", systemAddress: 2, existing: other })));
+    await act(async () => button("Save")!.click());
+    await flush();
+    expect(written()).toEqual([expect.objectContaining({ id: "bm1", system: "Smoke Colony" })]);
+    // Opened again, it is the system's now on screen.
+    await act(async () => document.querySelector<HTMLButtonElement>(".bm-star")!.click());
+    await flush();
+    expect(document.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("the other one's note");
+  });
+
+  it("shows the bookmark of the row whose Edit was pressed last", async () => {
+    vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ items: [{ ...existing, note: "the first one's note" }, other], customTags: [] })));
+    act(() =>
+      root!.render(createElement(UiFeedbackProvider, null, createElement(BookmarksModal, { onClose: () => undefined, currentSystemAddress: null }))),
+    );
+    await flush();
+    const edit = (system: string) =>
+      [...document.querySelectorAll("tr")].find((r) => r.textContent?.includes(system))!.querySelectorAll<HTMLButtonElement>("button");
+    const pressEdit = (system: string) => act(async () => [...edit(system)].find((b) => /edit/i.test(b.textContent + (b.getAttribute("aria-label") ?? "")))!.click());
+    await pressEdit("Smoke Colony");
+    expect(document.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("the first one's note");
+    await pressEdit("Quiet Harbour");
+    expect(document.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("the other one's note");
   });
 });

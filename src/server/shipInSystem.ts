@@ -3,9 +3,10 @@
  * moving live/semi-live"). The journal gives no coordinates in a system, only events: the arrival star, a body
  * approached, dropped at, landed on or mapped (GameStateStore.currentBodyKey), and the flight state below. The body
  * targeted comes from Status.json (`store.statusDestination`). With the netlog switch on, netlogPosition.ts adds a
- * fix: the body the game measures the ship from and the distance to it. With the launcher's distance reader on, the
- * screen marker's page reads the target's distance off the HUD in supercruise (shared/hudTargetDistance.ts) and posts
- * it here (setHudDistance): a fix from the target itself, which the Scan route puts on the line to it.
+ * fix: the body the game measures the ship from and the distance to it. With one of the launcher's readers on, the
+ * target's distance is read off the HUD in supercruise (shared/hudTargetDistance.ts), through EDEXO's DLL (hudRead.ts)
+ * or by the screen marker's page, and comes here (setHudDistance): a fix from the target itself, which the Scan route
+ * puts on the line to it.
  */
 import type { GameStateStore } from "./gameState.js";
 import type { ScanRouteShipDTO, ShipFlight } from "../shared/dto/routeSystem.js";
@@ -20,20 +21,26 @@ interface HudDistance {
   bodyId: number;
   atMs: number;
 }
-const hudDistanceByStore = new WeakMap<GameStateStore, HudDistance>();
+const hudDistanceByStore = { dll: new WeakMap<GameStateStore, HudDistance>(), screen: new WeakMap<GameStateStore, HudDistance>() };
 /** A HUD reading older than this is not used: the reader posts four times a second while it reads. */
 export const HUD_DISTANCE_FRESH_MS = 4000;
 
 /**
- * A distance read off the HUD (aim/useDistanceReader.ts), for the body targeted now; nothing without a target (the
- * reading cannot say which body it was for otherwise).
+ * A distance read off the HUD, for the body targeted now; nothing without a target (the reading cannot say which body it
+ * was for otherwise).
  */
-export function setHudDistance(store: GameStateStore, distLs: number, nowMs = Date.now()): boolean {
+export function setHudDistance(store: GameStateStore, distLs: number, nowMs = Date.now(), from: "dll" | "screen" = "screen"): boolean {
   const dest = store.statusDestination;
   if (!dest || !(distLs >= 0) || !Number.isFinite(distLs)) return false;
-  hudDistanceByStore.set(store, { distLs, systemAddress: dest.systemAddress, bodyId: dest.bodyId, atMs: nowMs });
+  hudDistanceByStore[from].set(store, { distLs, systemAddress: dest.systemAddress, bodyId: dest.bodyId, atMs: nowMs });
   return true;
 }
+
+const freshDistance = (d: HudDistance | undefined, nowMs: number) => (d && nowMs - d.atMs <= HUD_DISTANCE_FRESH_MS ? d : null);
+
+/** The screen capture's own while fresh, to compare it with the DLL's. */
+export const screenHudDistance = (store: GameStateStore, nowMs = Date.now()): number | null =>
+  freshDistance(hudDistanceByStore.screen.get(store), nowMs)?.distLs ?? null;
 
 /**
  * The Scan route tab showing (owner, 2026-11-05: read the distance "only when the Scan route tab is in focus"): its
@@ -117,9 +124,9 @@ export function scanRouteShip(store: GameStateStore, netlog: NetlogPosition | nu
   const fix = netlog?.fix() ?? null;
   const fromNetlog = here(fix) ? { refId: fix.bodyId, distLs: fix.distLs, mode: fix.mode, atMs: fix.atMs, from: "netlog" as const } : null;
   // The HUD's reading, while fresh, in supercruise, for the target still targeted: it is the one the arrow needs.
-  const hud = hudDistanceByStore.get(store);
+  const hud = freshDistance(hudDistanceByStore.dll.get(store), nowMs) ?? freshDistance(hudDistanceByStore.screen.get(store), nowMs);
   const fromHud =
-    hud && targetId != null && hud.systemAddress === addr && hud.bodyId === targetId && store.shipFlight === "supercruise" && nowMs - hud.atMs <= HUD_DISTANCE_FRESH_MS
+    hud && targetId != null && hud.systemAddress === addr && hud.bodyId === targetId && store.shipFlight === "supercruise"
       ? { refId: targetId, distLs: hud.distLs, mode: "supercruise" as const, atMs: hud.atMs, from: "hud" as const }
       : null;
   /*
@@ -140,6 +147,7 @@ export function scanRouteShip(store: GameStateStore, netlog: NetlogPosition | nu
     atId: nearBody ? nearBody.bodyId : journalAt,
     atFrom: nearBody ? "netlog" : journalAt != null ? "journal" : null,
     targetId,
+    plantsRev: store.organicLocksRevision,
     flight: store.shipFlight,
     fix: fromHud ?? fromNetlog,
     netlog: netlog?.status() ?? { on: false, state: "off", folder: null },

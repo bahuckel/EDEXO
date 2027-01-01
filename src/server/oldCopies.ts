@@ -6,7 +6,7 @@
  */
 import { readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { resolveUserSettingsJsonPath } from "./paths.js";
+import { PER_COMMANDER_ENTRIES, resolveUserSettingsJsonPath } from "./paths.js";
 
 /** What counts as an old copy: `.bak`, `.bak-<anything>`, `.before-<date>[...]`, `.polluted-<date>...`. */
 const OLD_COPY = /(\.bak$|\.bak-|\.before-\d{8}|\.polluted-\d{8})/i;
@@ -21,8 +21,16 @@ export interface OldCopy {
   modified: string;
 }
 
+/**
+ * A commander's own file, set aside as `<name>.bak-<time>` for one found at the top of the data folder
+ * (commanderMigration.ts). Never an old copy: it can be the only one of their bookmarks or marks, put there by a start
+ * that could not see the journals.
+ */
+const COMMANDERS_OWN = /^(.+)\.bak-\d{4}-\d{2}-\d{2}T[\d-]+Z$/i;
+const isCommandersOwn = (name: string) => (PER_COMMANDER_ENTRIES as readonly string[]).includes(COMMANDERS_OWN.exec(name)?.[1] ?? "");
+
 export function isOldCopyName(name: string): boolean {
-  return OLD_COPY.test(name);
+  return OLD_COPY.test(name) && !isCommandersOwn(name);
 }
 
 /**

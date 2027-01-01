@@ -1,10 +1,10 @@
 /**
  * Unfinished business — biology found and never collected.
  *
- * Every row is a landable body carrying biological signals this commander has never sampled or
- * walked on, which means the first-footfall 5x is still unclaimed. Both credit figures already
- * include it: this is not what the body is worth, it is what it is worth *to the commander who gets
- * there first*, which is the whole premise of the app.
+ * Every row is a landable body carrying biological signals this commander has never sampled and
+ * nobody else has walked on, which means the first-footfall 5x is still theirs to collect. Both credit
+ * figures already include it: this is not what the body is worth, it is what it is worth *to the
+ * commander who gets there first*, which is the whole premise of the app.
  *
  * The floor is the number to plan on. It assumes every signal turns out to be the cheapest species
  * the predictor still allows, so the commander is never talked into a trip by an optimistic guess.
@@ -123,7 +123,10 @@ export function FirstDiscoveryBacklogModal({
   const [fetchNo, setFetchNo] = useState(0);
   const pullRef = usePullToRefresh<HTMLDivElement>(useCallback(() => setFetchNo((n) => n + 1), []));
   // The last list comes at once; while the server works a newer one out, the window looks for it until it is there.
+  // Coming back from another tab asks again too: bodies visited meanwhile are no longer unfinished.
+  const inFront = useTabInFront();
   useEffect(() => {
+    if (!inFront) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async (have: string | null) => {
@@ -154,10 +157,10 @@ export function FirstDiscoveryBacklogModal({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [fetchNo]);
+  }, [fetchNo, inFront]);
 
   // The distances move with every jump; the list is not worked out again for it.
-  const here = useCommanderPosition(useTabInFront());
+  const here = useCommanderPosition(inFront);
   const placed = useMemo(
     () => (data?.rows ?? []).map((r) => ({ ...r, distanceLy: lyFrom(here, r, r.distanceLy) })),
     [data, here],
@@ -221,7 +224,7 @@ export function FirstDiscoveryBacklogModal({
           help={
             <p>
               Biology you found first and never collected. Every figure already includes the 5× first-footfall
-              bonus, because nobody has walked these yet.
+              bonus, because nobody else has walked these yet.
             </p>
           }
         />

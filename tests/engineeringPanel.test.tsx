@@ -4,6 +4,7 @@
  * stayed on a disabled "G4 (done)" after the roll that finished G4; a click on a material opened Inventory and the way
  * back had forgotten the module; and picking the same module again after scrolling away did not bring its panel back.
  */
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BlueprintPanel } from "../src/client/engineering/ModulesView";
 import { EngineeringScreen } from "../src/client/engineering/EngineeringScreen";
@@ -39,6 +40,41 @@ describe("the module panel follows a roll", () => {
     view.render(panel(4, 1));
     expect(grade()).toBe("5");
     expect(view.host.textContent).toContain("Rolls: G5");
+  });
+});
+
+describe("the commander's state that cannot be read", () => {
+  it("leaves the ship on screen, and is asked for again by itself", async () => {
+    vi.useFakeTimers();
+    const reply = engReply();
+    reply.state.ships["7"] = engShip(7, [engModule({ level: 3, quality: 1 })]);
+    reply.state.currentShipId = 7;
+    let up = true;
+    const calls = stubFetch((url) => {
+      if (url === "/api/engineering/data") return { body: data };
+      if (url === "/api/engineering/list") return { body: { items: [] } };
+      if (url === "/api/engineering") return up ? { body: reply } : { status: 503, body: {} };
+      return { body: {} };
+    });
+    const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    const asked = () => calls.filter((c) => c.url === "/api/engineering").length;
+    const ship = () => view.host.querySelector(".eng-modrow--ship");
+    try {
+      view.render(<EngineeringScreen rev={1} onClose={() => {}} />);
+      await wait(10);
+      expect(ship()).not.toBeNull();
+      up = false;
+      view.render(<EngineeringScreen rev={2} onClose={() => {}} />);
+      await wait(1_000);
+      expect(asked()).toBe(2);
+      expect(ship()).not.toBeNull();
+      up = true;
+      await wait(10_000);
+      // Once more, and then no longer: it was answered.
+      expect(asked()).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

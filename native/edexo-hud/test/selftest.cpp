@@ -354,6 +354,13 @@ DWORD WINAPI SlotPipeServer(void* arg) {
   return 0;
 }
 
+const D3D11_INPUT_ELEMENT_DESC kPanelElements[] = {
+    {"INSTANCEANDMODELDATAINDEX", 0, DXGI_FORMAT_R32G32_UINT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+    {"PACKEDVERTEXDATAA", 0, DXGI_FORMAT_R32G32B32A32_UINT, 1, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    {"PACKEDVERTEXDATAB", 0, DXGI_FORMAT_R32G32B32A32_UINT, 1, 16, D3D11_INPUT_PER_VERTEX_DATA, 0},
+    {"PACKEDVERTEXDATAC", 0, DXGI_FORMAT_R32G32_UINT, 1, 32, D3D11_INPUT_PER_VERTEX_DATA, 0},
+};
+
 // A panel as the game builds and draws its cockpit panels, over a target of its own (256x256, sRGB).
 struct PackedPanel {
   ID3D11Device* dev;
@@ -380,13 +387,7 @@ struct PackedPanel {
     if (!vsb || !psb) return;
     dev->CreateVertexShader(vsb->GetBufferPointer(), vsb->GetBufferSize(), nullptr, &vs);
     dev->CreatePixelShader(psb->GetBufferPointer(), psb->GetBufferSize(), nullptr, &ps);
-    const D3D11_INPUT_ELEMENT_DESC el[] = {
-        {"INSTANCEANDMODELDATAINDEX", 0, DXGI_FORMAT_R32G32_UINT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
-        {"PACKEDVERTEXDATAA", 0, DXGI_FORMAT_R32G32B32A32_UINT, 1, 0, D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"PACKEDVERTEXDATAB", 0, DXGI_FORMAT_R32G32B32A32_UINT, 1, 16, D3D11_INPUT_PER_VERTEX_DATA, 0},
-        {"PACKEDVERTEXDATAC", 0, DXGI_FORMAT_R32G32_UINT, 1, 32, D3D11_INPUT_PER_VERTEX_DATA, 0},
-    };
-    dev->CreateInputLayout(el, 4, vsb->GetBufferPointer(), vsb->GetBufferSize(), &il);
+    dev->CreateInputLayout(kPanelElements, 4, vsb->GetBufferPointer(), vsb->GetBufferSize(), &il);
     vsb->Release();
     psb->Release();
 
@@ -498,6 +499,7 @@ struct PackedPanel {
 
 #include "state_test.h"
 #include "behind_test.h"
+#include "read_test.h"
 #include "surfaces_test.h"
 
 // grow.h: panels alone, side by side and one below the other.
@@ -1089,6 +1091,15 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
 
   TwoSurfacesTest(rig, dir);
   BehindTest(rig, dir, pipeName);
+  {
+    // The same frames once more with EDEXO reading the HUD in them: they have to come out the same. Not in every frame,
+    // or the draws counted there would be ours too.
+    ReadEnd edexo;
+    InterlockedExchange(&edexo.everyMs, 150);
+    BehindTest(rig, dir, pipeName);
+    std::printf("behind, with the HUD read: %ld and %ld pictures\n", edexo.got[0], edexo.got[1]);
+    Check(edexo.got[0] > 20 && !edexo.bad, "behind: EDEXO reads the HUD all along");
+  }
 
   // the texture mode again for what follows
   const char back[] = "overlay = 1\r\nsurface = 2200x1800\r\nrect = 0.25 0.25 0.5 0.5\r\nimage = test.bmp\r\n";
@@ -1125,7 +1136,14 @@ void OtherTablesTest(HMODULE hud, PackedPanel& rig) {
                       static_cast<IUnknown*>(psb)})
     if (o) o->Release();
   for (int i = 0; i < kOtherTablesFrames; ++i) rig.Frame();
-  Check(Near(Pixel(rig.dev, rig.ctx, rig.rt, 166, 128), 0xFFFF0000), "another mod's tables over ours: the panel is drawn");
+  // the settings written just before this test are read within a second: the picture is on the panel from then on
+  UINT seen = 0;
+  for (const ULONGLONG from = GetTickCount64(); GetTickCount64() - from < kWaitMs && !Near(seen, 0xFF0000FF); Sleep(20)) {
+    rig.Frame();
+    seen = Pixel(rig.dev, rig.ctx, rig.rt, 166, 128);
+  }
+  std::printf("another mod's tables over ours: %08X\n", seen);
+  Check(Near(seen, 0xFF0000FF), "another mod's tables over ours: our picture is on the panel");
   if (auto dbg = reinterpret_cast<void(WINAPI*)(void*)>(GetProcAddress(hud, "EdexoHud_Debug"))) dbg(rig.ctx);
 }
 
@@ -1191,6 +1209,19 @@ int Count(const std::string& s, const std::string& what) {
 
 #include "giants_test.h"
 #include "guicolour_test.h"
+
+// The layout the game draws its panels with, for a draw of no corners of its own: the DLL takes no other for a panel's.
+void LikeAPanel(ID3D11Device* dev, ID3D11DeviceContext* ctx) {
+  ID3DBlob* code = Compile(kPackedVs, "vs_5_0");
+  if (!code) return;
+  ID3D11InputLayout* il = nullptr;
+  dev->CreateInputLayout(kPanelElements, 4, code->GetBufferPointer(), code->GetBufferSize(), &il);
+  code->Release();
+  ctx->IASetInputLayout(il);
+  if (il) il->Release();
+}
+
+#include "screen_test.h"
 #include "settings_test.h"
 #ifdef EDEXO_HUD_EXT
 #include "selftest_ext.h"
@@ -1417,6 +1448,8 @@ void TexFixTest(HMODULE hud, const std::wstring& dir) {
   Check(left == 0x030000FFu, "texture fix off: the game's own picture read");
   if (vs && psRead && rs) GiantsTest({dev, ctx, vs, psRead, rs}, dir);
   if (vs && rs) ColourTest({dev, ctx, vs, rs}, dir);
+  if (rs) ReadTest(dev, ctx, rs);
+  if (vs && rs) ScreenTest({dev, ctx, vs, rs}, dir);
   if (point) point->Release();
   if (ost) ost->Release();
   if (ortv) ortv->Release();
@@ -1466,6 +1499,7 @@ int wmain(int argc, wchar_t** argv) {
   wchar_t pipeName[96];
   swprintf_s(pipeName, L"\\\\.\\pipe\\edexo-hud-selftest-%lu", GetCurrentProcessId());
   SetEnvironmentVariableW(L"EDEXO_HUD_PIPE", pipeName);
+  SetEnvironmentVariableW(L"EDEXO_HUD_READ_PIPE", (std::wstring(pipeName) + L"-read").c_str());
   HANDLE pipe = CreateNamedPipeW(pipeName, PIPE_ACCESS_OUTBOUND, PIPE_TYPE_BYTE | PIPE_WAIT, 1, 1 << 20, 0, 0, nullptr);
   HANDLE server = pipe != INVALID_HANDLE_VALUE ? CreateThread(nullptr, 0, &PipeServer, pipe, 0, nullptr) : nullptr;
   HMODULE hud = LoadLibraryW(argv[2]);
@@ -1583,6 +1617,7 @@ int wmain(int argc, wchar_t** argv) {
   ctx->RSSetState(noCull);
   ctx->VSSetConstantBuffers(0, 1, &cb);
   ctx->PSSetShader(ps, nullptr, 0);
+  LikeAPanel(dev, ctx);
 
   // 11 s of "frames": a panel draw (vs1 with the panel surface at t2) and a square one (vs2), 3 ms apart.
   const ULONGLONG t0 = GetTickCount64();
@@ -1797,8 +1832,9 @@ int wmain(int argc, wchar_t** argv) {
               log.find("(REPLACED); Draw slot ours 1", next) != std::string::npos,
           "log: the draws through another mod's table were seen too");
   }
-  Check(Count(log, "panel vertex shader taken by its surface") == 3,
-        "log: the test's panel shaders taken by their surface (the plain one, and the packed one on both its devices)");
+  Check(Count(log, "panel vertex shader taken by its surface") == 4,
+        "log: the test's panel shaders taken by their surface (the plain one, the screen test's, and the packed one on both its devices)");
+  Check(log.find("slot 1 on the screen (320x180): 64 px wide at 256, 18") != std::string::npos, "log: where the screen has a slot");
   Check(log.find("panel draw (start 0, base 3) learned: 1 quads") != std::string::npos &&
             log.find("placed on the panel quad u 0.000..1.000 v 0.000..1.000") != std::string::npos,
         "log: place = panel learned the packed panel and placed the picture on it");
@@ -1835,7 +1871,7 @@ int wmain(int argc, wchar_t** argv) {
         "log: drawn into a copy of the 2200x1800 surface");
   Check(log.find("panel draws with the picture") != std::string::npos, "log: the summary counts the picture's draws");
   Check(log.find("geometry #1: surface 2200x1800 at t2; Draw count 3") != std::string::npos &&
-            log.find("no input layout (vertices made in the shader)") != std::string::npos &&
+            log.find("[PACKEDVERTEXDATAC0 fmt 17 slot 1") != std::string::npos &&
             log.find("vs cb0: 256 bytes") != std::string::npos && log.find("geometry #25:") == std::string::npos,
         "dump: the panel draws' geometry logged (24 a round)");
   Check(log.find("saved surface 2200x1800 (ok)") != std::string::npos &&

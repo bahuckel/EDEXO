@@ -39,6 +39,8 @@ export type ColonizeHudDTO = {
     fromShipLy?: number | null;
     here: boolean;
     buys: ColonizeHudBuy[];
+    /** What the trip fetches from the commander's own carriers, as far as it is still there. */
+    fromCarrier?: ColonizeHudLine[];
     deliverTo: string[];
   } | null;
   /**

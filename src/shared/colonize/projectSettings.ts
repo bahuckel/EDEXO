@@ -7,6 +7,7 @@
  * One plan still serves every active site (a trip can deliver to two), so it runs under the strictest rules of them
  * all: any seller it picks is fine for every site a trip may unload at.
  */
+import { typedNumber } from "../typedNumber";
 import type { MinLandingPad } from "./stationFilter";
 
 export type SiteRules = {
@@ -33,7 +34,7 @@ function parseRules(raw: unknown): SiteRules | undefined {
   const r = raw as Record<string, unknown>;
   const out: SiteRules = {};
   if (typeof r.minLandingPad === "string" && PADS.has(r.minLandingPad)) out.minLandingPad = r.minLandingPad as MinLandingPad;
-  if (typeof r.maxDistanceLy === "string") out.maxDistanceLy = r.maxDistanceLy.replace(/[^\d.]/g, "");
+  if (typeof r.maxDistanceLy === "string") out.maxDistanceLy = r.maxDistanceLy.replace(/[^\d.,]/g, "");
   if (typeof r.showPlanetary === "boolean") out.showPlanetary = r.showPlanetary;
   if (typeof r.excludeFleetCarriers === "boolean") out.excludeFleetCarriers = r.excludeFleetCarriers;
   return Object.keys(out).length ? out : undefined;
@@ -84,9 +85,9 @@ export function strictestRules<T extends RuleSet>(
     if (!r) continue;
     const before = out;
     if (r.minLandingPad && PAD_RANK[r.minLandingPad] > PAD_RANK[out.minLandingPad]) out = { ...out, minLandingPad: r.minLandingPad };
-    const ly = Number(r.maxDistanceLy);
-    const cur = Number(out.maxDistanceLy);
-    if (r.maxDistanceLy && ly > 0 && (!out.maxDistanceLy || !(cur > 0) || ly < cur)) out = { ...out, maxDistanceLy: r.maxDistanceLy };
+    const ly = typedNumber(r.maxDistanceLy ?? "") ?? 0;
+    const cur = typedNumber(out.maxDistanceLy) ?? 0;
+    if (r.maxDistanceLy && ly > 0 && (!(cur > 0) || ly < cur)) out = { ...out, maxDistanceLy: r.maxDistanceLy };
     if (r.showPlanetary === false && out.showPlanetary) out = { ...out, showPlanetary: false };
     if (r.excludeFleetCarriers === true && !out.excludeFleetCarriers) out = { ...out, excludeFleetCarriers: true };
     if (out !== before) stricterFor.push(s.label);

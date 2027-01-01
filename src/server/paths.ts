@@ -79,15 +79,16 @@ export function commanderFolderName(fid: string): string {
 }
 
 /**
- * What lives in a commander's folder (1.3.1), by name in the app data folder before then: moved into the folder of
- * the commander a first 1.3.1 start picks (commanderMigration.ts). Every name here is built on
- * {@link resolveCommanderDataDir}.
+ * What lives in a commander's folder (1.3.1), by name: the same names lie at the top of the app data folder from
+ * before then, and from a start that found no journals, and are moved from there (commanderMigration.ts). Every file
+ * built on {@link resolveCommanderDataDir} belongs here, or what such a start saved in it is never seen again.
  */
 export const PER_COMMANDER_ENTRIES = [
   "colonize",
   ".edexo-cache",
   "edexo-compare-edsm-key.json",
   "edexo-edsm-uploaded.json",
+  "edexo-api-waiting.json",
   "edexo-foot-scanned.json",
   "edexo-surface-marks.json",
   "edexo-organic-sample-session.json",
@@ -100,6 +101,15 @@ export const PER_COMMANDER_ENTRIES = [
   "edexo-bookmarks.json",
   "edexo-boxels.json",
   "edexo-boxel-lookups.json",
+  "edexo-compare-inara-key.json",
+  "edexo-eye-height.json",
+  "edexo-spansh-routes.json",
+  "edexo-manual-sold.json",
+  "edexo-eddn-finds.json",
+  "edexo-eddn-collector.json",
+  "edexo-neutron-live.log",
+  "edexo-scan-locate.jsonl",
+  "engineering-list.json",
 ] as const;
 
 /**
@@ -153,6 +163,11 @@ export function resolveInaraCredentialsPath(): string {
  */
 export function resolveEdsmUploadLedgerPath(): string {
   return join(resolveCommanderDataDir(), "edexo-edsm-uploaded.json");
+}
+
+/** What still waited for EDEXO-API when EDEXO closed (edexoApiUploader.ts): no commander's name in it, and gone once sent. */
+export function resolveEdexoApiWaitingPath(): string {
+  return join(resolveCommanderDataDir(), "edexo-api-waiting.json");
 }
 
 /**

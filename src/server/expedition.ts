@@ -472,7 +472,7 @@ export const CANDIDATE_NAMES_MAX = 500;
 /**
  * A boxel's systems nobody has logged, in two parts (owner 2026-12-04: "a boxel with less than 200 systems will always
  * show systems that do not exist"). A boxel's systems are numbered 0 .. N-1 with no hole, so every number below the
- * highest one known exists: `sure` lists those nobody logged (a nebula can take a number too: `notSystems`). Past the
+ * highest one known exists: `sure` lists those nobody logged (a nebula or a catalogue star can take a number too: `notSystems`). Past the
  * highest known number nothing says how far the boxel goes: `maybe` runs from there to the tables' estimate, and may
  * not exist. Each part at most CANDIDATE_NAMES_MAX names, with its whole count.
  */

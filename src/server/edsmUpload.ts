@@ -106,15 +106,33 @@ export class EdsmTransientTracker {
     gameVersion: null,
     gameBuild: null,
   };
+  private crew = false;
 
   snapshot(): EdsmTransientState {
     return { ...this.state };
+  }
+
+  /** Goes on from where another one is. */
+  follow(other: EdsmTransientTracker): void {
+    this.state = { ...other.state };
+    this.crew = other.crew;
+  }
+
+  /**
+   * Whether the line is of another commander's ship, where this one is crew: EDSM would take its jumps for this
+   * commander's own. Asked after {@link observe}.
+   */
+  aboardAnother(line: JournalLine): boolean {
+    return this.crew || line.Multicrew === true;
   }
 
   /** Feed every line, including the discarded ones — position comes from events EDSM does not want. */
   observe(line: JournalLine): void {
     const l = line as unknown as Record<string, unknown>;
     const event = typeof l.event === "string" ? l.event : "";
+
+    if (event === "JoinACrew") this.crew = true;
+    else if (event === "QuitACrew" || event === "LoadGame" || (event === "Fileheader" && !(Number(l.part) > 1))) this.crew = false;
 
     if (event === "Fileheader") {
       // The game's own version, which EDSM uses to interpret events whose shape changed between
@@ -125,6 +143,8 @@ export class EdsmTransientTracker {
       if (typeof b === "string" && b.trim()) this.state.gameBuild = b.trim();
       return;
     }
+    // Where the other ship goes is not where this commander's is.
+    if (this.aboardAnother(line)) return;
 
     if (event === "Location" || event === "FSDJump" || event === "CarrierJump") {
       const name = l.StarSystem;

@@ -3,6 +3,7 @@ import type { BoxelPreviewDTO, BoxelPreviewSystemDTO } from "@shared/dto/boxelPr
 import { fmtPct } from "@shared/format";
 import type { ReactNode } from "react";
 import { lookupSourceName } from "@shared/lookupSource";
+import { catalogueStarsTitle } from "../boxel/catalogueStars";
 import { starTypeLabel, starTypeShort } from "@shared/starTypeNames";
 import { SystemBookmarkButton } from "../BookmarkButton";
 import { CopySystemButton } from "../CopySystemButton";
@@ -81,6 +82,7 @@ export function BoxelSection({ boxel }: { boxel: BoxelPreviewState }) {
           <p className="g3d-panel__meta">
             Numbers 0 to {d.end.toLocaleString("en-US")}, mass code {d.massCode}, {d.cubeLy.toLocaleString("en-US")} ly across
             {d.unplaced ? ` · ${d.unplaced.toLocaleString("en-US")} without a known place, not drawn` : ""}
+            {d.catalogue ? <span title={catalogueStarsTitle(d.catalogue)}> · {d.catalogue.toLocaleString("en-US")} {d.catalogue === 1 ? "catalogue star" : "catalogue stars"} left out</span> : null}
           </p>
           {stars.known ? <p className="g3d-panel__meta">Main stars recorded: {stars.known}</p> : null}
           {stars.predicted ? <p className="g3d-panel__meta">Main stars predicted: {stars.predicted}</p> : null}

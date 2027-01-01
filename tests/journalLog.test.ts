@@ -199,6 +199,10 @@ describe("the session log's journal list", () => {
       // A search applies to the live lines too.
       appendFileSync(path.join(d3, "Journal.2026-12-12T110000.01.log"), L("2026-12-12T11:00:01Z", "FSDJump", { StarSystem: "Gamma" }) + "\n" + L("2026-12-12T11:00:02Z", "FSDJump", { StarSystem: "Delta" }) + "\n");
       expect(readJournalLogNewer(d3, b.head!, "gamma").rows.map((r) => r.text)).toEqual(["Gamma"]);
+      // A new login is told, also when the search leaves its row out.
+      expect(readJournalLogNewer(d3, b.head!)).not.toHaveProperty("login");
+      appendFileSync(path.join(d3, "Journal.2026-12-12T110000.01.log"), L("2026-12-12T11:00:03Z", "LoadGame", {}) + "\n");
+      expect(readJournalLogNewer(d3, b.head!, "gamma")).toMatchObject({ login: true, rows: [{ text: "Gamma" }] });
       // The file of the head is gone: start again.
       const gone = Buffer.from(JSON.stringify({ f: "Journal.2026-12-01T000000.01.log", i: 3 })).toString("base64url");
       expect(readJournalLogNewer(d3, gone).reset).toBe(true);
@@ -310,6 +314,35 @@ describe("the session log's journal list", () => {
       expect(all).toMatchObject({ systems: 3, jumps: 5 });
     } finally {
       rmSync(d4, { recursive: true, force: true });
+    }
+  });
+
+  it("counts a first footfall once, in the period of the first step, not again when he comes back", async () => {
+    const d5 = mkdtempSync(path.join(tmpdir(), "edexo-jlog5-"));
+    try {
+      const scan = (at: string, body: number) => L(at, "Scan", { BodyName: `Beta ${body}`, BodyID: body, SystemAddress: 2, Landable: true, WasFootfalled: false });
+      const step = (at: string, body: number) => L(at, "Disembark", { Body: `Beta ${body}`, BodyID: body, SystemAddress: 2, OnPlanet: true, OnStation: false });
+      const plant = (at: string) => L(at, "ScanOrganic", { ScanType: "Analyse", Species: "$Codex_Ent_A;", Variant_Localised: "Bacterium A - Teal", SystemAddress: 2, Body: 1 });
+      const jump = (at: string) => L(at, "FSDJump", { StarSystem: "Alpha", SystemAddress: 1 });
+      const day = (d: number, lines: string[]) => writeFileSync(path.join(d5, `Journal.2026-12-${d}T100000.01.log`), lines.join("\n") + "\n");
+      day(10, [scan("2026-12-10T10:00:00Z", 1), scan("2026-12-10T10:01:00Z", 2), step("2026-12-10T10:10:00Z", 1)]);
+      day(11, [jump("2026-12-11T10:00:00Z")]);
+      day(12, [jump("2026-12-12T10:00:00Z")]);
+      // Body 1 again, two sessions later, with a plant of it; body 2 for the first time.
+      day(13, [step("2026-12-13T10:00:00Z", 1), plant("2026-12-13T10:05:00Z"), step("2026-12-13T10:20:00Z", 2), step("2026-12-13T12:00:00Z", 2)]);
+      const deps = { firstFootfall: (k: string) => k === "2:1" || k === "2:2", price: () => 1000 };
+      const of = async (from: string | null, to: string | null = null) => (await readJournalStats(d5, { from, to }, deps)).firstFootfalls;
+      expect(await of("2026-12-13T00:00:00Z")).toBe(1);
+      expect(await of("2026-12-10T00:00:00Z", "2026-12-10T23:59:59Z")).toBe(1);
+      expect(await of(null)).toBe(2);
+      // A period that begins between the two steps of one file, and one right after the first step's file.
+      expect(await of("2026-12-13T11:00:00Z")).toBe(0);
+      day(11, [step("2026-12-11T10:00:00Z", 1)]);
+      expect(await of("2026-12-11T00:00:00Z", "2026-12-11T23:59:59Z")).toBe(0);
+      // The plant there still pays five times: the first footfall is the commander's.
+      expect((await readJournalStats(d5, { from: "2026-12-13T00:00:00Z", to: null }, deps)).analysedValue).toBe(5000);
+    } finally {
+      rmSync(d5, { recursive: true, force: true });
     }
   });
 });

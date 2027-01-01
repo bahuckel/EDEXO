@@ -94,6 +94,8 @@ export function createNeutronFuelWatch(
     const pos = deps.neutronLive.position(deps.shipHere());
     if (!pos) return;
     const { nowT, perJumpT } = deps.fuel();
+    // The HUD asked for this scoop and promised a re-plot after it: done whatever the route had planned here.
+    if (pos.noFuelWay && nowT != null) return replan("refuelled", nowT);
     if (pos.onStop) {
       if (!check(nowT, pos.hop.fuelLeave, perJumpT)) checkReach(nowT, pos.hop, pos.next);
       return;

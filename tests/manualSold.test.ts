@@ -238,7 +238,7 @@ describe("the routes", () => {
     st = seeded();
     const app = express();
     app.use(express.json());
-    registerDiscoveriesRoutes(app, { getJournalStore: () => st, scheduleBroadcast: () => void broadcasts++ } as never, {} as never);
+    registerDiscoveriesRoutes(app, { getJournalStore: () => st, scheduleBroadcast: () => void broadcasts++ } as never, { watchTopic: () => {} } as never);
     ({ server, base } = await listenLocal(app));
   });
   afterAll(async () => {

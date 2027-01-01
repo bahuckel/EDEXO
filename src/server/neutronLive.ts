@@ -119,8 +119,11 @@ export interface NeutronLive {
    * the next route, re-plot or stop reached.
    */
   setNoFuelWay(on: boolean): void;
-  /** The stop reached last, the one after, and whether the ship is in that stop's system; null with no route. */
-  position(here: Here): { at: number; hop: LiveHop; next: LiveHop | null; onStop: boolean } | null;
+  /**
+   * The stop reached last, the one after, whether the ship is in that stop's system, and whether the HUD says to scoop
+   * ({@link setNoFuelWay}); null with no route.
+   */
+  position(here: Here): { at: number; hop: LiveHop; next: LiveHop | null; onStop: boolean; noFuelWay?: boolean } | null;
   /** Bumped with every new route, for the galaxy map to draw the new one. */
   version(): number;
   /** Ends the route; `why` goes to the log (who stopped it). */
@@ -398,6 +401,8 @@ export function createNeutronLive(opts: {
           at = i;
           break;
         }
+      // The same system again right after it is no stop to fly to: the ship is there.
+      while (at < hops.length - 2 && sameSystem(hops[at + 1]!, here)) at++;
       st = {
         hops,
         at,
@@ -523,7 +528,7 @@ export function createNeutronLive(opts: {
     position(here) {
       if (!st) return null;
       const hop = st.hops[st.at]!;
-      return { at: st.at, hop, next: st.hops[st.at + 1] ?? null, onStop: sameSystem(hop, here) };
+      return { at: st.at, hop, next: st.hops[st.at + 1] ?? null, onStop: sameSystem(hop, here), noFuelWay };
     },
     version: () => version,
     stop(why) {

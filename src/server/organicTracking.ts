@@ -33,6 +33,12 @@ export function nextOrganicProgressCount(prev: number, line: JournalLine): numbe
   return null;
 }
 
+/**
+ * The events that end a sampling run wherever it stood: the ship leaves the planet, or the commander dies. What they do
+ * to the run is in gameStateEventsTravel.ts (`leaveBody`) and gameStateEventsOrganic.ts (`onDied`).
+ */
+export const ENDS_ORGANIC_RUN: ReadonlySet<string> = new Set(["SupercruiseEntry", "StartJump", "FSDJump", "CarrierJump", "Died"]);
+
 export function displayLabelFromOrganicLine(line: JournalLine): string {
   const vl = typeof line.Variant_Localised === "string" ? line.Variant_Localised.trim() : "";
   if (vl) return vl;

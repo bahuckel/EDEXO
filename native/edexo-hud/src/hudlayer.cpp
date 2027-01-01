@@ -12,6 +12,7 @@
 #include "log.h"
 #include "overlay.h"
 #include "overlay_vs.h"  // kOverlayVs
+#include "passstate.h"
 
 bool g_hudLayerOpen = false;
 bool g_hudOnce = false;
@@ -259,84 +260,26 @@ bool EnsureOver(ID3D11DeviceContext* c) {
   return ok;
 }
 
-// Every piece of state LayOver touches, but the target and the blending, which are known.
-struct Kept {
-  ID3D11InputLayout* il = nullptr;
-  D3D11_PRIMITIVE_TOPOLOGY topo = D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED;
-  ID3D11VertexShader* vs = nullptr;
-  ID3D11HullShader* hs = nullptr;
-  ID3D11DomainShader* ds = nullptr;
-  ID3D11GeometryShader* gs = nullptr;
-  ID3D11PixelShader* ps = nullptr;
-  ID3D11ShaderResourceView* srv = nullptr;
-  UINT views = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-  D3D11_VIEWPORT view[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {};
-  ID3D11RasterizerState* rs = nullptr;
-  ID3D11DepthStencilView* dsv = nullptr;
-  ID3D11DepthStencilState* depth = nullptr;
-  UINT ref = 0;
-  ID3D11Predicate* only = nullptr;  // the game draws the next things only if something was seen: not this
-  BOOL onlyIf = FALSE;
-};
-
 // Once: what the layer holds goes over the game's target, which is bound again with the game's blending.
 void LayOver(ID3D11DeviceContext* c) {
   g_hudOnce = g_hudMisfit = false;
   const bool busy = g_overlayBusy;
   g_overlayBusy = true;
-  Kept k;
-  UINT n = 0;
-  c->IAGetInputLayout(&k.il);
-  c->IAGetPrimitiveTopology(&k.topo);
-  c->VSGetShader(&k.vs, nullptr, &n);
-  n = 0;
-  c->HSGetShader(&k.hs, nullptr, &n);
-  n = 0;
-  c->DSGetShader(&k.ds, nullptr, &n);
-  n = 0;
-  c->GSGetShader(&k.gs, nullptr, &n);
-  n = 0;
-  c->PSGetShader(&k.ps, nullptr, &n);
-  c->PSGetShaderResources(0, 1, &k.srv);
-  c->RSGetViewports(&k.views, k.view);
-  c->RSGetState(&k.rs);
-  c->OMGetRenderTargets(0, nullptr, &k.dsv);
-  c->OMGetDepthStencilState(&k.depth, &k.ref);
-  c->GetPredication(&k.only, &k.onlyIf);
+  PassState kept;
+  kept.Keep(c);
+  ID3D11DepthStencilView* dsv = nullptr;
+  c->OMGetRenderTargets(0, nullptr, &dsv);
 
-  const D3D11_VIEWPORT all{0, 0, static_cast<float>(r_w), static_cast<float>(r_h), 0, 1};
-  if (k.only) c->SetPredication(nullptr, FALSE);
   c->OMSetRenderTargets(1, &r_real, nullptr);
   c->OMSetBlendState(r_overBlend, nullptr, 0xFFFFFFFF);
-  c->OMSetDepthStencilState(r_overDepth, 0);
-  c->IASetInputLayout(nullptr);
-  c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-  c->VSSetShader(r_overVs, nullptr, 0);
-  c->HSSetShader(nullptr, nullptr, 0);
-  c->DSSetShader(nullptr, nullptr, 0);
-  c->GSSetShader(nullptr, nullptr, 0);
-  c->PSSetShader(r_overPs, nullptr, 0);
+  PassState::Corners(c, r_overVs, r_overPs, r_overRs, r_overDepth, r_w, r_h);
   c->PSSetShaderResources(0, 1, &r_srv);
-  c->RSSetViewports(1, &all);
-  c->RSSetState(r_overRs);
   c->Draw(4, 0);
 
-  c->PSSetShaderResources(0, 1, &k.srv);
-  c->PSSetShader(k.ps, nullptr, 0);
-  c->GSSetShader(k.gs, nullptr, 0);
-  c->DSSetShader(k.ds, nullptr, 0);
-  c->HSSetShader(k.hs, nullptr, 0);
-  c->VSSetShader(k.vs, nullptr, 0);
-  c->IASetPrimitiveTopology(k.topo);
-  c->IASetInputLayout(k.il);
-  c->RSSetViewports(k.views, k.view);
-  c->RSSetState(k.rs);
-  c->OMSetRenderTargets(1, &r_real, k.dsv);
+  kept.PutBack(c);
+  c->OMSetRenderTargets(1, &r_real, dsv);
   c->OMSetBlendState(r_game.state, r_game.factor, r_game.mask);
-  c->OMSetDepthStencilState(k.depth, k.ref);
-  if (k.only) c->SetPredication(k.only, k.onlyIf);
-  for (IUnknown* u : std::initializer_list<IUnknown*>{k.il, k.vs, k.hs, k.ds, k.gs, k.ps, k.srv, k.rs, k.dsv, k.depth, k.only})
-    if (u) u->Release();
+  Rel(dsv);
   g_overlayBusy = busy;
 }
 

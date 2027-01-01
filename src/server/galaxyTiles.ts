@@ -40,7 +40,7 @@ export const CELLS_MAGIC = "EDXCEL01";
 export const TILE_MAGIC = "EDXTIL01";
 
 /** Cell coordinates packed into one integer: each axis offset by 512 into 10 bits. */
-const packCell = (cx: number, cy: number, cz: number) => ((cx + 512) * 1024 + (cy + 512)) * 1024 + (cz + 512);
+export const packCell = (cx: number, cy: number, cz: number) => ((cx + 512) * 1024 + (cy + 512)) * 1024 + (cz + 512);
 const unpackCell = (id: number): CellCoord => ({
   cx: Math.floor(id / 1048576) - 512,
   cy: (Math.floor(id / 1024) % 1024) - 512,

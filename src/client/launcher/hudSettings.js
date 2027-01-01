@@ -11,6 +11,7 @@ import { GAME_THEME, GAME_THEME_LABEL } from "../../shared/appThemes";
 import { askGameColour } from "../gameColour";
 import { HUD_MERGED, HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH, HUD_SECTION_ORDER, activeSections, hudMergeOn, hudPaths, hudPhoneSections, inHudQueue, pickOverlay, refreshPhoneSections, showSections } from "./hudOverlays.js";
 import { drawCardList } from "./cardList.js";
+import { followHudReader } from "./hudReadNow.js";
 
 /*
   A caught error leaves a counted warning (review 2026-11-10 E6: the empty catches clustered here). Once per place,
@@ -64,6 +65,7 @@ var HUD_BOXES = [
   { id: "hudRadarAlways", ls: "edexoHudRadarAlways", key: "radarAlways", def: false },
   { id: "hudPitchReader", ls: "edexoHudPitchReader", key: "pitchReader", def: false },
   { id: "hudDistanceReader", ls: "edexoHudDistanceReader", key: "distanceReader", def: false },
+  { id: "hudDllReader", ls: "edexoHudDllReader", key: "dllReader", def: false },
   { id: "hudCzNeeds", ls: "edexoHudCzNeeds", key: "czNeeds", def: true },
   { id: "hudCzSites", ls: "edexoHudCzSites", key: "czSites", def: true },
   { id: "hudCzFinished", ls: "edexoHudCzFinished", key: "czFinished", def: false },
@@ -443,12 +445,9 @@ function setHudMoving(on) {
 const hudVisShow = /** @type {HTMLButtonElement} */ (document.getElementById("hudVisShow"));
 const hudVisHide = /** @type {HTMLButtonElement} */ (document.getElementById("hudVisHide"));
 const hudVisSummary = /** @type {HTMLElement} */ (document.getElementById("hudVisSummary"));
-/** A suit's profile is in use: Show / Hide is the one for on foot. */
-var hudVisOnFoot = false;
-/** @param {any} v  `{ hidden, onFoot, count, gameAway, focusAway, moving }` (main.cjs edexo:hud-visibility) */
+/** @param {any} v  `{ hidden, count, gameAway, focusAway, moving }` (main.cjs edexo:hud-visibility) */
 function renderHudVisibility(v) {
   var hidden = !!(v && v.hidden);
-  if (v && typeof v.onFoot === "boolean") hudVisOnFoot = v.onFoot;
   if (hudVisShow) hudVisShow.setAttribute("aria-pressed", hidden ? "false" : "true");
   if (hudVisHide) hudVisHide.setAttribute("aria-pressed", hidden ? "true" : "false");
   if (v && typeof v.moving === "boolean") renderFreeMove(hudFree && hudFree.checked, v.moving);
@@ -456,7 +455,6 @@ function renderHudVisibility(v) {
     var n = v && typeof v.count === "number" ? v.count : null;
     hudVisSummary.textContent =
       (hidden ? "HUDs are hidden" : v && v.gameAway ? "HUDs wait for Elite" : v && v.focusAway ? "HUDs wait for Elite in front" : "HUDs are shown") +
-      (hudVisOnFoot ? " on foot" : "") +
       (n === 0 ? " (none open)" : n ? " (" + n + " open)" : "");
   }
 }
@@ -483,6 +481,7 @@ export async function loadHudSettingsIntoModal() {
     var box = /** @type {HTMLInputElement | null} */ (document.getElementById(p.id));
     if (box) box.checked = readHudBox(p);
   });
+  followHudReader();
   if (hudTilt) hudTilt.value = (function () { try { var v = parseFloat(localStorage.getItem(LS_HUD_TILT) || "15"); return String(isFinite(v) ? v : 15); } catch (e) { return "15"; } })();
   if (hudTiltMode) hudTiltMode.value = (function () { try { return localStorage.getItem(LS_HUD_TILT_MODE) === "slant" ? "slant" : "turn"; } catch (e) { return "turn"; } })();
   if (hudSlant) hudSlant.value = (function () { try { var v = parseFloat(localStorage.getItem(LS_HUD_SLANT) || "6"); return String(isFinite(v) ? v : 6); } catch (e) { return "6"; } })();

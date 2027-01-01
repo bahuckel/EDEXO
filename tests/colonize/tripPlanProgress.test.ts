@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { syncTripLineCompletions, tripBuyLineId } from "../../src/shared/colonize/tripPlanProgress";
+import { parseTripPlanSnapshot, syncTripLineCompletions, tripBuyLineId, tripBuyProgress } from "../../src/shared/colonize/tripPlanProgress";
 import type { TripPlanSnapshot } from "../../src/shared/colonize/tripPlanProgress";
 import type { HaulTrip, LogisticsPlan, TripStop } from "../../src/shared/colonize/logisticsPlanner";
 import type { DepotSnapshot } from "../../src/shared/colonize/types";
@@ -123,5 +123,41 @@ describe("syncTripLineCompletions", () => {
 
     // Those 100 t are spoken for by trip 1, so trip 2 must not claim them as well.
     expect(completed).not.toContain(tripBuyLineId(2, 1, "steel"));
+  });
+});
+
+describe("cargo that was there when the plan was made", () => {
+  // 30 t aboard: trip 1 buys 70 and brings 100, trip 2 buys and brings 100.
+  const first: HaulTrip = { ...trip(1, 100), stops: [buyStop(1, 70), deliverStop(2, 100)], aboardTons: 30 };
+  const made = (startCargo?: Record<string, number>): TripPlanSnapshot => {
+    const s = snapshot([first, trip(2, 100)]);
+    return { ...s, plan: { ...s.plan, startCargo } };
+  };
+  const have = (snap: TripPlanSnapshot, delivered: number, aboard: number) => {
+    const p = tripBuyProgress(snap, [depot(delivered)], new Map([["steel", aboard]]));
+    return [p.trip?.tripNumber ?? null, ...p.haveByLineId.values()];
+  };
+
+  it("is no purchase of the trip: the bar starts empty and fills with what is bought", () => {
+    const snap = made({ steel: 30 });
+    expect(have(snap, 0, 30)).toEqual([1, 0]);
+    expect(have(snap, 0, 80)).toEqual([1, 50]);
+    expect(have(snap, 0, 100)).toEqual([1, 70]);
+    expect(syncTripLineCompletions(snap, [depot()], new Map([["steel", 99]]))).toEqual([]);
+    expect(syncTripLineCompletions(snap, [depot()], new Map([["steel", 100]]))).toEqual([tripBuyLineId(1, 1, "steel")]);
+  });
+
+  it("stays bought while the site takes only part of it, and is gone once it has it all", () => {
+    const snap = made({ steel: 30 });
+    expect(have(snap, 40, 60)).toEqual([1, 70]);
+    expect(have(snap, 100, 0)).toEqual([2, 0]);
+    expect(have(snap, 100, 25)).toEqual([2, 25]);
+  });
+
+  it("a plan saved before this was kept still loads, as one made with an empty hold", () => {
+    const old = parseTripPlanSnapshot(JSON.stringify(snapshot([trip(1, 100), trip(2, 100)])))!;
+    expect(old.plan.trips).toHaveLength(2);
+    expect(have(old, 0, 30)).toEqual([1, 30]);
+    expect(have(old, 100, 30)).toEqual([2, 30]);
   });
 });

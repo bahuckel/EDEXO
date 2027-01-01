@@ -30,6 +30,13 @@ describe("strictestRules", () => {
     });
     expect(strictestRules({ ...base, maxDistanceLy: "" }, [{ label: "A", rules: { maxDistanceLy: "30" } }]).rules.maxDistanceLy).toBe("30");
   });
+  it("reads a decimal comma in either distance", () => {
+    const tighter = (plan: string, own: string) =>
+      strictestRules({ ...base, maxDistanceLy: plan }, [{ label: "A", rules: { maxDistanceLy: own } }]).stricterFor.length > 0;
+    expect(tighter("40", "12,5")).toBe(true);
+    expect(tighter("12,5", "40")).toBe(false);
+    expect(parseProjectSettings({ "1": { rules: { maxDistanceLy: "12,5" } } })).toEqual({ "1": { rules: { maxDistanceLy: "12,5" } } });
+  });
 });
 
 describe("storing", () => {

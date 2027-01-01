@@ -14,6 +14,7 @@ import {
   emptyCarrierStock,
   type CarrierStock,
 } from "../../shared/colonize/carrierStock";
+import type { Purchase } from "../../shared/colonize/creditsByWeek";
 import type { ConstructionDepotRef } from "../../shared/colonize/constructionDepot";
 import { isConstructionDepotStation } from "../../shared/colonize/constructionDepot";
 import type { DockMarketBrief, LiveDockedInfo, ShipCargoLine, WingRosterEntry } from "../../shared/colonize/types";
@@ -92,6 +93,11 @@ function inventoryToMap(inv: unknown): Map<string, ShipCargoLine> {
 export type JournalState = {
   depots: Record<string, DepotInternal>;
   journalShops: Map<string, JournalShopRecord>;
+  /**
+   * What was bought at shops since forgotten (Sources › Forget). Only for "Spent": the delivery ledger still needs the
+   * price the cargo was bought at, whether or not the commander wants to see the shop again.
+   */
+  pastPurchases: Purchase[];
   lineCtx: LineCtx;
   liveDocked: LiveDockedInfo;
   lastDockedEconomy: string | null;
@@ -130,6 +136,7 @@ export function createJournalState(): JournalState {
   return {
     depots: {},
     journalShops: new Map(),
+    pastPurchases: [],
     lineCtx: { starSystem: null, systemAddress: null },
     liveDocked: null,
     lastDockedEconomy: null,
@@ -283,6 +290,11 @@ export function applyJournalObject(state: JournalState, j: Record<string, unknow
       ctx.systemAddress = j.SystemAddress;
       changed = true;
     }
+  }
+  // Docked at a carrier that jumps: still docked there, in another system. No `Docked` follows.
+  if (ev === "CarrierJump" && state.liveDocked && typeof j.StarSystem === "string" && state.liveDocked.starSystem !== j.StarSystem) {
+    state.liveDocked = { ...state.liveDocked, starSystem: j.StarSystem };
+    changed = true;
   }
   if (ev === "Undocked") {
     if (state.dockedCarrierId != null) {

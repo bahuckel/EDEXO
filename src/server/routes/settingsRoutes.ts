@@ -124,10 +124,10 @@ export function registerSettingsRoutes(
   /** The order picked under "BODY", and what its "Scan route" is planned with. */
   app.post("/api/settings/body-sort", (req, res) => {
     if (typeof opts.setBodySort !== "function") return void res.status(501).json({ ok: false, error: "Not available" });
-    const { mode, route } = (req.body ?? {}) as { mode?: unknown; route?: unknown };
+    const { mode, route, ifUnset } = (req.body ?? {}) as { mode?: unknown; route?: unknown; ifUnset?: unknown };
     if ((mode !== undefined && !parseBodySort(mode)) || (route !== undefined && (!route || typeof route !== "object" || Array.isArray(route))))
       return void res.status(400).json({ ok: false, error: "JSON body: { mode?: an order, route?: the Scan route's settings }." });
-    if (opts.setBodySort({ mode, route })) opts.scheduleBroadcast?.();
+    if (opts.setBodySort({ mode, route, ifUnset: ifUnset === true })) opts.scheduleBroadcast?.();
     res.json({ ok: true });
   });
 

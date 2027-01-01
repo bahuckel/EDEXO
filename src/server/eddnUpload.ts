@@ -144,7 +144,9 @@ export function observeEddnLine(state: EddnSessionState, line: JournalLine): voi
     case "Fileheader":
       state.gameversion = typeof e.gameversion === "string" ? e.gameversion : null;
       state.gamebuild = typeof e.build === "string" ? e.build : null;
-      // A new file is a new session: nothing about the old one's location can be trusted.
+      // A long session goes on in a second file: the ship is where it was.
+      if ((int(e.part) ?? 1) > 1) return;
+      // A new session: nothing about the old one's location can be trusted.
       state.system = null;
       state.journalBody = null;
       delete state.horizons;

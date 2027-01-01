@@ -2,13 +2,18 @@
  * Rare colours (1.2.19, plan F2): systems each colour variant has been logged in, from EDAstro's codex
  * (data/codex/variant-region-systems.json), the [RARE] mark and the notice.
  */
-import { describe, expect, it } from "vitest";
+import type { Server } from "node:http";
+import express from "express";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { codexVariantId } from "../src/server/codexFirst.js";
+import { codexMapRegions } from "../src/server/codexMap.js";
 import { codexRegionGaps, colourRarity, nearestInRegion } from "../src/server/codexVariantCounts.js";
 import { RARE_COLOUR_MAX_SYSTEMS } from "../src/shared/rareColour.js";
 import { createNoticesService } from "../src/server/notices.js";
+import { registerDiscoveriesRoutes } from "../src/server/routes/discoveriesRoutes.js";
 import { rareColourOf, rareColourTitle } from "../src/client/codexMark.js";
-import type { SpeciesMatch } from "../src/shared/types.js";
+import type { CodexGapsDTO, SpeciesMatch } from "../src/shared/types.js";
+import { listenLocal } from "./helpers/listenLocal.js";
 
 const root = process.cwd();
 
@@ -90,6 +95,44 @@ describe("codex gaps by region", () => {
     expect(withGrey.logged).toBe(1);
     expect(withGrey.gaps.some((g) => g.key === "codex_ent_aleoids_01_w")).toBe(false);
     expect(codexRegionGaps(root, new Set(), "Nowhere Special", names)).toBeNull();
+  });
+
+  describe("as the Codex drawer asks for it", () => {
+    let server: Server;
+    let base: string;
+    const logged = new Set<string>();
+    beforeAll(async () => {
+      const app = express();
+      registerDiscoveriesRoutes(app, { getCodexMapLogged: () => logged } as never, { watchTopic: () => {} } as never);
+      ({ server, base } = await listenLocal(app));
+    });
+    afterAll(() => new Promise<void>((r) => server.close(() => r())));
+    afterEach(() => logged.clear());
+    const ask = async (region: string) => (await (await fetch(`${base}/api/codex/gaps?region=${encodeURIComponent(region)}`)).json()) as CodexGapsDTO;
+
+    it("names every entry of every region, and counts only what it can name", async () => {
+      const seen = new Map<string, string>();
+      for (const region of codexMapRegions(root, logged).regions.map((r) => r.name)) {
+        const all = await ask(region);
+        expect(all.gaps.length, region).toBe(all.known);
+        for (const g of all.gaps) seen.set(g.key, g.name);
+      }
+      expect([...seen.values()].filter((n) => /codex_ent|_/i.test(n))).toEqual([]);
+      expect([...seen.keys()].filter((k) => !seen.get(k)?.trim())).toEqual([]);
+      // EDSM has none of these: the first is named by the counts themselves, the others by the app's own plant tables.
+      expect(seen.get("codex_ent_aleoids_01_y")).toBe("Aleoida Arcus - Amethyst");
+      expect(seen.get("codex_ent_recepta_01_ae")).toBe("Recepta Umbrux - Grey");
+      expect(seen.get("codex_ent_recepta_01_d")).toBe("Recepta Umbrux - Yellow");
+      expect(seen.get("codex_ent_ingensradices_unicus")).toBe("Ingensradices Unicus");
+    });
+
+    it("leaves an entry without a name out of the count, logged or not", async () => {
+      const before = await ask("Inner Orion Spur");
+      logged.add("innerorionspur|codex_ent_thargoid_barnacle_01");
+      expect(await ask("Inner Orion Spur")).toEqual(before);
+      logged.add(`innerorionspur|${before.gaps[0]!.key}`);
+      expect(await ask("Inner Orion Spur")).toMatchObject({ logged: 1, known: before.known });
+    });
   });
 });
 

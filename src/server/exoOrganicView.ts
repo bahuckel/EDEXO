@@ -5,6 +5,7 @@
 import type { FootTravelFix } from "./footTravelStatus.js";
 import { keepClearedMarks, type SurfaceMark } from "./surfaceMarksFile.js";
 import { eyeAboveM } from "./eyeHeight.js";
+import { radarFix } from "./hudPlace.js";
 import { greatCircleDistanceMeters } from "./footTravelStatus.js";
 import type { ExoOrganicOverlayDTO, ExoMinimapDTO, ExoMinimapMarkDTO } from "../shared/types.js";
 import { lookupPrice, type PriceIndex } from "./priceList.js";
@@ -43,7 +44,7 @@ export function buildExoMinimapDto(
   bodyKeyOnFoot: string | null,
   minSampleDistanceM: number,
 ): ExoMinimapDTO | null {
-  const fix = store.exoOrganicLastFix;
+  const fix = radarFix(store);
   if (!fix) return null;
   // No body underfoot (no touchdown, no sample run): a radar of the planet flown over (`near`), which the HUD shows with
   // "Radar always on" or when the planet has composition scans. Owner, 2026-11-04: "always on while near a planet, as
@@ -275,9 +276,11 @@ export function buildExoOrganicOverlayDto(
   let distSecondM: number | null = null;
   let distThirdM: number | null = null;
 
+  // The rows go with the radar; whether the next sample counts is for Status.json's exact place to say.
+  const shown = radarFix(store);
   const distTo = (a: ExoOrganicAnchors | undefined): number | null =>
-    fix && a && avgR(a) > 0
-      ? greatCircleDistanceMeters(fix.latDeg, fix.lonDeg, a.latDeg, a.lonDeg, avgR(a))
+    shown && a && avgR(a) > 0
+      ? greatCircleDistanceMeters(shown.latDeg, shown.lonDeg, a.latDeg, a.lonDeg, avgR(a))
       : null;
   distFirstM = distTo(byScan[0]);
   distSecondM = distTo(byScan[1]);
@@ -314,6 +317,7 @@ export function buildExoOrganicOverlayDto(
     typeof store.organicRunStartedAtMs === "function"
       ? store.organicRunStartedAtMs(t.bodyKey, t.speciesKey)
       : undefined;
+  const runEndedMs = t.phase === "celebrate" ? store.organicRunEndedAtMs?.(t.bodyKey, t.speciesKey) : undefined;
 
   return {
     visible: true,
@@ -321,6 +325,7 @@ export function buildExoOrganicOverlayDto(
     celebrationUntilMs: t.phase === "celebrate" ? t.celebrationUntil : null,
     runStartedIso:
       runStartedMs != null && Number.isFinite(runStartedMs) ? new Date(runStartedMs).toISOString() : null,
+    runEndedIso: runEndedMs != null ? new Date(runEndedMs).toISOString() : null,
     speciesDisplay: label,
     minSampleDistanceM: minG,
     distToFirstM: distFirstM != null ? Math.round(distFirstM) : null,

@@ -40,6 +40,7 @@ const LIVE = [
   "hyperspaceJump",
   "footSessionBodyKey",
   "exoOrganicTracker",
+  "organicRunDone",
   "exoOrganicLastFix",
 ] as const satisfies readonly (keyof GameStateStore)[];
 
@@ -93,6 +94,7 @@ export function resetAll(s: GameStateStore): void {
   s.landingMinutesSamples.length = 0;
   s.samplingMinutesSamples.length = 0;
   s.scExitAt = null;
+  s.organicRunDone = null;
   s.pendingOrganicSales = [];
   s.fssAllBodiesFoundCountBySystem.clear();
   s.soldExplorationBySystem.clear();

@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import type http from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { ChangeTopics } from "./changeTopics.js";
-import type { AppSnapshot, BodyComputed, ExoLiveDTO, UiCommand } from "../shared/types.js";
+import type { AppSnapshot, BodyComputed, ExoLiveDTO, HudPitchFrameDTO, UiCommand } from "../shared/types.js";
 import { perfBytes, perfCount, perfTime } from "./perf.js";
 import { requestIsAuthorized, requestIsFromThisPc, requestOriginIsAllowed } from "./lanAuth.js";
 import { forOtherDevices } from "./otherDevices.js";
@@ -35,6 +35,9 @@ export interface WsHub {
   broadcast: (s: AppSnapshot) => void;
   /** The radar's own frame, straight to the HUD sockets. See {@link ExoLiveDTO}. */
   broadcastExoLive: (live: ExoLiveDTO) => void;
+  /** The screen markers' pages that asked for the HUD's pitch in their hello (`reads`), and one reading to each. */
+  hudMarkers: () => number;
+  toHudMarkers: (f: HudPitchFrameDTO | null) => void;
   /** A command for the app pages (key binds: previous / next body tab), to every app-channel socket. */
   broadcastUiCommand: (cmd: UiCommand) => number;
   /** Drops every socket (the quit; httpServer.ts closes the keep-alive HTTP connections). */
@@ -379,8 +382,9 @@ export function createWsHub(deps: {
       ws.on("message", (raw) => {
         // The only message a client sends: which slice of the state it wants from now on.
         try {
-          const msg = JSON.parse(String(raw)) as { type?: unknown; channel?: unknown };
+          const msg = JSON.parse(String(raw)) as { type?: unknown; channel?: unknown; reads?: unknown };
           if (msg && msg.type === "hello") {
+            if (msg.reads === true) markers.add(ws);
             const ch = parseWsChannel(msg.channel);
             if (ch && ch !== channelOf.get(ws)) {
               channelOf.set(ws, ch);
@@ -393,7 +397,10 @@ export function createWsHub(deps: {
           /* not ours */
         }
       });
-      ws.on("close", () => clients.delete(ws));
+      ws.on("close", () => {
+        clients.delete(ws);
+        markers.delete(ws);
+      });
     });
   };
 
@@ -509,6 +516,16 @@ export function createWsHub(deps: {
     }
   };
 
+  const markers = new Set<WebSocket>();
+  const toHudMarkers = (f: HudPitchFrameDTO | null) => {
+    if (!markers.size) return;
+    const msg = JSON.stringify({ type: "hudPitch", payload: f });
+    for (const ws of markers) {
+      // One that lags behind gets the next: only the newest is worth anything.
+      if (ws.readyState === ws.OPEN && ws.bufferedAmount < 4096) ws.send(msg);
+    }
+  };
+
   /*
     Key binds (owner, 2026-10-02: "the user won't have to alt tab to the browser window in order to
     switch bodies"). Electron catches the global key and the server tells every app page — the app
@@ -551,6 +568,8 @@ export function createWsHub(deps: {
     attach,
     broadcast,
     broadcastExoLive,
+    hudMarkers: () => markers.size,
+    toHudMarkers,
     broadcastUiCommand,
     closeConnections,
   };

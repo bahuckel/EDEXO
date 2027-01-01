@@ -178,7 +178,10 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
   // M2: pull the list down at its top to query again.
   const pullRef = usePullToRefresh<HTMLDivElement>(load);
 
+  // As it is asked now: a download takes its time, and the filters can change meanwhile.
+  const loadNow = useRef(load);
   useEffect(() => {
+    loadNow.current = load;
     void load();
   }, [load]);
   // The nearest ones are others after a jump.
@@ -190,8 +193,9 @@ export function PoiModal({ onClose }: { onClose: () => void }) {
     try {
       const res = await sendJson("/api/poi/fetch", {});
       const body = (await res.json()) as { ok?: boolean; error?: string };
+      await loadNow.current();
+      // After the list: reading it clears the line.
       if (!body.ok) setError(body.error ?? "EDAstro fetch failed.");
-      await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

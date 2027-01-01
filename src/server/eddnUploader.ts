@@ -111,6 +111,7 @@ export class EddnUploader {
   readonly stats: EddnUploadStats = { sent: 0, failed: 0, retried: 0, skipped: 0, dropped: 0 };
   private queue: Queued[] = [];
   private running = false;
+  private closing = false;
   private lastRequestAt = -Infinity;
   private wakeTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly reported = new Set<string>();
@@ -179,6 +180,16 @@ export class EddnUploader {
     void this.drain();
   }
 
+  /**
+   * EDEXO is closing: what is due goes now, one right after the other, for this long at most. What EDDN turned away a
+   * moment ago is left: it asks for a minute before the next try.
+   */
+  async close(waitMs = 1_500): Promise<void> {
+    this.closing = true;
+    const end = Date.now() + waitMs;
+    while (this.running && Date.now() < end) await defaultSleep(10);
+  }
+
   /** How many messages are waiting, retries included. */
   get pending(): number {
     return this.queue.length;
@@ -234,7 +245,7 @@ export class EddnUploader {
         }
         const next = this.queue.splice(idx, 1)[0]!;
         const wait = this.lastRequestAt + EDDN_MIN_GAP_MS - now();
-        if (wait > 0) await sleep(wait);
+        if (wait > 0 && !this.closing) await sleep(wait);
         // Switched off during the wait: this one goes no more than the rest.
         if (!this.deps.isEnabled()) {
           this.queue.unshift(next);

@@ -336,7 +336,7 @@ export interface FirstDiscoveryBacklogRowDTO {
    */
   codexNew?: string[];
   /**
-   * Someone has walked this body: no 5x, priced at 1x. Listed only for its codex entries — the rows
+   * Someone else walked this body first: no 5x, priced at 1x. Listed only for its codex entries — the rows
    * the "Codex missed" filter adds — and never in the totals.
    */
   footfallLost?: boolean;

@@ -56,7 +56,7 @@ beforeEach(async () => {
   app = {
     open: ["/jump-overlay.html", "/hud-overlay.html?s=fss,distance&g=1"],
     layout: { corner: "bl", order: ["/jump-overlay.html", "/fss-scan-overlay.html"], freeOn: true, free: { x: 5, y: 6, bottom: false }, freeEach: { "/jump-overlay.html": { x: 1, y: 2, bottom: true } }, hidden: false, count: 2, hideUnfocused: false },
-    cockpit: cleanCockpitSettings({ enabled: true, slotMode: true, giants: true, hideFocus: false, slots: [slot({ x: 0.3, behind: true }), slot({ sections: ["jump"], shadow: 0.13 })] }),
+    cockpit: cleanCockpitSettings({ enabled: true, slotMode: true, giants: true, hideFocus: false, slots: [slot({ x: 0.3, behind: true }), slot({ sections: ["jump"], shadow: 0.13 }), slot({ sections: ["distance"], surface: "screen", x: 1, y: 0.07, width: 0.19 })] }),
     look: null,
     saved: [],
   };
@@ -118,7 +118,7 @@ describe("the HUD settings file", () => {
     expect(await file.settingsNow()).not.toEqual(kept);
     await pickFile(text);
     expect(el("hudFileElectronOut").textContent).toMatch(/^3 on: .*Next jump/);
-    expect(el("hudFileD3dOut").textContent).toBe("2 slots");
+    expect(el("hudFileD3dOut").textContent).toBe("3 slots");
     await click("hudFileUse");
 
     expect(await file.settingsNow()).toEqual(kept);
@@ -162,7 +162,7 @@ describe("the HUD settings file", () => {
     await click("hudFileUse");
     expect(app.open).toEqual(["/hud-overlay.html?s=jump,fss"]); // one panel, in the card order
     expect(app.layout.corner).toBe("tl");
-    expect(app.cockpit.slots).toHaveLength(2); // not ticked
+    expect(app.cockpit.slots).toHaveLength(3); // not ticked
     expect(((await file.settingsNow()).electron as { schemes: { name: string }[] }).schemes.map((s) => s.name)).toEqual(["Mine", "Theirs"]);
     expect(shown("hudFileUndo")).toBe(true);
     await click("hudFileUndo");

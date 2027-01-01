@@ -4,6 +4,7 @@
   option bodies moved unchanged; what the server returns that an option calls (`broadcastExoLive`) is read from the
   context when the option runs, as the old closure read it then.
 */
+import { createHudRead } from "./hudRead.js";
 import { existsSync } from "node:fs";
 import { achievementDetail, achievementExists, achievementsList } from "./achievements.js";
 import { clearSharedExomasteryCache } from "./sharedExomastery.js";
@@ -295,6 +296,8 @@ export function startHttpServer(ctx: BootContext): void {
     server,
     broadcast: broadcastFn,
     broadcastExoLive,
+    hudMarkers,
+    toHudMarkers,
     broadcastUiCommand,
     listening,
     closeConnections,
@@ -325,10 +328,18 @@ export function startHttpServer(ctx: BootContext): void {
     getImportDumpStatus: ctx.importDump.statusFor,
     hudDllAuto: (folder) => ctx.hudDllAuto.of(folder),
     hudDllUninstalled: (dir) => ctx.hudDllAuto.uninstalled(dir),
+    hudReadNow: () => ctx.hudRead.now(),
     gameSettings: ctx.gameSettings,
   });
   ctx.server = server;
   ctx.broadcastExoLive = broadcastExoLive;
+  ctx.hudRead = createHudRead({
+    store,
+    gameIsAnotherCommander: () => ctx.commanderWatch.gameIsAnotherCommander(),
+    markers: hudMarkers,
+    toMarkers: toHudMarkers,
+    radarMoved: () => broadcastExoLive(ctx.buildExoLive()),
+  });
   ctx.broadcastUiCommand = broadcastUiCommand;
   ctx.listening = listening;
   ctx.closeConnections = closeConnections;

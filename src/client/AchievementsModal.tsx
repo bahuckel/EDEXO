@@ -12,6 +12,7 @@ import { withTransition } from "./motion";
 import { ModalHead } from "./ui/ModalHead";
 import { useModal, useScreenRole } from "./ui/useModal";
 import { useToast } from "./ui/feedback";
+import { useTabInFront } from "./tabs/TabHost";
 import { LoadingNote } from "./ui/Loading";
 import type { AchievementDetailDTO, AchievementDTO, AchievementsDTO } from "@shared/types";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -369,10 +370,17 @@ export function AchievementsModal({ onClose }: { onClose: () => void }) {
       .then((r) =>
         r.ok ? (r.json() as Promise<AchievementsDTO>) : Promise.reject(new Error(String(r.status))),
       )
-      .then((j) => setData(j))
+      .then((j) => {
+        setData(j);
+        setFailed(false);
+      })
       .catch(() => setFailed(true));
   }, []);
-  useEffect(load, [load]);
+  // Counted again whenever the tab comes to the front: what was found meanwhile is in it.
+  const inFront = useTabInFront();
+  useEffect(() => {
+    if (inFront) load();
+  }, [inFront, load]);
 
   /** Galaxy first, then the region the commander is in, then the rest by name. */
   const categories = useMemo<Category[]>(() => {
@@ -483,7 +491,7 @@ export function AchievementsModal({ onClose }: { onClose: () => void }) {
           help={<AchievementsHelp />}
         />
         <div className="modal-body modal-body--achievements">
-          {failed ? (
+          {failed && !data ? (
             <p className="dim">The achievements could not be loaded.</p>
           ) : !data ? (
             <LoadingNote label="Counting your codex against the catalogue…" />

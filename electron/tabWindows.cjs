@@ -13,7 +13,7 @@
   - a tab dropped on another window's strip moves there: the window it left closes it, and an empty
     detached window closes itself;
   - detached windows are remembered (window-state.json `tabWindows` + their bounds) and come back
-    with the app window; closing the app window closes them.
+    with the app window; closing the app window closes the ones torn off it.
   - Colonize's window (1.3.0, owner 2026-10-22: tabs move between Compare and Colonize) is in the registry as
     "colonize": tabs drag between it, the app window and the detached windows. It has its own home tab, and closing
     it leaves the others alone.
@@ -54,15 +54,31 @@ function createTabWindows(d) {
   const focused = (/** @type {string} */ key) => {
     focusOrder = [key, ...focusOrder.filter((k) => k !== key)];
   };
-  /** The app window is closing (or the app quitting): the list of detached windows is kept as it is. */
+  /** The app is quitting: the list of detached windows is kept as it is. */
   let frozen = false;
   /*
     The torn-off tab windows (openDetached) by key: only these are remembered and brought back at the next start. The
     app windows (main, Colonize, Trader) are in `windows` too and were saved as torn-off ones, so a start made an
-    empty "EDEXO Compare" window keyed "trader" (review 2026-12-18).
+    empty "EDEXO Compare" window keyed "trader" (review 2026-12-18). Each with the app window it was torn off, directly
+    or from another torn-off one: closing the app window takes only its own along.
   */
-  const detached = new Set();
+  /** @type {Map<string, string>} */
+  const detached = new Map();
   const APP_KEYS = new Set(["main", "colonize", "trader"]);
+  /**
+   * Torn-off windows that come back with the app window and are not open now: last time's until it opens, then those it
+   * took along when it closed. Listed with the open ones, or a tab dragged out of Colonize alone would forget them.
+   * @type {Set<string> | null}
+   */
+  let waiting = null;
+  function waitingKeys() {
+    if (!waiting) {
+      const saved = d.readWindowStates().tabWindows;
+      // An app window's key saved by an older build is not a torn-off window.
+      waiting = new Set(Array.isArray(saved) ? saved.filter((k) => typeof k === "string" && !APP_KEYS.has(k)) : []);
+    }
+    return waiting;
+  }
 
   /**
    * @param {import("electron").BrowserWindow | null | undefined} w
@@ -81,7 +97,8 @@ function createTabWindows(d) {
     if (frozen) return;
     try {
       const all = d.readWindowStates();
-      all.tabWindows = [...detached].filter((k) => live(windows.get(k)));
+      const open = [...detached.keys()].filter((k) => live(windows.get(k)));
+      all.tabWindows = [...new Set([...waitingKeys(), ...open])];
       d.writeWindowStates(all);
     } catch {
       /* the next start opens the app window alone */
@@ -93,14 +110,14 @@ function createTabWindows(d) {
     frozen = false;
     windows.set("main", win);
     win.on("focus", () => focused("main"));
-    win.on("close", () => {
-      frozen = true;
-    });
     win.on("closed", () => {
       windows.delete("main");
       registry.delete("main");
-      // The app window is the app: its detached windows go with it (they come back with it).
-      for (const [k, w] of windows) if (k !== "main" && live(w)) w.close();
+      broadcast();
+      // The windows torn off it go with it, and come back with it. Colonize's and Trader's are apps of their own.
+      const own = [...detached].filter(([, from]) => from === "main").map(([k]) => k);
+      for (const k of own) waitingKeys().add(k);
+      for (const k of own) windows.get(k)?.close();
     });
   }
 
@@ -123,9 +140,10 @@ function createTabWindows(d) {
   }
 
   /**
-   * A detached window: `key` names its tabs' storage; `open` is the tab it is made for (a drag-out).
+   * A detached window: `key` names its tabs' storage; `open` is the tab it is made for (a drag-out), `from` the app
+   * window it was torn off.
    * @param {string} key
-   * @param {{ open?: string, at?: { x: number, y: number } }} [opts]
+   * @param {{ open?: string, at?: { x: number, y: number }, from?: string }} [opts]
    */
   function openDetached(key, opts = {}) {
     const base = d.baseUrl();
@@ -164,7 +182,8 @@ function createTabWindows(d) {
       },
     });
     windows.set(key, win);
-    detached.add(key);
+    detached.set(key, opts.from ?? "main");
+    waitingKeys().delete(key);
     if (saved?.maximized && !opts.at) win.maximize();
     d.trackWindowState(`tab:${key}`, win);
     d.enableZoom(win);
@@ -237,7 +256,11 @@ function createTabWindows(d) {
     const from = keyOf(ev.sender);
     if (!from || !req || typeof req.kind !== "string") return false;
     const key = `w${Date.now().toString(36)}${(seq++).toString(36)}`;
-    const win = openDetached(key, { open: req.kind, at: { x: Number(req.x) || 0, y: Number(req.y) || 0 } });
+    const win = openDetached(key, {
+      open: req.kind,
+      at: { x: Number(req.x) || 0, y: Number(req.y) || 0 },
+      from: detached.get(from) ?? from,
+    });
     if (!win) return false;
     ev.sender.send("edexo:tab-remove", req.kind);
     return true;
@@ -303,10 +326,7 @@ function createTabWindows(d) {
     },
     /** The detached windows there were last time, with the app window. */
     restore() {
-      const keys = d.readWindowStates().tabWindows;
-      if (!Array.isArray(keys)) return;
-      // An app window's key saved by an older build is not a torn-off window.
-      for (const k of keys) if (typeof k === "string" && !APP_KEYS.has(k) && !windows.has(k)) openDetached(k);
+      for (const k of [...waitingKeys()]) if (!windows.has(k)) openDetached(k);
     },
   };
 }

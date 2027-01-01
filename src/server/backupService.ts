@@ -26,9 +26,11 @@ import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   backupComplete,
+  backupPcId,
   defaultBackupFolder,
   fullestBackup,
   isBackupPartial,
+  isOwnBackup,
   listBackups,
   normaliseBackupSettings,
   RESTORE_PENDING_DIR,
@@ -196,11 +198,19 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
 
   const folder = () => settings.folder ?? defaultBackupFolder();
 
-  /** The newest backup in the folder, read once (the folder can hold backups from an earlier run). */
+  const ownOf = (all: BackupInfo[]) => {
+    const pc = backupPcId(o.appDataDir);
+    return all.filter((b) => isOwnBackup(b, pc));
+  };
+
+  /**
+   * This PC's newest backup in the folder, read once (the folder can hold backups from an earlier run). Another PC's in
+   * the same folder says nothing about when this one was last saved.
+   */
   async function learnLast(): Promise<void> {
     if (known) return;
     known = true;
-    const all = await listBackups(folder());
+    const all = ownOf(await listBackups(folder()));
     const b = all[all.length - 1];
     if (b) {
       last = { file: b.file, at: b.manifest.created, bytes: b.bytes, kind: b.manifest.kind };
@@ -367,12 +377,17 @@ export function createBackupService(o: BackupServiceOptions): BackupService {
       const target = o.getJournalDir();
       if (!target) throw new Error("The app has no journal folder yet: set it in Options first.");
       const complete = (await listBackups(folder())).filter(backupComplete);
-      const newest = complete[complete.length - 1];
-      // The logs from the backup that holds the most of them: after a reinstall the newest has only the few since.
-      const source = fullestBackup(complete);
-      if (!newest || !source) throw new Error(`No complete backup in ${folder()} yet.`);
+      const own = ownOf(complete);
+      const newest = own.at(-1) ?? complete.at(-1);
       // The journal folder the app reads is usually the game's own: missing files only, so it is allowed here.
-      const logs = await restoreJournals(folder(), source.file, target, { gameJournalDir: target, allowGameFolder: true, dryRun });
+      const logsOf = (b: BackupInfo, dry: boolean) =>
+        restoreJournals(folder(), b.file, target, { gameJournalDir: target, allowGameFolder: true, dryRun: dry });
+      // The logs from the backup that holds the most of them: after a reinstall the newest has only the few since. This
+      // PC's own first; the others in the folder when those bring nothing back: a PC set up again has a new id.
+      let source = fullestBackup(own);
+      if (!source || !(await logsOf(source, true)).written) source = fullestBackup(complete);
+      if (!newest || !source) throw new Error(`No complete backup in ${folder()} yet.`);
+      const logs = await logsOf(source, dryRun);
       const appData = await stageMissingAppData(folder(), newest.file, o.appDataDir, { dryRun });
       return {
         written: logs.written + appData.written,

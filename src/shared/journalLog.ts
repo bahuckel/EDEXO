@@ -57,6 +57,8 @@ export interface JournalLogNewerDTO {
   reset: boolean;
   /** Where to ask from next time. */
   head: string | null;
+  /** A login was written since: a new game session began, whether or not its row passes the search. */
+  login?: boolean;
 }
 
 /** One line in full (GET /api/journal-log/line). */

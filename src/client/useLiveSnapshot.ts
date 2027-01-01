@@ -242,6 +242,8 @@ export function useLiveSnapshot(channel: LiveChannel = "app"): {
           const arrivedAt = performance.now();
           const raw = String(ev.data);
           const msg = JSON.parse(raw);
+          // A request that failed meanwhile said "offline"; the socket was never gone, so it does not open again.
+          setConnected(true);
           if (msg.type === "state") {
             clearFirstFrameTimer();
             perfSnapshotReceived(raw.length, arrivedAt);
@@ -271,7 +273,9 @@ export function useLiveSnapshot(channel: LiveChannel = "app"): {
       void fetch("/api/state/rev", { cache: "no-store" })
         .then((r) => r.json() as Promise<{ rev?: number }>)
         .then((j) => {
-          if (!cancelled && typeof j.rev === "number" && j.rev !== lastRev) fetchFull();
+          if (cancelled || typeof j.rev !== "number") return;
+          if (ws?.readyState === WebSocket.OPEN) setConnected(true);
+          if (j.rev !== lastRev) fetchFull();
         })
         .catch(() => {
           if (!cancelled) setConnected(false);

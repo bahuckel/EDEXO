@@ -31,7 +31,9 @@
 #include "texfix.h"
 #include "geometry.h"
 #include "hudlayer.h"
+#include "hudread.h"
 #include "overlay.h"
+#include "screen.h"
 
 namespace {
 
@@ -125,6 +127,7 @@ void Fault(const char* where) {
 void ForgetOld() {
   __try {
     OverlayForgetDevice();
+    ReadForgetDevice();
     TexFixForgetDevice();
     GiantsForgetDevice();
     AaForgetDevice();
@@ -376,6 +379,17 @@ bool PanelSurface(ID3D11DeviceContext* ctx, UINT* slot, UINT* w, UINT* h, UINT* 
   return ok;
 }
 
+// A panel's corners come as the game's panels' do. By the picture's shape alone, a pass over the whole screen would be
+// taken for one where the screen has the shape of a panel (16:10).
+bool PanelLayout(ID3D11DeviceContext* ctx) {
+  ID3D11InputLayout* il = nullptr;
+  ctx->IAGetInputLayout(&il);
+  if (!il) return false;
+  const bool panel = GeomLayoutIsPanel(il);
+  il->Release();
+  return panel;
+}
+
 // What the game drew, for support: when the panels it draws change, else every five minutes.
 void Summary() {
   static uint64_t loggedPanels = 0;
@@ -391,6 +405,7 @@ void Summary() {
     TexFixLogStats(false);
     AaLogStats(false);
     ColourLogStats(false);
+    ReadLogStats(false);
     g_combos->clear();
     g_draws = g_panelDraws = g_panelFrames = 0;
     return;
@@ -418,13 +433,36 @@ void Summary() {
   TexFixLogStats(true);
   AaLogStats(true);
   ColourLogStats(true);
+  ReadLogStats(true);
   g_combos->clear();
   g_draws = g_panelDraws = g_panelFrames = 0;
+}
+
+// The HUD's figures for EDEXO (hudread.h): a fault there ends that, and nothing else.
+void GuardReadDraw(ID3D11DeviceContext* ctx) {
+  __try {
+    ReadHudDraw(ctx);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    g_overlayBusy = false;
+    ReadLost();
+    Fault("HUD reading");
+  }
+}
+
+void GuardReadTargets(ID3D11DeviceContext* ctx, UINT n, ID3D11RenderTargetView* const* rtv) {
+  __try {
+    ReadTargets(ctx, n, rtv);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    g_overlayBusy = false;
+    ReadLost();
+    Fault("HUD reading, targets");
+  }
 }
 
 bool PanelDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   UINT slot = 0, w = 0, h = 0, fmt = 0;
   ID3D11Texture2D* surface = nullptr;
+  if (g_readLive) GuardReadDraw(ctx);
   PanelSurface(ctx, &slot, &w, &h, &fmt, &surface);
   const double now = NowUs();
   if (now - g_lastPanelUs > kFrameGapUs) ++g_panelFrames;
@@ -451,14 +489,18 @@ bool OnDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
   ++g_drawsTotal;
   if (g_giantsPending > 0 && (g_drawsTotal & 127) == 0) GiantsPoll(ctx);
   Summary();
+  if (g_screenWanted) OverlayOnScreen(g_dev, ctx);
   VsInfo* vi = g_cur;
   if (!vi) return false;
-  if (vi->hudPicture) OverlayBeforeHudPicture(ctx);
+  if (vi->hudPicture) {
+    if (g_readLive) GuardReadDraw(ctx);
+    OverlayBeforeHudPicture(ctx);
+  }
   if (vi->known || vi->adopted) return PanelDraw(ctx, indexCount, instances);
   if (vi->probes < kProbeDraws) {
     ++vi->probes;
     UINT slot = 0, w = 0, h = 0, fmt = 0;
-    if (PanelSurface(ctx, &slot, &w, &h, &fmt)) {
+    if (PanelLayout(ctx) && PanelSurface(ctx, &slot, &w, &h, &fmt)) {
       vi->adopted = true;
       if (++g_adoptedLogged <= 50)
         Log("panel vertex shader taken by its surface: %016llX (t%u %ux%u fmt %u)", vi->hash, slot, w, h, fmt);
@@ -493,6 +535,14 @@ bool GuardDraw(ID3D11DeviceContext* ctx, UINT indexCount, UINT instances) {
     HudLayerLost(ctx);
     Fault("draw");
     return false;
+  }
+}
+
+void GuardScreenTargets(UINT n, ID3D11RenderTargetView* const* rtv, const ID3D11DepthStencilView* dsv) {
+  __try {
+    ScreenTargets(n, rtv, dsv);
+  } __except (EXCEPTION_EXECUTE_HANDLER) {
+    Fault("OMSetRenderTargets");
   }
 }
 
@@ -569,14 +619,14 @@ void GuardRecordLayout(ID3D11InputLayout* il, const D3D11_INPUT_ELEMENT_DESC* e,
 HRESULT STDMETHODCALLTYPE H_CreateIL(ID3D11Device* dev, const D3D11_INPUT_ELEMENT_DESC* e, UINT n, const void* code,
                                      SIZE_T size, ID3D11InputLayout** out) {
   HRESULT hr = Orig<CreateIL_t>(dev, kSlotCreateInputLayout)(dev, e, n, code, size, out);
-  if (SUCCEEDED(hr) && out && *out && !g_off && !g_overlayBusy) GuardRecordLayout(*out, e, n);
+  if (SUCCEEDED(hr) && out && *out && !g_off) GuardRecordLayout(*out, e, n);
   return hr;
 }
 
 HRESULT STDMETHODCALLTYPE H_CreateVS(ID3D11Device* dev, const void* code, SIZE_T size, ID3D11ClassLinkage* link,
                                      ID3D11VertexShader** out) {
   HRESULT hr = Orig<CreateVS_t>(dev, kSlotCreateVertexShader)(dev, code, size, link, out);
-  if (SUCCEEDED(hr) && out && !g_off && !g_overlayBusy) GuardRecordVs(dev, code, size, *out);
+  if (SUCCEEDED(hr) && out && !g_off) GuardRecordVs(dev, code, size, *out);
   return hr;
 }
 
@@ -815,7 +865,9 @@ struct Targets {
 void STDMETHODCALLTYPE H_OMSetRenderTargets(ID3D11DeviceContext* ctx, UINT n, ID3D11RenderTargetView* const* rtv,
                                             ID3D11DepthStencilView* dsv) {
   const Targets t(ctx, n, rtv, false);
+  if (g_readLive && Tw(ctx)) GuardReadTargets(ctx, n, rtv);
   Orig<SetTargets_t>(ctx, kSlotOMSetRenderTargets)(ctx, n, t.set, dsv);
+  if (g_screenWanted && Tw(ctx)) GuardScreenTargets(n, rtv, dsv);
   if (g_aaLive && Tw(ctx)) AaTargets(ctx, n, rtv, dsv);
 }
 
@@ -823,7 +875,9 @@ void STDMETHODCALLTYPE H_OMSetRenderTargetsAndUavs(ID3D11DeviceContext* ctx, UIN
                                                    ID3D11DepthStencilView* dsv, UINT uavStart, UINT uavs,
                                                    ID3D11UnorderedAccessView* const* uav, const UINT* counts) {
   const Targets t(ctx, n, rtv, true);  // never the layer: a buffer may be written beside it
+  if (g_readLive && Tw(ctx)) GuardReadTargets(ctx, n, rtv);
   Orig<SetTargetsUavs_t>(ctx, kSlotOMSetRenderTargetsAndUavs)(ctx, n, t.set, dsv, uavStart, uavs, uav, counts);
+  if (g_screenWanted && Tw(ctx)) GuardScreenTargets(n, rtv, dsv);
   if (g_aaLive && Tw(ctx)) AaTargets(ctx, n, rtv, dsv);
 }
 
@@ -840,11 +894,13 @@ void STDMETHODCALLTYPE H_ClearRenderTargetView(ID3D11DeviceContext* ctx, ID3D11R
 void STDMETHODCALLTYPE H_ExecuteCommandList(ID3D11DeviceContext* ctx, ID3D11CommandList* list, BOOL restore) {
   if (g_hudRun && Tw(ctx)) GuardLayerNews(ctx, LayerNews::kCleared, nullptr, nullptr);
   Orig<RunList_t>(ctx, kSlotExecuteCommandList)(ctx, list, restore);
+  if (!restore && g_screenWanted && Tw(ctx)) GuardScreenTargets(0, nullptr, nullptr);
 }
 
 void STDMETHODCALLTYPE H_ClearState(ID3D11DeviceContext* ctx) {
   if (g_hudRun && Tw(ctx)) GuardLayerNews(ctx, LayerNews::kCleared, nullptr, nullptr);
   Orig<ClearState_t>(ctx, kSlotClearState)(ctx);
+  if (g_screenWanted && Tw(ctx)) GuardScreenTargets(0, nullptr, nullptr);
 }
 
 void STDMETHODCALLTYPE H_RSSetViewports(ID3D11DeviceContext* ctx, UINT n, const D3D11_VIEWPORT* vp) {
@@ -967,6 +1023,7 @@ void OnDeviceCreated(HRESULT hr, ID3D11Device* dev, ID3D11DeviceContext* ctx, D3
   g_drawFn = ctxCopy[kSlotDraw];
   Log("  watching device %p, context %p", static_cast<void*>(dev), static_cast<void*>(immediate));
   OverlayStart();
+  ReadStart();
 }
 
 // For the test harness: whether the context it holds still has our table, and how many draws were seen.

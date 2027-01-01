@@ -135,6 +135,7 @@ function engine(distance = 300) {
     tiles: new Map([["a", { points: { geometry: tile }, count: 2, ordinals: new Uint32Array([3, 2]) }]]),
     pointUniforms: { ...starUniforms(), uMode: { value: 0 }, uIntensity: { value: 0.5 }, uViewH: { value: 900 }, uMinSize: { value: 1.5 } },
     composite: { material: { uniforms: { uLong: { value: 0 } } } },
+    markerStars: { value: 0.5 },
     controls: { target: new THREE.Vector3(TILE_ORIGIN.x + mid, TILE_ORIGIN.y + mid, -(TILE_ORIGIN.z + mid)) },
     renderer: { getPixelRatio: () => 1 },
     distance,
@@ -215,7 +216,7 @@ describe("how big and bright the stars are", () => {
     e.cells.cells[0]!.systems = systems;
     e.pointUniforms.uMode.value = mode;
     starView(real(e), distance);
-    return { px: e.pointUniforms.uStarPx.value, fade: e.pointUniforms.uDepth.value, long: e.composite.material.uniforms.uLong.value, light: e.pointUniforms.uIntensity.value };
+    return { px: e.pointUniforms.uStarPx.value, fade: e.pointUniforms.uDepth.value, long: e.composite.material.uniforms.uLong.value, light: e.pointUniforms.uIntensity.value, marks: e.markerStars.value };
   };
 
   it("grow as the camera comes in, are smaller in a crowd, and never under a dot or over the largest", () => {
@@ -233,5 +234,12 @@ describe("how big and bright the stars are", () => {
 
   it("leave the other colourings as they were", () => {
     expect(at(1_500, 0)).toMatchObject({ long: 0, light: 0.5, px: 1.5 });
+  });
+
+  it("make stars of the layers' marks too, with less glow from further out, and dots again in the other colourings", () => {
+    expect(at(100).marks).toBe(1);
+    expect(at(700).marks).toBeLessThan(at(300).marks);
+    expect(at(50_000).marks).toBeCloseTo(0.05); // a star still: 0 is the dot
+    for (const mode of [0, 1, 2]) expect(at(100, mode).marks).toBe(0);
   });
 });

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import path from "node:path";
 import { boxelSpatialFactor, boxelsWithin, boxelKey, gridIdOf, loadSectorNames, systemPrefixOf } from "../src/server/expedition.js";
 import { barrenIn, barrenNumbersIn, loadBarrenTable } from "../src/server/boxelBarren.js";
+import { setBoxelCatalogueSource, setBoxelSectorSource } from "../src/server/boxelPositions.js";
 import {
   catalogueNear,
   expeditionCandidates,
@@ -167,6 +168,23 @@ describe("expedition service", () => {
     expect(out.candidates).not.toContain("Synuefue KI-E b4-9");
     expect(out.candidates[0]).toBe("Synuefue KI-E b4-0");
     expect(expeditionCandidates("bad", { from: SYNUEFUE, jumpRangeLy: 50, knownNames: () => new Set() }, deps())).toBeNull();
+  });
+
+  it("does not name a catalogue star's number: no system is called by it, and says how many it left out", () => {
+    setBoxelSectorSource(() => [37, 31, 18]);
+    setBoxelCatalogueSource(() => new Map([[0, [0, 0, 0]], [1, [0, 0, 0]]]));
+    try {
+      const names = (known: string[]) =>
+        expeditionCandidates("b:37,31,18:73226", { from: SYNUEFUE, jumpRangeLy: 50, knownNames: () => new Set(known) }, deps())!;
+      const some = names(["synuefue ki-e b4-5"]);
+      expect(some.candidates).toEqual([2, 3, 4].map((n) => `Synuefue KI-E b4-${n}`));
+      expect(some).toMatchObject({ candidatesCount: 3, catalogueStars: 2 });
+      // Nothing known of the boxel: not among the names that may not exist either.
+      expect(names([]).maybe![0]).toBe("Synuefue KI-E b4-2");
+    } finally {
+      setBoxelSectorSource(null);
+      setBoxelCatalogueSource(null);
+    }
   });
 
   it("sizes a boxel by its own known numbers from 5 of them, so a boxel known to its end lists no maybes (plan §4h)", () => {

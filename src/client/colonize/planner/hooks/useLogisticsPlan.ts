@@ -1,4 +1,5 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { mergeAvailability } from "../../../../shared/colonize/carrierStock";
 import type { SystemCoordsByNorm } from "../../../../shared/colonize/galaxyDistanceCompute";
 import { buildLogisticsPlan, type LogisticsPlan } from "../../../../shared/colonize/logisticsPlanner";
 import type { BannedStation } from "../../../../shared/colonize/stationBans";
@@ -6,6 +7,7 @@ import type { MinLandingPad, StationKindFilter } from "../../../../shared/coloni
 import { formatHopLy } from "../../../../shared/colonize/systemDistanceLy";
 import {
   createTripPlanSnapshot,
+  isPlanOutdated,
   loadTripPlanSnapshot,
   planRefreshFingerprint,
   resolveDisplayLogisticsPlan,
@@ -148,6 +150,8 @@ export function useLogisticsPlan({
           .join(",")}`,
         // Only when it is not the usual one: a plan saved before the order counted keeps its key, and its ticks.
         ...(order === "fewest_stops" ? [] : [`order:${order}`]),
+        // Likewise: a carrier switched on or off changes what is left to buy.
+        ...(deferred.haulingCarrierIds.size ? [`carriers:${[...deferred.haulingCarrierIds].sort().join(",")}`] : []),
       ].join("|"),
     [
       minLandingPad,
@@ -158,6 +162,7 @@ export function useLogisticsPlan({
       bannedStations,
       wing,
       order,
+      deferred.haulingCarrierIds,
     ],
   );
 
@@ -172,7 +177,8 @@ export function useLogisticsPlan({
       checkouts: deferred.checkouts,
       buyListings: listingsReady ? deferred.buyListings : undefined,
       activeDepots,
-      cargoByKey: deferred.cargoByKey,
+      cargoByKey: deferred.shipCargoByKey,
+      carrierByKey: deferred.carrierByKey,
       cargoCapacity: effectiveCapacity,
       wing,
       shopHistory: deferred.shopHistory,
@@ -225,16 +231,14 @@ export function useLogisticsPlan({
     [plan, tripSnapshot, planRefreshKey, activeDepots?.length],
   );
 
+  const owned = useMemo(
+    () => mergeAvailability(deferred.shipCargoByKey, deferred.carrierByKey),
+    [deferred.shipCargoByKey, deferred.carrierByKey],
+  );
   const completedLineIds = useMemo(() => {
     if (!tripSnapshot || !activeDepots?.length || !displayPlan) return new Set<string>();
-    return new Set(
-      syncTripLineCompletions(
-        { ...tripSnapshot, plan: displayPlan },
-        activeDepots,
-        deferred.cargoByKey,
-      ),
-    );
-  }, [tripSnapshot, activeDepots, deferred.cargoByKey, displayPlan]);
+    return new Set(syncTripLineCompletions({ ...tripSnapshot, plan: displayPlan }, activeDepots, owned));
+  }, [tripSnapshot, activeDepots, owned, displayPlan]);
 
   const lastPersistedPlanKeyRef = useRef("");
   const [adopting] = useState(() => {
@@ -245,7 +249,10 @@ export function useLogisticsPlan({
   const adoptRef = useRef(adopting);
   useEffect(() => {
     if (!activeDepots?.length || !planRefreshKey || !plan) return;
-    if (lastPersistedPlanKeyRef.current === planRefreshKey) return;
+    const saved = tripSnapshotRef.current?.planRefreshKey === planRefreshKey ? tripSnapshotRef.current : null;
+    // Not before the saved sellers are in: until then everything looks as if nobody sells it.
+    const outdated = saved != null && listingsReady && isPlanOutdated(saved.plan, plan);
+    if (lastPersistedPlanKeyRef.current === planRefreshKey && !outdated) return;
     if (!plan.trips.length) return;
     lastPersistedPlanKeyRef.current = planRefreshKey;
     if (adoptRef.current) {
@@ -257,13 +264,13 @@ export function useLogisticsPlan({
      * starts empty on every mount, so without this check each app start replaced the saved
      * snapshot with a fresh one and every manual tick was lost.
      */
-    if (tripSnapshotRef.current?.planRefreshKey === planRefreshKey) return;
+    if (saved && !outdated) return;
     const fresh = createTripPlanSnapshot(plan, planRefreshKey, activeDepots, tripSnapshotRef.current);
     startTransition(() => {
       setTripSnapshot(fresh);
       scheduleSaveTripPlanSnapshot(fresh);
     });
-  }, [planRefreshKey, plan, activeDepots]);
+  }, [planRefreshKey, plan, activeDepots, listingsReady]);
 
 
   return { plan, displayPlan, completedLineIds };

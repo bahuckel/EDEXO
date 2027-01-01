@@ -32,6 +32,8 @@ export interface BoxelPreviewDTO {
   predicted: number;
   /** Numbers up to `end` with no place, recorded or worked out: not on the map. */
   unplaced: number;
+  /** Numbers up to `end` that belong to catalogue stars: no system is called by them, so they are not listed. */
+  catalogue?: number;
   /** How often a worked-out place is exact, as measured; null when none is worked out. */
   exact: number | null;
   /** Where the boxel's look-up stands (EDEXO-API, else Spansh): more systems may come with it. */

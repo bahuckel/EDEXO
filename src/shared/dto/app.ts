@@ -292,6 +292,11 @@ export interface HudPrefsDTO {
    */
   distanceReader?: boolean;
   /**
+   * Read the numbers on the game's HUD through EDEXO's DLL in the game (default off): pitch, roll, heading, coordinates,
+   * height, gravity and the target's distance (server/hudRead.ts). It goes before the two above where it reads.
+   */
+  dllReader?: boolean;
+  /**
    * The HUD colours the pitch reader expects (owner 2026-11-06): the game's default, or the GUIColour matrix in
    * GraphicsConfigurationOverride.xml. The distance reader learns the colour from the screen (any HUD, EDHM's too).
    */

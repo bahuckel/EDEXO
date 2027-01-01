@@ -35,7 +35,7 @@ import { MAX_CR, STEP_CR, sliderLabel, type GalaxySearchApplied } from "./Galaxy
 import { groupByRegion, type LodRow, type RegionGroup } from "./galaxyLod";
 import { regionIndexForCoords } from "@shared/regionMap.js";
 import type { GalaxyImage, RegionMapPayload } from "./regionBackdrop";
-import { allTaxa, cellTotals, type SectorMapCell, type SectorMapFile } from "@shared/sectorMapFile.js";
+import { allTaxa, cellTotals, taxonNamed, type SectorMapCell, type SectorMapFile } from "@shared/sectorMapFile.js";
 import { EMPTY_HITS, strongestKind, PROJECTIONS } from "./galaxySectorShared";
 import type { Kind, CommanderPosition, CommanderCell } from "./galaxySectorShared";
 import { SectorPlot } from "./GalaxySectorPlot";
@@ -90,8 +90,11 @@ export function GalaxySectorMap({
    * The owner's drill-down: *"clicking it opens that specific region's sectors below, and clicking
    * that sector shows all the systems in it"*. Three levels, each one a click into the last, and the
    * deepest was already built — {@link SectorSystems} has always listed a sector's systems.
+   *
+   * Which region, not its group: another search makes new groups, and the list follows the circles.
    */
-  const [openRegion, setOpenRegion] = useState<RegionGroup<SectorMapCell> | null>(null);
+  const [regionPick, setRegionPick] = useState<{ id: number; cell: string } | null>(null);
+  const setOpenRegion = (g: RegionGroup<SectorMapCell> | null) => setRegionPick(g && { id: g.regionId, cell: g.rows[0]!.cell.key });
   /**
    * Minimum floor for a system to appear on the backlog layer, in credits. 0 shows every one.
    *
@@ -158,11 +161,7 @@ export function GalaxySectorMap({
    * translation happens here because this is the side that holds the file, and only the file knows
    * which taxa actually appear in it.
    */
-  const taxon = useMemo(() => {
-    const want = search?.species;
-    if (!want) return "";
-    return taxa.find((t) => t === want) ?? "";
-  }, [search, taxa]);
+  const taxon = useMemo(() => (search?.species ? (taxonNamed(taxa, search.species) ?? "") : ""), [search, taxa]);
 
   /**
    * What the map is actually filtered by: one taxon, a whole genus, or everything.
@@ -254,6 +253,8 @@ export function GalaxySectorMap({
       return { id, name: names[id] ?? "" };
     });
   }, [lodRows, regionMap]);
+  // Outside the named regions (0) each sector is a group of its own.
+  const openRegion = (regionPick && regionGroups?.find((g) => g.regionId === regionPick.id && (g.regionId !== 0 || g.rows[0]!.cell.key === regionPick.cell))) || null;
 
   /**
    * The commander, in cell coordinates.
@@ -456,12 +457,12 @@ export function GalaxySectorMap({
         </section>
       ) : null}
 
-      <SectorReadout cell={hover ?? openCell ?? searchHit} taxon={taxon} />
+      <SectorReadout cell={hover ?? openCell ?? searchHit} taxa={filterTaxa} />
 
       {openCell ? (
         <SectorSystems
           cell={openCell}
-          taxon={taxon}
+          taxa={filterTaxa}
           commander={commanderCell?.key === openCell.key ? commanderCell : null}
           onClose={() => setOpenCell(null)}
         />

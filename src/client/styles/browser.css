@@ -573,15 +573,14 @@
   font-size: var(--fs-sm);
   line-height: 1.5;
 }
+/* A row of its own below the page: whatever lies over .ebr-box is under the native view. */
 .ebr-download {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
+  flex: none;
   padding: 6px 12px;
-  border: 1px solid var(--accent-a35);
-  border-radius: var(--r-pill);
+  border-top: 1px solid var(--accent-a35);
   background: var(--surface-1);
   font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The key on the "Fill login" chip (Lucide KeyRound), on the text line. */

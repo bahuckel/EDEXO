@@ -108,6 +108,7 @@ describe("a pass after the first", () => {
       ["in the second again", () => jump(st, B, 110)],
       ["somebody walked it", () => scan(st, B, 3, { WasFootfalled: true })],
       ["nobody has", () => scan(st, B, 4, { WasFootfalled: false })],
+      ["the commander's own first step", () => say(st, B, "Disembark", { SRV: false, Taxi: false, Multicrew: false, ID: 1, Body: `${B.StarSystem} 4`, BodyID: 4, OnStation: false, OnPlanet: true })],
       ["the system scanned whole", () => say(st, B, "FSSAllBodiesFound", { SystemName: B.StarSystem, Count: 3 })],
       ["the system sold", () => say(st, A, "MultiSellExplorationData", { Discovered: [{ SystemName: A.StarSystem, NumBodies: 4 }], BaseValue: 1000, Bonus: 0, TotalEarnings: 1000 })],
       ["a plant sampled", () => say(st, B, "ScanOrganic", { ScanType: "Log", Body: 4, Genus: "$Codex_Ent_Bacterial_Genus_Name;", Genus_Localised: "Bacterium", Species: "$Codex_Ent_Bacterial_01_Name;", Species_Localised: "Bacterium Aurasus" })],

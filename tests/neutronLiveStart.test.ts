@@ -26,4 +26,15 @@ describe("flying a route", () => {
     const hops = [{ ...hop("Sol", 0), kind: "start" as const, jumps: 0 }, hop("Alpha Centauri", 4), hop("Sol", 0), hop("Wolf 359", 8)];
     expect(live.start(hops, { name: "Sol", pos: null })).toBe("Alpha Centauri");
   });
+
+  it("does not send the ship to the system it is in, when the route's first stop is its start", () => {
+    const copied: string[] = [];
+    const live = createNeutronLive({ filePath: null, deliver: (n) => copied.push(n) });
+    const there = { ...hop("Test Haven", 0), jumps: 0 };
+    const targets = [there, hop("Far End", 50)].map(({ name, x, y, z }) => ({ name, x, y, z }));
+    live.start([{ ...there, kind: "start" }, there, hop("Far End", 50)], { name: "Test Haven", pos: { x: 0, y: 0, z: 0 } }, { targets, rangeLy: 60 });
+    expect(copied).toEqual(["Far End"]);
+    // A plan from wherever the ship goes next has that stop behind it too.
+    expect(live.remaining()?.targets.map((t) => t.name)).toEqual(["Far End"]);
+  });
 });

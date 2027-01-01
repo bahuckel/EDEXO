@@ -382,11 +382,18 @@ export function HeaderScreens({
             key={`${shownNotable.mode}:${shownNotable.notable.systemAddress}:${shownNotable.notable.bodyId}`}
             mode={shownNotable.mode}
             notes={notableNotes(shownNotable.notable)}
-            detail={snap.systemMap?.detailsByBodyId[String(shownNotable.notable.bodyId)] ?? null}
+            // The map may be another system's by now, and its bodies have the same numbers.
+            detail={
+              snap.systemMap?.systemAddress === shownNotable.notable.systemAddress
+                ? (snap.systemMap.detailsByBodyId[String(shownNotable.notable.bodyId)] ?? null)
+                : null
+            }
             fallbackTitle={shownNotable.notable.bodyName}
             fallbackSubtitle={`${shownNotable.notable.tag}${shownNotable.notable.dssMapped ? " · DSS mapped" : " · FSS / scan only"}`}
             bodyId={shownNotable.notable.bodyId}
-            records={snap.notices?.recordMarks.filter((m) => m.bodyId === shownNotable.notable.bodyId)}
+            records={snap.notices?.recordMarks.filter(
+              (m) => m.systemAddress === shownNotable.notable.systemAddress && m.bodyId === shownNotable.notable.bodyId,
+            )}
             onClose={() => setNotableQuick(null)}
             onGoToBioBody={
               onGoToBioBody

@@ -10,6 +10,7 @@
  */
 import type { GameStateStore } from "./gameState.js";
 import { touchGalaxyMemory } from "./galaxyMemory.js";
+import { onJournalReread } from "./journalTap.js";
 import type { NeutronIndex } from "./neutronIndex.js";
 import { loadNeutronIndex } from "./neutronIndex.js";
 import { parseLiveHops, type Here, type LiveHop, type NeutronLive } from "./neutronLive.js";
@@ -163,6 +164,24 @@ export function createNeutronReplanner(deps: {
     }
   };
   return { replan };
+}
+
+/**
+ * Jumps made while EDEXO was closed never come as live lines, and the route went on asking for a stop long passed: each
+ * time the journals were read, it is looked at from where the ship is now, as after a jump. Returns the unsubscribe.
+ */
+export function catchUpWithJournals(d: {
+  neutronLive: NeutronLive;
+  replanner: NeutronReplanner;
+  shipHere: () => Here;
+}): () => void {
+  const live = d.neutronLive;
+  return onJournalReread(() => {
+    const here = d.shipHere();
+    // Still at the stop reached last: a route that comes through here again later is not there yet.
+    if (live.follows() !== "ship" || live.position(here)?.onStop) return;
+    if (live.onJump(here) == null && live.offRoute(here)) void d.replanner.replan();
+  });
 }
 
 /** The stops of each leg in turn: a leg ends at its destination's "waypoint" hop. */

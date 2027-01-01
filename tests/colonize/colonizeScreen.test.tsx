@@ -9,6 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
 import type { ColonizeSnapshot, DepotSnapshot } from "../../src/shared/colonize/types";
 import { IDLE_MATERIAL_BUY_SCAN_STATUS } from "../../src/shared/colonize/materialBuyScanStatus";
+import { galaxyDistancePairKey } from "../../src/shared/colonize/systemDistanceLy";
 
 const site: DepotSnapshot = {
   marketId: "3950000001",
@@ -160,6 +161,30 @@ describe("the Colonize window", () => {
     expect(host.querySelector("article[aria-label='Hammond Port'] > .cz-mats")?.textContent).not.toContain("Aluminium");
   });
 
+  it("keeps the hold size typed, by Enter or by clicking elsewhere, and not after Escape", async () => {
+    act(() => root.render(<ColonizeScreen />));
+    await settle();
+    const chip = () => host.querySelector<HTMLButtonElement>("button[title^='Your hold.']");
+    const field = () => host.querySelector<HTMLInputElement>("#cz-cap");
+    const leave: Record<string, (i: HTMLInputElement) => void> = {
+      enter: (i) => i.form!.requestSubmit(),
+      elsewhere: (i) => i.blur(),
+      escape: (i) => i.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    };
+    expect(chip()!.textContent).toContain("784");
+    for (const [how, typed, shown] of [["enter", "720", "720"], ["elsewhere", "512", "512"], ["escape", "100", "512"], ["elsewhere", "-5", "512"], ["elsewhere", "lots", "512"], ["elsewhere", "", "784"]] as const) {
+      act(() => chip()!.click());
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), typed);
+        field()!.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => leave[how]!(field()!));
+      await settle();
+      expect(field(), `${how} ${typed}`).toBeNull();
+      expect(chip()!.textContent, `${how} ${typed}`).toContain(shown);
+    }
+  });
+
   it("a commander with no claim sees every site as Helping, and how to hide one (guild member, 2026-10-25)", async () => {
     answers.getSnapshot = { ...snapshot, ownColonies: [] };
     try {
@@ -199,6 +224,95 @@ describe("the Colonize window", () => {
     act(() => root.render(<ColonizeScreen />));
     await settle();
     expect(host.textContent).not.toContain("No hold to fill");
+  });
+
+  const type = (input: HTMLInputElement, text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  it("takes a hold size as it is typed, and keeps the old one when it is no number", async () => {
+    act(() => root.render(<ColonizeScreen />));
+    await settle();
+    const chip = () => host.querySelector<HTMLButtonElement>(".cz-chip[title^='Your hold']");
+    for (const [text, shown] of [["1,200", "300 / 1,200 t"], ["big", "300 / 1,200 t"], ["", "300 / 784 t"]] as const) {
+      act(() => chip()!.click());
+      const input = host.querySelector<HTMLInputElement>("#cz-cap")!;
+      type(input, text);
+      act(() => input.form!.requestSubmit());
+      await settle();
+      expect(chip()?.textContent, text).toContain(shown);
+    }
+  });
+
+  it("reads a distance typed with a decimal comma", async () => {
+    answers.getSnapshot = { ...snapshot, liveDocked: null };
+    answers.getDepotMaterialListings = {
+      ok: true,
+      listings: [
+        {
+          id: "steel",
+          label: "Steel",
+          quantityNeeded: 6000,
+          servedFromCache: true,
+          stations: [
+            {
+              systemName: "Nervi",
+              stationName: "Far Port",
+              marketId: "1",
+              distanceLy: 30,
+              buyPrice: 900,
+              supply: 90_000,
+              spanshCommodity: "Steel",
+              dataSource: "spansh",
+              stationType: "Coriolis Starport",
+              isPlanetaryOrGround: false,
+              pad: "L",
+              foundAtIso: "2026-10-20T10:00:00Z",
+            },
+          ],
+        },
+      ],
+    };
+    answers.resolveSystems = {
+      ok: true,
+      coords: {},
+      distances: { [galaxyDistancePairKey("Smoke Colony", "Nervi")]: 30, [galaxyDistancePairKey("Other Colony", "Nervi")]: 30 },
+    };
+    try {
+      act(() => root.render(<ColonizeScreen />));
+      await settle();
+      const stops = () => host.querySelectorAll("article[aria-label*='buy at Far Port']").length;
+      // The first plan waits until the sellers have been looked up (SYSTEM_LOOKUP_WINDOW_MS).
+      await act(async () => void (await new Promise((r) => setTimeout(r, 800))));
+      expect(stops()).toBe(1);
+      const within = host.querySelector<HTMLInputElement>("[aria-label='What the plan may use'] input")!;
+      type(within, "12,5");
+      await settle();
+      expect(within.value).toBe("12,5");
+      expect(stops()).toBe(0);
+      type(within, "32,5");
+      await settle();
+      expect(stops()).toBe(1);
+    } finally {
+      answers.getSnapshot = snapshot;
+      answers.getDepotMaterialListings = { ok: true, listings: [] };
+      answers.resolveSystems = { ok: true, coords: {}, distances: {} };
+    }
+  });
+
+  it("a carrier says what it covers of your needs, switched on or off", async () => {
+    act(() => root.render(<ColonizeScreen />));
+    await settle();
+    act(() => tab("Sources")!.click());
+    await settle();
+    const card = () => host.querySelector("article[aria-label='Smoke Hauler']")!;
+    expect(card().textContent).toContain("Covers500 t");
+    act(() => card().querySelector<HTMLButtonElement>("button[aria-pressed]")!.click());
+    await settle();
+    expect(card().querySelector("button")?.getAttribute("aria-pressed")).toBe("true");
+    expect(card().textContent).toContain("Covers500 t");
   });
 
   it("draws every tab", async () => {

@@ -1085,19 +1085,22 @@ export function readJournalLogNewer(dir: string, after: string, q = "", to: stri
   const needle = q.trim().toLowerCase();
   const rows: JournalLogRowDTO[] = [];
   let head = after;
+  let login = false;
   for (const name of names) {
     const lines = linesOf(dir, name);
     if (!lines) continue;
     // The last element is the line the game may still be writing ("" after a whole last line): read next time.
     const end = lines.length - 1;
     for (let i = name === c.f ? c.i + 1 : 0; i < end; i++) {
+      // Looked for in the line itself: a search leaves the row out.
+      if (lines[i]!.includes('"event":"LoadGame"')) login = true;
       const row = rowOf(lines[i]!, name, i, needle);
       if (!row || (to && row.at > to)) continue;
       rows.push(row);
     }
     head = encodeCursor({ f: name, i: end - 1 });
   }
-  return { rows: rows.reverse().slice(0, 2000), reset: false, head };
+  return { rows: rows.reverse().slice(0, 2000), reset: false, head, ...(login ? { login } : {}) };
 }
 
 /** One line in full, for the row the commander opens: its fields as the game wrote them. */
@@ -1254,12 +1257,15 @@ export async function readJournalStats(
   const unwalked = new Set<string>();
   const analysed: Array<[string, string, string, string]> = [];
   let sold = 0;
-  // The file just before the period too, for its scans only: a body scanned at the end of one session and walked on at
-  // the start of the next (the store, when given, knows the older ones).
+  /** Bodies stepped out on before the period. */
+  const walkedBefore = new Set<string>();
+  // The file just before the period too, for its scans and steps only: a body scanned at the end of one session and
+  // walked on at the start of the next (the store, when given, knows the older ones).
   const firstIn = files.findIndex((f) => !((from && f.last < from) || (to && f.first > to)));
   if (firstIn > 0) {
     const before = await statsOfFile(dir, files[firstIn - 1]!.name);
     for (const k of before?.unwalked ?? []) unwalked.add(k);
+    for (const [, k] of before?.disembarks ?? []) walkedBefore.add(k);
   }
   for (const f of files) {
     if ((from && f.last < from) || (to && f.first > to)) continue;
@@ -1272,7 +1278,10 @@ export async function readJournalStats(
       jumps++;
     }
     for (const x of st.landings) if (inRange(x[0])) landings.push(x);
-    for (const x of st.disembarks) if (inRange(x[0])) disembarks.push(x);
+    for (const x of st.disembarks) {
+      if (inRange(x[0])) disembarks.push(x);
+      else if (from && x[0] < from) walkedBefore.add(x[1]);
+    }
     for (const k of st.unwalked) unwalked.add(k);
     for (const x of st.analysed) if (inRange(x[0])) analysed.push(x);
     for (const [at, credits] of st.sold) if (inRange(at)) sold += credits;
@@ -1292,6 +1301,16 @@ export async function readJournalStats(
   // A first footfall: stepping out on a body a scan said nobody had walked, or one the store holds as one.
   const firsts = new Set<string>();
   for (const [, key] of disembarks) if (unwalked.has(key) || deps.firstFootfall?.(key)) firsts.add(key);
+  // The first step is taken once: a later visit to the body is no new one. Those only the store knows are looked up in
+  // the older files, back to the step itself or to the scan that said nobody had walked there.
+  const open = new Set([...firsts].filter((k) => !unwalked.has(k) && !walkedBefore.has(k)));
+  for (let i = firstIn - 2; i >= 0 && open.size; i--) {
+    const st = await statsOfFile(dir, files[i]!.name);
+    if (signal?.aborted) return empty;
+    for (const [, k] of st?.disembarks ?? []) if (open.delete(k)) walkedBefore.add(k);
+    for (const k of st?.unwalked ?? []) open.delete(k);
+  }
+  const firstSteps = [...firsts].filter((k) => !walkedBefore.has(k)).length;
 
   // Each species once per body, priced, x5 where this commander had the first footfall.
   const seen = new Set<string>();
@@ -1303,5 +1322,5 @@ export async function readJournalStats(
     const list = deps.price?.(label, id) ?? null;
     if (list != null) value += list * (key && (firsts.has(key) || deps.firstFootfall?.(key)) ? 5 : 1);
   }
-  return { from, to, systems: systems.size, jumps, landings: landed, firstFootfalls: firsts.size, analysed: seen.size, analysedValue: value, sold };
+  return { from, to, systems: systems.size, jumps, landings: landed, firstFootfalls: firstSteps, analysed: seen.size, analysedValue: value, sold };
 }

@@ -154,6 +154,16 @@ export function resolveDisplayLogisticsPlan(args: {
   return live;
 }
 
+/**
+ * The saved plan found no seller for something the plan made now has one for (the market just opened sells it). Sellers
+ * are not in the key, so without this the material was in neither: no longer missing, and on no trip.
+ */
+export function isPlanOutdated(saved: LogisticsPlan, live: LogisticsPlan): boolean {
+  const missing = (p: LogisticsPlan) => [...(p.missingBuyIndexed ?? []), ...(p.missingTripEligible ?? [])];
+  const now = new Set(missing(live).map((i) => i.id));
+  return missing(saved).some((i) => !now.has(i.id));
+}
+
 export function createTripPlanSnapshot(
   plan: LogisticsPlan,
   planRefreshKey: string,
@@ -168,7 +178,10 @@ export function createTripPlanSnapshot(
     manualCompletedLineIds: [],
     createdAt: new Date().toISOString(),
   };
-  if (!previous || previous.planRefreshKey === planRefreshKey) return fresh;
+  if (!previous) return fresh;
+  if (previous.planRefreshKey === planRefreshKey) {
+    return previous.earlier ? { ...fresh, earlier: previous.earlier } : fresh;
+  }
   const kept: EarlierPlanTicks[] = [
     {
       planRefreshKey: previous.planRefreshKey,
@@ -309,7 +322,16 @@ function walkTripProgress(
 ): { completed: Set<string>; trip: HaulTrip | null; pool: Map<string, number> } {
   const completed = new Set<string>();
   const delta = contributionDeltaTons(depots, snapshot.baselineContributions);
-  const cargoPool = new Map(cargoByKey);
+  /*
+    What the commander owns now and what they delivered since the plan was made is all they have had since then; less
+    what they owned when it was made, it is what they bought. Cargo aboard from the start is no purchase of this plan:
+    with 300 t of it, a line to buy 484 t more read 300 / 484 before anything was bought.
+  */
+  const stock = new Map(cargoByKey);
+  for (const row of delta.values()) {
+    for (const [id, tons] of row) stock.set(id, (stock.get(id) ?? 0) + tons);
+  }
+  const start = new Map(Object.entries(snapshot.plan.startCargo ?? {}));
 
   for (const trip of snapshot.plan.trips) {
     autoCompleteDeliverLines(trip, delta, completed);
@@ -325,14 +347,44 @@ function walkTripProgress(
     );
     if (deliverIds.length && deliverIds.every((id) => completed.has(id))) {
       for (const id of collectTripLineIds(trip)) completed.add(id);
+      for (const [id, tons] of tripTons(trip)) {
+        takeTons(stock, id, tons.delivered);
+        // Delivered but not bought on this trip: it was there from the start.
+        takeTons(start, id, tons.delivered - tons.bought);
+      }
       continue;
     }
-    autoCompleteBuyLines(trip, cargoPool, completed);
-    if (isTripFullyComplete(trip, completed)) continue;
-    return { completed, trip, pool: cargoPool };
+    const pool = new Map([...stock].map(([id, tons]) => [id, Math.max(0, tons - (start.get(id) ?? 0))]));
+    autoCompleteBuyLines(trip, pool, completed);
+    if (isTripFullyComplete(trip, completed)) {
+      for (const [id, tons] of tripTons(trip)) takeTons(stock, id, tons.bought);
+      continue;
+    }
+    return { completed, trip, pool };
   }
 
-  return { completed, trip: null, pool: cargoPool };
+  return { completed, trip: null, pool: new Map() };
+}
+
+/** What a trip buys and what it delivers, by commodity. */
+function tripTons(trip: HaulTrip): Map<string, { bought: number; delivered: number }> {
+  const out = new Map<string, { bought: number; delivered: number }>();
+  const row = (id: string) => {
+    const r = out.get(id) ?? { bought: 0, delivered: 0 };
+    out.set(id, r);
+    return r;
+  };
+  for (const stop of trip.stops) {
+    for (const b of stop.buys) row(b.commodityId).bought += b.buyTons;
+    for (const d of stop.deliveries ?? []) {
+      for (const m of d.materials) row(m.commodityId).delivered += m.tons;
+    }
+  }
+  return out;
+}
+
+function takeTons(from: Map<string, number>, id: string, tons: number): void {
+  if (tons > 0) from.set(id, Math.max(0, (from.get(id) ?? 0) - tons));
 }
 
 /**

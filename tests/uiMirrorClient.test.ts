@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // The settings-change notices, driven by the test (watchUiMirror below).
 const notices: (() => void)[] = [];
 vi.mock("../src/client/serverChanges", () => ({ onServerChange: (_k: string, cb: () => void) => notices.push(cb) }));
-import { changedKeys, startUiMirrorSource, touchesWhatWasRead, watchUiMirror } from "../src/client/uiMirror.js";
+import { changedKeys, loadUiMirror, startUiMirrorSource, touchesWhatWasRead, watchUiMirror } from "../src/client/uiMirror.js";
 
 describe("the app's mirror source (review 2026-11-07 §4.2, D14)", () => {
   afterEach(() => {
@@ -69,6 +69,30 @@ describe("streamer view mirror", () => {
 // Review 2026-11-10 F6: two notices close together; the older answer landing last was applied over the newer.
 describe("following the streamer's settings", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps this browser's settings while the app has reported none, and takes them once it has", async () => {
+    let answer = { rev: 0, values: {} as Record<string, string> };
+    const ask = vi.fn(() => Promise.resolve(new Response(JSON.stringify(answer))));
+    vi.stubGlobal("fetch", ask);
+    localStorage.clear();
+    localStorage.setItem("edexo.units", "metric");
+    notices.length = 0;
+    const redraw = vi.fn();
+    watchUiMirror(await loadUiMirror(), redraw);
+    expect(localStorage.getItem("edexo.units")).toBe("metric");
+    answer = { rev: 1, values: { "edexo.units": "imperial" } };
+    notices[0]!();
+    await vi.waitFor(() => expect(localStorage.getItem("edexo.units")).toBe("imperial"));
+    expect(redraw).toHaveBeenCalledTimes(1);
+    // The server starts again: nothing known at first, then a report that has the same number as before.
+    answer = { rev: 0, values: {} };
+    notices[0]!();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(localStorage.getItem("edexo.units")).toBe("imperial");
+    answer = { rev: 1, values: { "edexo.units": "metric" } };
+    notices[0]!();
+    await vi.waitFor(() => expect(localStorage.getItem("edexo.units")).toBe("metric"));
+  });
 
   it("applies only the answer to the latest ask", async () => {
     const answers: ((m: unknown) => void)[] = [];

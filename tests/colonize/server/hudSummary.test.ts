@@ -143,6 +143,20 @@ describe("the HUD's Colonize data", () => {
     expect(buildColonizeHud(snap({ carriers: [carrier] as never }), { ...ui, [CARRIERS]: '{"37":true}' })!.next!.buys).toEqual([]);
   });
 
+  it("says what the trip takes from a carrier, as far as it is still there", () => {
+    const [first, ...rest] = plan.plan.trips;
+    const fetching = { ...plan, plan: { ...plan.plan, trips: [{ ...first!, carrierLoads: [{ commodityId: "titanium", label: "Titanium", tons: 120 }] }, ...rest] } };
+    const ui = { [TRIPS]: JSON.stringify(fetching), [CARRIERS]: '{"37":true}' };
+    const from = (titanium: number) => {
+      const carrier = { carrierId: "37", kind: "fleet", name: "C", callsign: "ABC-123", tonsByCommodity: { titanium }, labels: {}, reportedTons: titanium, capacityTons: 25000, lastEventIso: null };
+      return buildColonizeHud(snap({ carriers: [carrier] as never }), ui)!.next!.fromCarrier;
+    };
+    expect(from(500)).toEqual([{ label: "Titanium", tons: 120 }]);
+    expect(from(40)).toEqual([{ label: "Titanium", tons: 40 }]);
+    expect(from(0)).toEqual([]);
+    expect(buildColonizeHud(snap(), { [TRIPS]: JSON.stringify(plan) })!.next!.fromCarrier).toEqual([]);
+  });
+
   it("ignores a torn plan", () => {
     expect(buildColonizeHud(snap(), { [TRIPS]: "{ torn" })!.next).toBeNull();
   });

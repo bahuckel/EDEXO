@@ -213,6 +213,7 @@ export const ENGINEERING_EVENTS: ReadonlySet<string> = new Set([
   "Loadout",
   "SetUserShipName",
   "StoredShips",
+  "ShipyardBuy",
   "ShipyardNew",
   "ShipyardSwap",
   "ShipyardSell",
@@ -382,6 +383,14 @@ function noteCarrier(st: EngineeringState, market: number | null, name: unknown,
 /** The kind of carrier a ship is stored on; null when it is on none, on its way, or on one the journals do not name. */
 export const carrierOf = (st: Pick<EngineeringState, "carriers">, s: Pick<EngShip, "marketId" | "inTransit">): EngCarrierKind | null =>
   s.inTransit || s.marketId == null ? null : (st.carriers[String(s.marketId)] ?? null);
+
+/** A carrier takes what is stored on it along: the ships and modules there are where it is now. True when some moved. */
+function moveWithCarrier(st: EngineeringState, market: number | null, system: string | null): boolean {
+  if (market == null || !system || !isCarrierNumber(market)) return false;
+  const moved = [...Object.values(st.ships), ...(st.stored ?? [])].filter((x) => x.marketId === market && x.system !== system);
+  for (const x of moved) x.system = system;
+  return moved.length > 0;
+}
 
 /** The ship flown sits where the commander is. */
 function placeCurrent(st: EngineeringState): void {
@@ -570,6 +579,13 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
       for (const k of Object.keys(st.ships)) if (!owned.has(k)) delete st.ships[k];
       break;
     }
+    case "ShipyardBuy": {
+      // The ship traded in for the new one (`ShipyardNew` follows) is gone; without its number, it is the one flown.
+      const sold = id(line.SellShipID) ?? (str(line.SellOldShip) ? st.currentShipId : null);
+      if (sold == null || !st.ships[String(sold)]) return false;
+      delete st.ships[String(sold)];
+      break;
+    }
     case "ShipyardNew": {
       const sid = id(line.NewShipID);
       if (sid == null) return false;
@@ -622,16 +638,22 @@ export function engineeringLine(st: EngineeringState, line: Line): boolean {
         marketId: line.Docked === true ? id(line.MarketID) : null,
       };
       noteCarrier(st, st.here.marketId, st.here.station);
+      moveWithCarrier(st, st.here.marketId, st.here.system);
       placeCurrent(st);
       break;
     case "Docked":
       st.here = { system: str(line.StarSystem) || st.here.system, station: str(line.StationName) || null, marketId: id(line.MarketID) };
       noteCarrier(st, st.here.marketId, st.here.station);
+      moveWithCarrier(st, st.here.marketId, st.here.system);
       placeCurrent(st);
       break;
     case "CarrierLocation":
-    case "CarrierStats":
-      return noteCarrier(st, id(line.CarrierID), line.Callsign, line.CarrierType);
+    case "CarrierStats": {
+      const carrier = id(line.CarrierID);
+      // Its jumps without the commander aboard: `CarrierLocation` says where it went (`CarrierStats` names no system).
+      const moved = moveWithCarrier(st, carrier, str(line.StarSystem) || null);
+      return noteCarrier(st, carrier, line.Callsign, line.CarrierType) || moved;
+    }
     case "Undocked":
       st.here = { ...st.here, station: null, marketId: null };
       placeCurrent(st);

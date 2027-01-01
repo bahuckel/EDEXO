@@ -4,6 +4,7 @@
 */
 import * as THREE from "three";
 import { accentColour } from "./engineGl";
+import type { MapRoom } from "./engineTypes";
 
 /** A bookmark pin's height, CSS px, and what is left of it from far away. */
 export const PIN_PX = 26;
@@ -201,14 +202,15 @@ export const pinMaterial = (uniforms: { uPixelRatio: THREE.IUniform; uMarkerScal
 /**
  * Where an arrow at the map's edge stands for a point that is not in the picture, and which way it turns (clockwise
  * degrees, 0 = up). `x`, `y`: the point's place on the screen, or for one behind the camera the way to it from the
- * middle. Null while the point is inside.
+ * middle. Null while the point is inside and nothing lies over it.
  */
 export function edgeArrow(
   at: { x: number; y: number; behind: boolean },
-  room: { left: number; top: number; right: number; bottom: number },
+  room: MapRoom,
   view: { width: number; height: number },
 ): { x: number; y: number; turn: number } | null {
-  if (!at.behind && at.x >= 0 && at.x <= view.width && at.y >= 0 && at.y <= view.height) return null;
+  const under = room.covers?.some((c) => at.x >= c.left && at.x <= c.right && at.y >= c.top && at.y <= c.bottom);
+  if (!at.behind && !under && at.x >= 0 && at.x <= view.width && at.y >= 0 && at.y <= view.height) return null;
   const cx = (room.left + room.right) / 2;
   const cy = (room.top + room.bottom) / 2;
   const dx = at.x - cx;

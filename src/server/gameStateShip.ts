@@ -9,10 +9,21 @@ import { fsdFuelCargo, fsdFuelEngineerCraft, fsdFuelJump } from "../shared/fsdFu
 import { fsdWearAfmu, fsdWearJump, fsdWearReboot, fsdWearRepair } from "../shared/fsdWear.js";
 import { ownAssetsLine } from "../shared/ownAssets.js";
 import { JUMPONIUM_EVENTS, jumponiumLine } from "../shared/jumponium.js";
-import { shipDamageAfmu, shipDamageForget, shipDamageHull, shipDamageReboot, shipDamageRepair, shipDamageSold } from "../shared/shipDamage.js";
+import {
+  shipDamageAfmu,
+  shipDamageForget,
+  shipDamageHull,
+  shipDamageLimpet,
+  shipDamageReboot,
+  shipDamageRepair,
+  shipDamageSold,
+  shipDamageSynthesis,
+} from "../shared/shipDamage.js";
+import { moduleAttrs, shipCombatStats } from "../shared/shipStats.js";
 import { jumpRangeJump } from "../shared/jumpRange.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { nextShipFlight } from "./shipInSystem.js";
+import { shipStatsData } from "./shipStatsData.js";
 import type { GameStateStore } from "./gameState.js";
 
 /**
@@ -29,6 +40,20 @@ function liveCargoAt(s: GameStateStore, iso: string | null | undefined): number 
 
 /** Synthesis FSD injections (Name as the journal writes it) → their range boost for the next jump. */
 const FSD_INJECTION: Record<string, number> = { "FSD Basic": 1.25, "FSD Standard": 1.5, "FSD Premium": 2 };
+
+/**
+ * The flown ship's armour in points, from its modules and their engineering (shared/shipStats.ts). Null when it cannot be
+ * known: a ship never boarded in these journals, or one with a part too new for EDEXO's table.
+ */
+function flownShipArmour(s: GameStateStore): number | null {
+  const ship = s.shipDamage.shipId != null ? s.engineering.ships[String(s.shipDamage.shipId)] : undefined;
+  const data = ship?.modules ? shipStatsData() : null;
+  if (!ship?.modules || !data) return null;
+  const modules = ship.modules.map((m) => ({ slot: m.slot, item: m.item, on: m.on, modifiers: m.engineering?.modifiers ?? [] }));
+  const plates = modules.filter((m) => m.slot === "Armour" || m.item.includes("hullreinforcement"));
+  if (!plates.some((m) => m.slot === "Armour") || plates.some((m) => !moduleAttrs(data, m))) return null;
+  return shipCombatStats(data, ship.type, modules)?.armour || null;
+}
 
 /** A journal line's word on the main tank (see `lastFuelMainT`). */
 export function noteJournalFuel(s: GameStateStore, event: string, line: Record<string, unknown>, ts: string | null): void {
@@ -63,8 +88,11 @@ export function noteShipLine(s: GameStateStore, event: string | undefined, line:
     fsdWearRepair(s.fsdWear, raw);
     shipDamageRepair(s.shipDamage, raw);
   }
-  // The Ship HUD (shared/shipDamage.ts): the hull live, the AFMU's mends; another ship or a rebuy until its Loadout.
+  // The Ship HUD (shared/shipDamage.ts): the hull live, the limpets' and the AFMU's mends; another ship or a rebuy until
+  // its Loadout.
   if (event === "HullDamage") shipDamageHull(s.shipDamage, raw);
+  if (event === "RepairDrone") shipDamageLimpet(s.shipDamage, raw, flownShipArmour(s));
+  if (event === "Synthesis") shipDamageSynthesis(s.shipDamage, raw);
   if (event === "AfmuRepairs") {
     shipDamageAfmu(s.shipDamage, raw);
     fsdWearAfmu(s.fsdWear, raw);

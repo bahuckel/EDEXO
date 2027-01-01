@@ -29,6 +29,7 @@ import { routeSystemValues, systemScanValues } from "./routeSystemValues.js";
 import type { RouteSystemBodyDTO, RouteSystemValuesDTO } from "../shared/dto/routeSystem.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { likelyCodex } from "../shared/codexCount.js";
+import { bodyGenusProgress } from "../shared/genusProgress.js";
 import { systemHonkCredits, type HonkBody } from "./explorationValue.js";
 import { explorationDataValueBreakdown } from "./explorationDataEstimate.js";
 import { brightestStar } from "../shared/gasGiantLook.js";
@@ -51,9 +52,11 @@ function journalBio(store: GameStateStore, addr: number): Bio {
   for (const state of store.bioBodiesInSystem(addr)) {
     const computed = compute(state, db, prices, store);
     const signals = state.biologicalSignals ?? null;
-    // Sampled out: every signal has an analysed species.
-    const left = signals == null || signals <= 0 || state.confirmedVariants.length < signals;
-    const speciesLeft = signals != null && signals > 0 ? Math.max(0, signals - state.confirmedVariants.length) : null;
+    // Finished as the genus card says it, sold or not. A plant only seen (logged, comp scanned, lost in a death) is not.
+    const done = bodyGenusProgress(state.genusHints, state.organicGenusLocks, null).filter((g) => g.status === "done").length;
+    const speciesLeft = signals != null && signals > 0 ? Math.max(0, signals - done) : null;
+    // Sampled out: every signal has a finished plant.
+    const left = speciesLeft !== 0;
     out.set(state.bodyId, { signals, cr: bodyExpectedValue(computed)?.expectedCredits ?? null, left, speciesLeft, ...likelyCodex(computed.matches) });
   }
   return out;

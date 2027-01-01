@@ -1,4 +1,4 @@
-import { promises as fs, unwatchFile, watchFile } from "node:fs";
+import { existsSync, promises as fs, unwatchFile, watchFile } from "node:fs";
 import path from "node:path";
 import type { JournalLine } from "../shared/types.js";
 import { JOURNAL_POLL_DEFAULT_MS, clampJournalPollMs } from "../shared/pollRates.js";
@@ -37,6 +37,17 @@ export function filenameUtcMs(name: string): number {
   if (!m) return 0;
   const t = new Date(m[1]!.length === 2 ? 2000 + +m[1]! : +m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!).getTime();
   return Number.isFinite(t) ? t : 0;
+}
+
+/**
+ * The files a session was in before this one, oldest first; none for its first. The game goes on in a new file of the
+ * same start and the next part number when one has grown too long, and says there neither who plays nor where he is.
+ */
+export function earlierParts(file: string): string[] {
+  const m = /^(.*\.)(\d\d)(\.log)$/i.exec(file);
+  const out: string[] = [];
+  for (let n = 1; m && n < Number(m[2]); n++) out.push(`${m[1]}${String(n).padStart(2, "0")}${m[3]}`);
+  return out.filter((f) => existsSync(f));
 }
 
 /** Best-effort log start time for filtering: parsed filename stamp, else file mtime. */

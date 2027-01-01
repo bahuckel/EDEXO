@@ -104,7 +104,8 @@ export function buildColonizeHud(
   if (plan?.plan.trips.length) {
     const on = carrierHaulIds(ui[KEY_CARRIER_HAUL]);
     const carriers: CarrierStock[] = snap.carriers.filter((c) => on.has(c.carrierId));
-    const cargo = mergeAvailability(ship, carrierAvailability(carriers, new Set(carriers.map((c) => c.carrierId))));
+    const onCarriers = carrierAvailability(carriers, new Set(carriers.map((c) => c.carrierId)));
+    const cargo = mergeAvailability(ship, onCarriers);
     const progress = tripBuyProgress(plan, active, cargo);
     const done = progress.completed;
     const trips = plan.plan.trips;
@@ -152,6 +153,11 @@ export function buildColonizeHud(
                 done: done.has(id),
               };
             }),
+          // Moved into the hold, it is off the carrier, and off this line.
+          fromCarrier: (trip.carrierLoads ?? [])
+            .filter((l) => needed(l.commodityId))
+            .map((l) => ({ label: l.label, tons: Math.min(l.tons, onCarriers.get(l.commodityId) ?? 0) }))
+            .filter((l) => l.tons > 0),
           deliverTo: [...new Set(trip.stops.flatMap((s) => (s.deliveries ?? []).map((d) => d.depotLabel)))],
         };
       }

@@ -1,6 +1,6 @@
 import type { MaterialBuyStationHit } from "./materialBuyIndexTypes";
 import { hasBoughtFromStation, isRecentShopStation, type ShopHistoryEntry } from "./shopHistory";
-import { constructionHopLy, galaxyLyFromSite, lyOrLast } from "./systemDistanceLy";
+import { constructionHopLy, lyOrLast } from "./systemDistanceLy";
 
 /**
  * One material's sellers, nearest to `originSystem` first by the measured distances; at the same distance a market the
@@ -38,18 +38,14 @@ function shopHistoryStationTier(
   return 2;
 }
 
-/** Closest first from the construction site, then visited shops, then name. */
+/** Closest first by the distance each hit carries (enrichMaterialListingsGalaxyLy), then visited shops, then name. */
 export function compareBuyStationHits(
   a: MaterialBuyStationHit,
   b: MaterialBuyStationHit,
   shopHistory: ShopHistoryEntry[],
-  constructionSite: string,
-  distanceMap: Record<string, number>,
 ): number {
-  const da =
-    galaxyLyFromSite(a.systemName, constructionSite, distanceMap) ?? lyOrLast(a.distanceLy);
-  const db =
-    galaxyLyFromSite(b.systemName, constructionSite, distanceMap) ?? lyOrLast(b.distanceLy);
+  const da = lyOrLast(a.distanceLy);
+  const db = lyOrLast(b.distanceLy);
   if (da !== db) return da - db;
 
   const ta = shopHistoryStationTier(shopHistory, a.systemName, a.stationName);

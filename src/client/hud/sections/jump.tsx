@@ -261,7 +261,11 @@ function BoxelCopied({ d }: { d: HudSnapshot }) {
           {c.source === "neutron" ? (
             <>
               {" "}
-              <span className="jump__copied-run">· neutron route: {reachText(d.neutronLive, c.name)}</span>
+              <span className="jump__copied-run">
+                {d.neutronLive?.carrier
+                  ? "· carrier route: paste it in the carrier's galaxy map"
+                  : `· neutron route: ${reachText(d.neutronLive, c.name)}`}
+              </span>
             </>
           ) : c.run ? (
             <>
@@ -783,7 +787,8 @@ function NextDice({ d }: { d: HudSnapshot }) {
   useLayoutEffect(() => {
     if (on) askNextDice(key, name, address);
   });
-  const v = on && nextDice.key === key ? nextDice.value : null;
+  // By name: the same system asked again keeps what it shows until the new answer (askNextDice).
+  const v = on && name && nextDice.name === name ? nextDice.value : null;
   const any = !!v && !!(v.age || v.bodies || v.metal || v.birthMass || v.nebula);
   return (
     <div className="jump__dice" data-f="dice" hidden={!any}>

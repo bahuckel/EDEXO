@@ -39,10 +39,13 @@ export function LookAround({ place, setPlace }: { place: Place | null; setPlace:
     if (ev.key === "ArrowDown") setActive((a) => Math.max(0, Math.min(rows.length - 1, a + 1)));
     else if (ev.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
     else if (ev.key === "Enter" && open) pick(rows[active]);
-    // The list closes first; the window with the next one.
-    else if (ev.key === "Escape" && open) {
-      ev.stopPropagation();
-      close();
+    // The list closes first; the window with the next one. Never the search box's own Escape, which empties it: that
+    // would go back to the ship.
+    else if (ev.key === "Escape") {
+      if (open) {
+        ev.stopPropagation();
+        close();
+      }
     } else return;
     ev.preventDefault();
   };

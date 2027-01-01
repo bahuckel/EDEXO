@@ -1,9 +1,10 @@
 /**
- * What is still worth flying to: biology found and never collected, with the 5x unclaimed.
+ * What is still worth flying to: biology found and never collected, with the 5x still to be had.
  *
  * The prize is **first footfall**, which multiplies organic payouts by five and belongs to whoever
  * steps on the body first. A row here means the game says there is biology on this landable body,
- * the commander never scanned or walked it, and nothing in the journal says anyone else did.
+ * the commander never sampled it, and nothing in the journal says anyone else walked it first. A body
+ * they were first to walk on themselves stays until its plants are sampled: its 5x is theirs.
  *
  * This began as first-discovery systems only, on the reasoning that a system nobody had scanned on
  * arrival had bodies nobody had walked. True, but far too narrow: footfall is claimed per *body*,
@@ -60,8 +61,11 @@ import { codexNewColoursInRegion } from "../shared/codexLog.js";
  *
  * Treating null as disqualifying would empty the list; treating true as unknown would send the
  * commander across the galaxy for a bonus somebody already took. Only `true` excludes.
+ *
+ * The commander's own step sets it to `true` as well, so a body they were first on is asked for first.
  */
 function footfallLost(store: GameStateStore, key: string): boolean {
+  if (store.firstFootfallBodies.has(key)) return false;
   if (store.bodyFootfallFlag.get(key)?.value === true) return true;
   return store.bodyDetailedFootfallState.get(key) === true;
 }
@@ -77,9 +81,12 @@ function footfallLost(store: GameStateStore, key: string): boolean {
  * Both kinds are worth showing, because a body nobody has reported on is still probably unclaimed
  * out in the black. They must not look the same, though: a row that promises a 5x on no evidence
  * is the one failure this panel cannot afford, since the commander only finds out after the trip.
+ *
+ * The commander's own first footfall counts: it was read from just such a report.
  */
 function footfallObserved(store: GameStateStore, key: string): boolean {
   return (
+    store.firstFootfallBodies.has(key) ||
     store.bodyFootfallFlag.get(key)?.value === false || store.bodyDetailedFootfallState.get(key) === false
   );
 }
@@ -146,7 +153,7 @@ export function codexWorthATrip(
   ];
 }
 
-/** One unworked bio body's payout range from the last pass: x5 unless somebody walked it, then x1. */
+/** One unworked bio body's payout range from the last pass: x5 unless somebody else walked it first, then x1. */
 export interface BacklogBodyRange {
   minCr: number;
   maxCr: number;
@@ -210,7 +217,7 @@ function systemState(store: GameStateStore, addr: number): string {
 const bodyState = (store: GameStateStore, key: string): string => {
   const f = store.bodyFootfallFlag.get(key);
   const m = store.bodyMappedFlag.get(key);
-  return `${store.bodyDetailedFootfallState.get(key)}|${f?.value},${f?.seenAt}|${m?.value},${m?.seenAt}`;
+  return `${store.firstFootfallBodies.has(key)}|${store.bodyDetailedFootfallState.get(key)}|${f?.value},${f?.seenAt}|${m?.value},${m?.seenAt}`;
 };
 
 /** The pass as steps, one body each, so `runSliced` can hand the event loop back between them. */

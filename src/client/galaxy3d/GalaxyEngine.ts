@@ -139,6 +139,8 @@ export class GalaxyEngine {
   readonly ringUniforms = { uPixelRatio: { value: 1 } };
   /** Marker dots shrink from afar (autoExpose sets it). */
   readonly markerScale = { value: 1 };
+  /** While the map colours by star the marker layers are stars too: how much of their glow, 0 for dots (engineStars.ts). */
+  readonly markerStars = { value: 0 };
   overview: THREE.Points | null = null;
   overviewMaterial: THREE.ShaderMaterial | null = null;
   cells: CellList | null = null;

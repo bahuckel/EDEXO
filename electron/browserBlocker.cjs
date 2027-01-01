@@ -337,7 +337,9 @@ function createBrowserBlocker(o) {
      */
     async ensure() {
       released = false;
-      const ok = await run("load", load);
+      // Opened again while the lists are fetched: the saved engine serves at once, not only when they are in.
+      const fetching = busy === "refresh" || busy === "download";
+      const ok = fetching ? await load().catch(() => false) : await run("load", load);
       const due = meta.fetchedAt ? stale() : [];
       if (ok && due.length) void run("refresh", () => download(due));
       return engine != null;

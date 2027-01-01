@@ -80,7 +80,7 @@ afterEach(() => {
 describe("a slot that a scanner shows elsewhere", () => {
   it("is moved from where it is seen, and reset to under the Comms panel", async () => {
     const seen = { surface: "1024x1534", x: 0.09, y: 0.08, width: 0.445, height: 0.84, tiltMode: "turn" };
-    Object.assign((window as unknown as { edexoElectron: object }).edexoElectron, { getCockpitHud: async () => ({ ...settings, inScanner: [seen, null] }) });
+    Object.assign((window as unknown as { edexoElectron: object }).edexoElectron, { getCockpitHud: async () => ({ ...settings, where: "scanner", lent: [seen, null] }) });
     el("ovTabD3d").click();
     await vi.advanceTimersByTimeAsync(50);
     expect([el<HTMLSelectElement>("ckSurface").value, el<HTMLInputElement>("ckX").value]).toEqual(["1024x1534", "0.09"]);

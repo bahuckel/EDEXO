@@ -20,6 +20,8 @@ void OverlayAfterPanelDraw(ID3D11DeviceContext* ctx);
 // Before a draw of the cockpit HUD that is no panel (its pictures): some come before the first panel, and a slot behind
 // the game's HUD goes behind them too (hudlayer.h).
 void OverlayBeforeHudPicture(ID3D11DeviceContext* ctx);
+// Before any draw of the game's while a slot is set on the screen (g_screenWanted, screen.h): drawn there when it is time.
+void OverlayOnScreen(ID3D11Device* dev, ID3D11DeviceContext* ctx);
 // The game made its device again: everything made on the last one is let go, to be made on the new one when needed.
 void OverlayForgetDevice();
 // One line for the 10 s summary: draws with the picture, live frames received.

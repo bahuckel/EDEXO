@@ -89,6 +89,18 @@ describe("settings routes: the order under BODY", () => {
     expect(await post({ mode: "route", route: store.bodyRoute })).toBe(200);
     expect(s.broadcasts()).toBe(2);
   });
+
+  it("takes what a window had at its start only while none were set", async () => {
+    const store = new GameStateStore();
+    const s = await start({ setBodySort: (raw) => store.setBodySort(raw) });
+    const post = async (body: unknown) => (await s.call("POST", "/api/settings/body-sort", body)).status;
+    const [first, second] = [5, 9].map((minDssCr) => ({ minDssCr, bioMinCr: 0, codexOn: false, skips: [] }));
+    expect(await post({ route: first, ifUnset: true })).toBe(200);
+    expect(await post({ route: second, ifUnset: true })).toBe(200);
+    expect(store.bodyRoute).toEqual(first);
+    expect(await post({ route: second })).toBe(200);
+    expect(store.bodyRoute).toEqual(second);
+  });
 });
 
 describe("settings routes: validation", () => {

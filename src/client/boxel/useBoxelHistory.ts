@@ -65,7 +65,8 @@ export function useBoxelHistory({
         .then((r) => r.json() as Promise<{ items?: PreviousBoxelDTO[]; total?: number }>)
         .then((j) => {
           if (gen !== prevGen.current) return;
-          setPrevious((had) => [...(reset ? [] : (had ?? [])), ...(j.items ?? [])]);
+          // Scrolling asks too, so one page can be asked for twice at once: the second answer adds nothing.
+          setPrevious((had) => (reset ? (j.items ?? []) : (had?.length ?? 0) === offset ? [...(had ?? []), ...(j.items ?? [])] : had));
           setPrevTotal(j.total ?? null);
         })
         .catch(async () => {

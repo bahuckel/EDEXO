@@ -6,6 +6,7 @@ import { boxelDone, type SavedBoxelDTO } from "@shared/boxel";
 import { GoldenTag } from "../BoxelAdvice";
 import { LoadingNote } from "../ui/Loading";
 import { BoxelSideActions } from "./BoxelSideActions";
+import { catalogueStarsTitle } from "./catalogueStars";
 import type { SideTab } from "./boxelLabels";
 
 export function BoxelSavedList({
@@ -102,11 +103,12 @@ export function BoxelSavedList({
               aria-valuenow={b.flown + b.skipped.length}
               aria-label={`${b.flown} of ${b.total} flown`}
             >
-              <span style={{ width: `${((b.flown + b.skipped.length) / b.total) * 100}%` }} />
+              <span style={{ width: `${b.total ? ((b.flown + b.skipped.length) / b.total) * 100 : 100}%` }} />
             </span>
             <span className="boxel-side__count dim tiny">
               {b.flown} / {b.total} flown
               {b.skipped.length ? ` · ${b.skipped.length} skipped` : ""}
+              {b.catalogue ? <span title={catalogueStarsTitle(b.catalogue)}> · {b.catalogue} catalogue</span> : null}
               {" · "}
               <span className={b.notable ? "boxel-notable" : undefined}>{b.notable} notable</span>
               {b.endKnown ? <span title="You checked in the galaxy map that the next system does not exist"> · ends at -{b.end}</span> : null}

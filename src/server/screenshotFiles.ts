@@ -284,20 +284,27 @@ export function createShotIndex() {
     listing = { dir: journalDir, at: t, files };
     return files;
   }
-  /** The commander, the last plant and the phenomenon of the journal before this one: started again on the same spot. */
-  function before(files: ReturnType<typeof journals>, startMs: number): JournalSoFar {
-    let last: (typeof files)[number] | null = null;
-    for (const j of files) if (j.startMs < startMs && (!last || j.startMs > last.startMs)) last = j;
-    const so = { ...NOTHING_YET };
-    if (last) {
-      try {
-        shotEventsIn(readFileSync(last.f, "utf8"), so);
-      } catch {
-        /* gone: nothing known from before */
-      }
+  type JournalFile = ReturnType<typeof journals>[number];
+  /** Whether `a` comes before `b`; the parts of one long session have the same start, and their number in the name. */
+  const isBefore = (a: JournalFile, b: JournalFile) => a.startMs < b.startMs || (a.startMs === b.startMs && a.f < b.f);
+  /**
+   * What is known at a journal's start. A long session's next part: everything, it just goes on. A new session: the
+   * commander, the last plant and the phenomenon of the journal before it, for a start again on the same spot.
+   */
+  function before(files: JournalFile[], journal: JournalFile): JournalSoFar {
+    let last: JournalFile | null = null;
+    for (const j of files) if (isBefore(j, journal) && (!last || isBefore(last, j))) last = j;
+    if (!last) return { ...NOTHING_YET };
+    const so = partsBefore(files, last);
+    try {
+      shotEventsIn(readFileSync(last.f, "utf8"), so);
+    } catch {
+      /* gone: nothing known from it */
     }
-    return { ...NOTHING_YET, commander: so.commander, plant: so.plant, nsp: so.nsp };
+    return last.startMs === journal.startMs ? so : { ...NOTHING_YET, commander: so.commander, plant: so.plant, nsp: so.nsp };
   }
+  /** As {@link before}, of this journal's own session only. */
+  const partsBefore = (files: JournalFile[], journal: JournalFile): JournalSoFar => before(files.filter((j) => j.startMs === journal.startMs), journal);
   function eventsNear(journalDir: string, mtimeMs: number): ShotEvent[] {
     const all: ShotEvent[] = [];
     const files = journals(journalDir);
@@ -312,7 +319,7 @@ export function createShotIndex() {
         } catch {
           continue;
         }
-        hit = { size: j.size, events: journal.includes('"event":"Screenshot"') ? shotEventsIn(journal, before(files, j.startMs)) : [] };
+        hit = { size: j.size, events: journal.includes('"event":"Screenshot"') ? shotEventsIn(journal, before(files, j)) : [] };
         perFile.set(j.f, hit);
       }
       all.push(...hit.events);

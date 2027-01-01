@@ -185,7 +185,7 @@ export interface ExpeditionCandidatesDTO {
   boxel: ExpeditionBoxelDTO;
   /**
    * Names nobody has logged below the boxel's highest known system number: they exist (a boxel is numbered 0 .. N-1),
-   * nebulae aside. At most 500, in number order; `candidatesCount` is the whole count.
+   * nebulae and catalogue stars aside. At most 500, in number order; `candidatesCount` is the whole count.
    */
   candidates: string[];
   candidatesCount?: number;
@@ -200,6 +200,8 @@ export interface ExpeditionCandidatesDTO {
   stars?: Record<string, CandidateStarDTO>;
   /** How many of the boxel's numbers are nebulae (left out of both parts). */
   nebulae?: number;
+  /** How many belong to catalogue stars, which carry their catalogue names in the game (left out of both parts). */
+  catalogueStars?: number;
   /**
    * With a Stars target: how many of it the star predictor expects among the unlogged names, below the highest known
    * number (`sure`) and past it (`maybe`), the sum of each name's share. The boxel's hunt count is the average of boxels

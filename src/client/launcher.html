@@ -776,7 +776,7 @@
             <p class="hud-warn" id="hudDisplayWarn" hidden></p>
             <div class="hud-set-row">
               <span id="hudVisSummary">HUDs are shown</span>
-              <span class="hud-vis" role="group" aria-label="Show or hide every HUD" title="Every HUD at once. Ctrl + Alt + H does the same in game (change it in Key binds); the choice is kept for the next start. On foot, with a profile for your suits, it is a choice of its own.">
+              <span class="hud-vis" role="group" aria-label="Show or hide every HUD" title="Every HUD at once. Ctrl + Alt + H does the same in game (change it in Key binds); the choice is kept for the next start.">
                 <button type="button" class="hud-vis-btn" id="hudVisShow" aria-pressed="true">Show</button>
                 <button type="button" class="hud-vis-btn" id="hudVisHide" aria-pressed="false">Hide</button>
               </span>
@@ -970,6 +970,18 @@
                   <label title="Experimental, off by default. A dot in a circle on the screen for each plant your composition scanner named, where it is from the ship's nose; point at one and it opens into a hexagon with its name, distance and how it was placed. Over the whole game screen, clicks go through. Not yet accurate enough to rely on: the dot can sit a few degrees off the plant."><input type="checkbox" id="hudAim" /> Screen marker over the game (composition scans)</label>
                 </div>
                 <div class="hud-set-row">
+                  <label title="Experimental, off by default. Needs EDEXO's DLL in the game (Inside the cockpit tab). While the game draws its HUD, the DLL hands EDEXO the part of the picture with the HUD on it, without the world behind it, and EDEXO reads the numbers there: pitch, roll and heading to a tenth of a degree, coordinates, height, gravity, and the distance to your target. Up to ten times a second, in any HUD colour, in fullscreen too, and with other windows over the game. The radar then moves and turns with the HUD's numbers between two writes of the game's own file, the screen marker follows the nose, and the Scan route moves your ship. It reads only what is on the screen, and only while one of these needs it, or while you look at the numbers below. Where both are on, this goes before the two screen readers below."><input type="checkbox" id="hudDllReader" /> Read the game's HUD through EDEXO's DLL</label>
+                </div>
+                <div class="hud-read" id="hudReadBox" hidden>
+                  <p class="hud-hint" id="hudReadState" role="status"></p>
+                  <table class="hud-read-table" id="hudReadTable" hidden>
+                    <thead>
+                      <tr><th scope="col"></th><th scope="col">DLL</th><th scope="col" title="What the two screen readers below read, while they are on and at work.">Screen</th><th scope="col" title="The game's own file, written every second or more.">Status.json</th></tr>
+                    </thead>
+                    <tbody id="hudReadRows"></tbody>
+                  </table>
+                </div>
+                <div class="hud-set-row">
                   <label title="Experimental, off by default. With the screen marker on: reads the ship's pitch and heading off the HUD (the pitch boxes beside its centre, the heading tape at its top) four times a second while you are in the ship near a planet, so the marker follows the nose live. Gear up and landing gear down are both read. Needs the game in borderless (not fullscreen); it learns a recoloured HUD's colour (EDHM's too) from the screen. A frame it cannot read keeps the last good reading; with none, the marker keeps its own estimate."><input type="checkbox" id="hudPitchReader" /> Read the pitch off the HUD (screen marker)</label>
                 </div>
                 <div class="hud-set-row">
@@ -982,7 +994,7 @@
                     <option value="xml">Custom GUIColour (GraphicsConfigurationOverride.xml)</option>
                   </select>
                 </div>
-                <p class="hud-hint">Off by default and still being tested. The readers look at the game's screen on this PC only: nothing is kept or sent.</p>
+                <p class="hud-hint">Off by default and still being tested. The readers look at the game's picture on this PC only: nothing is kept or sent.</p>
               </details>
             </div>
           </div>
@@ -1078,7 +1090,7 @@
               </div>
               <p class="hud-hint" id="ckSlotHint" hidden>Each slot has its own cards in its own order, its own position and brightness. The picked one has a green dotted outline in the game while this is open.</p>
               <p class="hud-hint" id="ckScannerHint" hidden></p>
-              <p class="hud-hint" id="ckFootHint" hidden>On foot there is no cockpit: what this profile shows there is its HUD over the game, in the other tab.</p>
+              <p class="hud-hint" id="ckFootHint" hidden></p>
               <div class="ck-sections-head">
                 <h4 class="ck-sections-title" id="ckSectionsTitle">Shown in the cockpit</h4>
                 <button type="button" class="ck-eye" id="ckSlotEye" aria-pressed="false" hidden>
@@ -1145,7 +1157,7 @@
                     <input type="range" id="ckWidth" min="0.05" max="1.5" step="0.01" />
                   </div>
                   <!-- Depth (owner 2026-12-15): moved toward you or back in the cockpit, a real object (closer looks bigger). -->
-                  <div class="hud-set-row">
+                  <div class="hud-set-row" id="ckDepthRow">
                     <label for="ckDepth" title="Toward you (higher) or back into the cockpit (lower), off the panel's surface. It moves like a real object: closer looks a little bigger and shifts against the cockpit when you look around. In the panel's widths.">Closer / further <output id="ckDepthOut"></output></label>
                     <input type="range" id="ckDepth" min="-1" max="1" step="0.01" />
                   </div>
@@ -1153,7 +1165,7 @@
                     <label title="The game's own panels (messages, contacts, the lower dashboard, the radar) are drawn over this HUD where they overlap. Off: this HUD is drawn over them. For a HUD drawn as its own panel."><input type="checkbox" id="ckBehind" /> Behind the game's HUD</label>
                   </div>
                   <div class="hud-set-row">
-                    <button type="button" class="btn secondary" id="ckPosReset" title="Back to the top right of the cockpit.">Reset position</button>
+                    <button type="button" class="btn secondary" id="ckPosReset" title="Back to the top right of the cockpit, or of the screen on foot.">Reset position</button>
                   </div>
                   <details class="hud-group hud-more" data-group="cockpit-position-more">
                     <summary title="The height limit, and the game panels the HUD is placed through">More</summary>
@@ -1169,12 +1181,13 @@
                       </select>
                     </div>
                     <div class="hud-set-row">
-                      <label for="ckSurface" title="The game panels the position is measured on.">Placed on</label>
+                      <label for="ckSurface" title="The game panels the position is measured on. On foot there are none: there the HUD lies flat on the screen, behind the suit's own.">Placed on</label>
                       <select id="ckSurface">
                         <option value="2048x1280">Big upright panels (left and right)</option>
                         <option value="1024x1534">Comms panel (top left)</option>
                         <option value="3072x660">Info strip (top right)</option>
                         <option value="2200x1800">Lower dashboard</option>
+                        <option value="screen">The screen (on foot)</option>
                       </select>
                     </div>
                     <p class="hint" id="ckFile"></p>

@@ -64,7 +64,7 @@ export function SiteRulesForm({
           value={ly}
           placeholder="plan"
           aria-label={`${label}: sellers within (ly)`}
-          onChange={(e) => setLy(e.target.value.replace(/[^\d.]/g, ""))}
+          onChange={(e) => setLy(e.target.value.replace(/[^\d.,]/g, ""))}
           onBlur={() => save({ maxDistanceLy: ly || undefined })}
         />
         <span className="cz-dim">ly</span>

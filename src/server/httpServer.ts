@@ -1,6 +1,6 @@
 import http from "node:http";
 import express from "express";
-import type { AppSnapshot, ExoLiveDTO, UiCommand } from "../shared/types.js";
+import type { AppSnapshot, ExoLiveDTO, HudPitchFrameDTO, UiCommand } from "../shared/types.js";
 import { getProjectRoot, getWebRoot } from "./paths.js";
 import { createLanAuthGuard, createOriginGuard, requestIsFromThisPc } from "./lanAuth.js";
 import { lanNetworks } from "./lanNetworks.js";
@@ -54,6 +54,9 @@ export function createHttpServer(opts: HttpServerOptions): {
   broadcast: (s: AppSnapshot) => void;
   /** The radar's own frame, straight to the HUD sockets. See {@link ExoLiveDTO}. */
   broadcastExoLive: (live: ExoLiveDTO) => void;
+  /** The screen markers' pages that listen for the HUD's pitch, and one picture's reading to each (hudRead.ts). */
+  hudMarkers: () => number;
+  toHudMarkers: (f: HudPitchFrameDTO | null) => void;
   /** A command for the app pages (key binds: previous / next body tab), to every app-channel socket. */
   broadcastUiCommand: (cmd: UiCommand) => number;
   listening: Promise<void>;
@@ -136,6 +139,8 @@ export function createHttpServer(opts: HttpServerOptions): {
   app.use("/api/colonize", express.json({ limit: "8mb" }));
   // A Spansh route saved to a file (spanshRouteImport.ts): an exobiology result runs to megabytes.
   app.use("/api/spansh-route/import", express.json({ limit: "16mb" }));
+  // Fly this route: every stop goes along, a few hundred bytes each (neutronRoutes.ts, spanshRouteRoutes.ts).
+  app.use(["/api/neutron/live", "/api/spansh-route/fly"], express.json({ limit: "4mb" }));
   app.use(express.json({ limit: "48kb" }));
 
   registerSpeciesFilesRoutes(app, opts, routeCtx);
@@ -241,6 +246,8 @@ export function createHttpServer(opts: HttpServerOptions): {
     unclassifiedRoutes: reach.unclassified,
     broadcast: hub.broadcast,
     broadcastExoLive: hub.broadcastExoLive,
+    hudMarkers: hub.hudMarkers,
+    toHudMarkers: hub.toHudMarkers,
     broadcastUiCommand: hub.broadcastUiCommand,
     listening,
     closeConnections,

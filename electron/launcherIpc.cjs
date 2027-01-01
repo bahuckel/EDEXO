@@ -184,12 +184,6 @@ function registerLauncherIpc(
     return { hidden: huds.toggleVisibility(typeof o.hidden === "boolean" ? o.hidden : undefined) };
   });
 
-  // A suit's HUD profile came into use or went (hudProfiles.js): Show / Hide on foot is a choice of its own.
-  ipcMain.handle("edexo:set-hud-on-foot", (evt, opts) => {
-    if (fromLauncher(evt)) huds.setOnFoot(opts && typeof opts === "object" && opts.on === true);
-    return huds.layout();
-  });
-
   /*
     Exomastery downloads (§S): a Save dialog rather than Chromium's download shelf, starting in
     Downloads with the name the server chose. Only the launcher may ask, and only for text.

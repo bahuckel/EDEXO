@@ -7,21 +7,12 @@
  */
 import { useEffect, useRef } from "react";
 import type { TargetDistance } from "@shared/hudTargetDistance";
+import { steadyDistance } from "@shared/steadyReadings";
 import { startDistanceCapture, type DistanceCapture } from "./distanceCapture";
 import { sendJson } from "../http";
 
 /** How long the capture outlives its trigger (a push between two states, a tab switched for a moment). */
 const LINGER_MS = 2000;
-
-/**
- * A reading posted when it agrees with the one before (within half to twice it): a misread digit's jump is held one
- * frame, a real change carries on. The first reading after a pause is posted as read.
- */
-export function steadyDistance(prev: { distLs: number; atMs: number } | null, next: TargetDistance, nowMs: number): boolean {
-  if (!prev || nowMs - prev.atMs > 5000) return true;
-  const k = next.distLs / Math.max(1e-9, prev.distLs);
-  return k >= 0.5 && k <= 2;
-}
 
 export function useDistanceReader(wanted: boolean): void {
   const cap = useRef<DistanceCapture | null>(null);

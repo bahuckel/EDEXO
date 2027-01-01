@@ -91,6 +91,16 @@ export function allTaxa(file: SectorMapFile): string[] {
 }
 
 /**
+ * The file's own name for a species, or null when it has never heard of it. Some names have their words the other way
+ * round there: "brain tree roseum" is "roseum brain tree".
+ */
+export function taxonNamed(taxa: readonly string[], name: string): string | null {
+  const words = (s: string) => s.split(" ").sort().join(" ");
+  const want = words(name);
+  return taxa.find((t) => words(t) === want) ?? null;
+}
+
+/**
  * One system inside a sector — the drill-down (Phase 10 step 4).
  *
  * Coordinates are absolute light years, not offsets: the sector view rescales to whatever it holds,
@@ -141,11 +151,11 @@ export interface SectorSystemsFile {
   cells: Record<string, SectorSystem[]>;
 }
 
-/** Totals for one system, across every taxon or just one. */
-export function systemTotals(system: SectorSystem, taxon?: string) {
+/** Totals for one system, across every taxon, just one, or a set of them (a whole genus). */
+export function systemTotals(system: SectorSystem, taxa?: ReadonlySet<string> | string) {
   const out = { confirmed: 0, genus: 0, signal: 0, predicted: 0, bodies: 0 };
   for (const [t, v] of Object.entries(system.taxa)) {
-    if (taxon !== undefined && t !== taxon) continue;
+    if (taxa !== undefined && !(typeof taxa === "string" ? t === taxa : taxa.has(t))) continue;
     out.confirmed += v[EVIDENCE_INDEX.confirmed] ?? 0;
     out.genus += v[EVIDENCE_INDEX.genus] ?? 0;
     out.signal += v[EVIDENCE_INDEX.signal] ?? 0;

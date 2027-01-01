@@ -20,6 +20,9 @@ EDEXO-Compare until 1.3.0; "Compare" is now its exobiology half.
 
 Made by Bahuckel (CMDR FALrenica). Not affiliated with Frontier Developments.
 
+Questions, ideas or a bug to report: **[join the EDEXO Discord](https://discord.gg/qeNHMGNkre)**, or
+[open an issue](https://github.com/bahuckel/EDEXO/issues).
+
 ## Download
 
 Windows x64, no installer. Nothing is written to Program Files and nothing is registered with
@@ -454,14 +457,19 @@ toward the middle of the screen; in capitals (a tick in Look, on by default), an
 **HUD profiles**: a set of HUDs under a name (look, size, cards, places, cockpit panels) for each ship, the Nomad, the
 SRVs and fighters; EDEXO changes to it when you get in. Also, each off until you pick a profile for it: **on foot**, for
 any suit or one suit alone, and the two **scanners** (FSS and DSS), after which your HUDs are back as they were. On foot
-the game has no cockpit, so there it is the panels over the game: they show there also if you hide them in your ship,
-and Show / Hide on foot is a choice of its own. In a scanner there are only
-the game's Comms and Info panels, so a cockpit HUD that hangs on another panel shows under Comms there, until you move
-it. A profile you make while in a scanner starts with one slot there.
+the game has no cockpit panels, so there the cockpit HUD lies flat on the screen, behind the suit's own HUD. With the
+cockpit HUD on, EDEXO makes the first one for you: **On foot**, with the exobiology radar at the right edge; change it
+like any other, or switch it off. In a scanner there are only the game's Comms and Info panels, so a cockpit HUD that
+hangs on another panel shows under Comms there, until you move it. A profile you make while in a scanner starts with one
+slot there.
 
 Experimental, off by default: a **screen marker** over the game for each scanned plant, with
 an optional reader of the game's own HUD pitch and heading, and a reader of the target's distance for the Scan
-route (on your PC only, nothing kept or sent).
+route. They read a capture of the screen. Or **through EDEXO's DLL**, for which the game has to run with it: it hands
+EDEXO the part of the picture with the HUD on it, and EDEXO reads pitch, roll, heading, coordinates, height, gravity and
+the distance to your target there, up to ten times a second, in any HUD colour. The radar then moves and turns between
+two writes of the game's own file. The launcher shows what each way reads beside each other. All of it stays on your PC:
+only what is on the screen is read, and nothing is kept or sent.
 
 **Inside the cockpit** (Windows; the launcher's Overlay → **In the cockpit**): the same panels drawn by EDEXO's own
 `edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted or

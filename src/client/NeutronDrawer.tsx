@@ -17,8 +17,9 @@ import { NeutronLiveStops } from "./galaxy3d/NeutronHopTable";
 import { isBool, usePersistedState } from "./usePersistedState";
 import { onServerChange } from "./serverChanges";
 import { routeTotals, useRouteValues } from "./routeValues";
-import { sendJson, jsonOrNull } from "./http";
+import { sendJson } from "./http";
 import { rangeText } from "@shared/jumpRange";
+import { typedNumber } from "@shared/typedNumber";
 import {
   isBoost,
   isMinPct,
@@ -30,7 +31,7 @@ import {
   type Status,
   type Stop,
 } from "./neutronDrawer/neutronTypes";
-import { kept } from "./neutronDrawer/neutronKept";
+import { kept, readFlownRoute } from "./neutronDrawer/neutronKept";
 import { useSystemSearch, type FoundStop } from "./neutronDrawer/useSystemSearch";
 import { NeutronCompared } from "./neutronDrawer/NeutronCompared";
 import { NeutronDownloadSection } from "./neutronDrawer/NeutronDownloadSection";
@@ -122,29 +123,13 @@ export function NeutronDrawer({
     from where the ship went (server/neutronLive.ts) is drawn, and the end of the route clears the map.
   */
   const readLive = useCallback(() => {
-    void fetch("/api/neutron/live")
-      .then(jsonOrNull<LiveDTO>)
-      .then((j: LiveDTO | null) => {
-        if (!j) return;
-        setLive(j);
-        if (j.version === kept.liveVersion) return;
-        const first = kept.liveVersion < 0;
-        kept.liveVersion = j.version;
-        /*
-          A re-plot or the end replaces the plan in the table only when it is the one that was flown: a plan made to
-          compare, or before flying a Spansh route, stays (review 2026-11-05: any new version wiped it).
-        */
-        const flownGone = !first && kept.routeFlown;
-        if (flownGone) {
-          kept.routeFlown = false;
-          setRoute(null);
-        }
-        if (j.active && j.hops) draw(j.hops);
-        // Ended (arrived, stopped, a boxel run) — also while the drawer was closed: no line of it stays (review 1.2.16).
-        // The first look with nothing flown leaves the map alone: a Spansh route read meanwhile keeps its line.
-        else if (!first) draw(!flownGone && kept.route ? kept.route.hops : []);
-      })
-      .catch(() => undefined);
+    void readFlownRoute().then((r) => {
+      if (!r) return;
+      setLive(r.live);
+      if (r.line) draw(r.line);
+      // The map may have seen it first (galaxyMap/useFlownRoute.ts).
+      setRoute((plan) => (plan === kept.flownGone ? null : plan));
+    });
   }, [draw]);
   useEffect(readLive, [readLive]);
   // A re-plot, an arrival or a stop from another window (R2, 2026-10-24: was asked every 4 s while flying).
@@ -209,7 +194,7 @@ export function NeutronDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ship]);
   /** The range to plan with: the ship's own to the last digit while the field holds it, else what is typed there. */
-  const planRange = (range === kept.rangeFromShip ? ship?.rangeLy : null) || Number(range) || undefined;
+  const planRange = (range === kept.rangeFromShip ? ship?.rangeLy : null) || typedNumber(range) || undefined;
   // A jump or an outfitting changed the ship (R2, 2026-10-24: was asked every 5 s).
   useEffect(() => onServerChange("neutron-status", load), []);
   const from: Stop | null = ship?.position ? { name: ship.system ?? "Your ship", ...ship.position } : null;
@@ -273,7 +258,7 @@ export function NeutronDrawer({
       const r = await sendJson("/api/neutron/plan", {
         waypoints,
         rangeLy: planRange,
-        jumpsPerTank: Number(tank) || undefined,
+        jumpsPerTank: typedNumber(tank) || undefined,
         boost: boost ?? undefined,
         optimise,
         useJumponium: useJump,
@@ -347,8 +332,9 @@ export function NeutronDrawer({
       hops: r.hops,
       plan: {
         targets: r.waypoints.slice(1),
-        rangeLy: planRange ?? ship?.rangeLy ?? undefined,
-        boost: boost ?? undefined,
+        // What the plan was made with, not what the fields hold now: cargo taken on since is seen and planned for anew.
+        rangeLy: r.ship?.rangeLy ?? planRange ?? ship?.rangeLy ?? undefined,
+        boost: r.ship ? r.ship.boost : (boost ?? undefined),
         useJumponium: r.jumponium?.on === true,
         halfTank,
         ...(reservePct ? { reserve: reservePct / 100 } : {}),
