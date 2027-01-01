@@ -1106,29 +1106,46 @@ struct PanelMesh {
   UINT start = 0;  // the draw's start index and base vertex: the mesh's place in the game's static buffers
   INT base = 0;
   bool rigid = true;
-  // When the game last made this draw (GetTickCount64), and how often: `rate` = its draws in the surface's last whole
-  // second, `count` in the running one (SurfaceDrawn). A slot is placed only through a draw made in the last kMeshFreshMs
-  // and made at least half as often as the surface's busiest draw: it stayed on a draw the game had stopped making and
+  // When the game last made this draw (GetTickCount64), and how often: `rate` = its draws in the surface's last count,
+  // `count` in the running one (SurfaceDrawn). A slot is placed only through a `steady` draw, made in the last kMeshFreshMs
+  // and at least half as often as the surface's busiest (Weigh): it stayed on a draw the game had stopped making and
   // showed for one frame every few seconds, then jumped onto one the game makes every few seconds.
   ULONGLONG seen = 0;
   UINT count = 0, rate = 0;
+  bool steady = false;
+  ULONGLONG steadyAt = 0;  // the last time it was
   std::vector<PanelQuad> quads;
 };
+constexpr ULONGLONG kMeshFreshMs = 400;
+constexpr ULONGLONG kPauseMs = 200;  // no draw of a surface for this long: the cockpit was away, not one draw dropped
+constexpr ULONGLONG kMeetMs = 100;
+constexpr ULONGLONG kCountMs = 1000;   // the draws are counted for this long
+constexpr ULONGLONG kRecountMs = 100;  // and for this long when one has just come (back), and until the busiest has kRecountDraws
+constexpr UINT kRecountDraws = 6;
+constexpr ULONGLONG kHoldMs = 3000;  // a slot waits this long for its part of a panel before it goes to another part
+constexpr float kSamePart = 0.005f;  // parts as near to a slot as this are one part: another vehicle's, another draw of it
 // The panel draws learned, by their surface's size (slots may be placed through different game panels).
 struct SurfaceMeshes {
   UINT w = 0, h = 0;
   std::vector<PanelMesh> meshes;
   int anchorLogged[kMaxSlots];
+  ULONGLONG waitFrom[kMaxSlots] = {};  // the slot waits for its part since then; 0: it does not
   ULONGLONG last = 0;       // the surface's last draw, any of them
   ULONGLONG since = 0;      // drawn without a pause from here on
-  ULONGLONG winStart = 0;   // the running second of `count`, one for all its draws
+  ULONGLONG winStart = 0;   // the running `count`, one for all its draws, and how long it takes
+  ULONGLONG winMs = kCountMs;
   ULONGLONG placeFrom = 0;  // a surface just met: no slot yet, its other draws come within a frame
 };
 std::vector<SurfaceMeshes*>* r_surfaces = nullptr;
 SurfaceMeshes* r_slotOn[kMaxSlots] = {};  // the surface each slot was last placed through
-constexpr ULONGLONG kMeshFreshMs = 400;
-constexpr ULONGLONG kPauseMs = 200;  // no draw of a surface for this long: the cockpit was away, not one draw dropped
-constexpr ULONGLONG kMeetMs = 100;
+// The draw it was last placed through. Two draws are two panels in the cockpit, each in its own place (Grow).
+struct SlotDraw {
+  bool known = false;
+  UINT start = 0;
+  INT base = 0;
+};
+SlotDraw r_slotDraw[kMaxSlots];
+bool r_regrow = false;  // one of them changed
 ID3D11VertexShader* r_panelVs = nullptr;
 ID3D11InputLayout* r_panelIl = nullptr;
 ID3D11Buffer* r_panelVb = nullptr;
@@ -1168,24 +1185,53 @@ SurfaceMeshes& MeshesFor(UINT w, UINT h) {
   A draw of this surface came now. Its draws are compared with each other (PlanAnchor), so they are measured alike:
   - the time the whole surface was away (a map, a menu) does not count. Without that, the first draw after it was the
     only fresh one, and a slot of the panel's right half hung on its left half for that frame;
-  - all of them change to a new second together. With a second of its own each, the first to change was compared with the
+  - all of them change to a new count together. With a second of its own each, the first to change was compared with the
     others' old, lower counts: the same wrong half, one frame, a second after the cockpit came back.
 */
 void SurfaceDrawn(SurfaceMeshes& sm, ULONGLONG now) {
   const ULONGLONG away = sm.last ? now - sm.last : 0;
   if (away > kPauseMs) {
-    for (PanelMesh& m : sm.meshes) m.seen += away;
+    for (PanelMesh& m : sm.meshes) m.seen += away, m.steadyAt += m.steadyAt ? away : 0;
     sm.winStart += away;
   }
   if (!sm.last || away > kPauseMs) sm.since = now;
   if (!sm.last) sm.placeFrom = now + kMeetMs;
   sm.last = now;
-  if (now - sm.winStart < 1000) return;
+  if (now - sm.winStart < sm.winMs) return;
+  if (now - sm.winStart < kCountMs) {  // a short count, too short yet to compare by
+    UINT most = 0;
+    for (const PanelMesh& m : sm.meshes) most = (std::max)(most, m.count);
+    if (most < kRecountDraws) return;
+  }
   for (PanelMesh& m : sm.meshes) {
     m.rate = m.count;
     m.count = 0;
   }
   sm.winStart = now;
+  sm.winMs = kCountMs;
+}
+
+/*
+  The draw made now is counted, and all of them weighed. One that is new or comes back says nothing with its old count, and
+  in the running one it is behind the others: all are counted anew, for a short time. Until the next whole second it
+  was taken for one the game hardly makes, and its slots hung on another part of the panel.
+*/
+void Weigh(SurfaceMeshes& sm, PanelMesh& here) {
+  if (sm.last - here.seen > kMeshFreshMs) {
+    for (PanelMesh& m : sm.meshes) m.count = 0;
+    here.rate = 0;
+    sm.winStart = sm.last;
+    sm.winMs = kRecountMs;
+  }
+  here.seen = sm.last;
+  ++here.count;
+  UINT busiest = 0;
+  for (const PanelMesh& m : sm.meshes)
+    if (sm.last - m.seen <= kMeshFreshMs) busiest = (std::max)(busiest, m.rate);
+  for (PanelMesh& m : sm.meshes) {
+    m.steady = sm.last - m.seen <= kMeshFreshMs && (m.rate + 1) * 2 >= busiest;  // + 1: a count ends between two draws of a frame
+    if (m.steady) m.steadyAt = m.seen;
+  }
 }
 
 bool HasShape(UINT w, UINT h, const SlotSet& s) {
@@ -1388,7 +1434,8 @@ bool EnsurePanel(ID3D11Device* dev) {
   return ok;
 }
 
-// Slot k's rect, through the nearest learned quad of this surface: its four corners, if this draw is that quad's.
+// Slot k's rect, through the nearest learned quad of this surface: its four corners, if this draw is that quad's. The game
+// can leave a panel's nearer half out for a moment and draw the other one on: the slot waits for its own (kHoldMs).
 // 3D rotate (owner 2026-12-15): about the picture's middle, roll in its own plane, then pitch about its level middle
 // line, then the turn (yaw) about its upright one, out of the panel's plane; then depth along the plane's normal. The
 // normal du x dv points away from the viewer (owner 2026-12-15: "further/closer are actually switched up"), so toward
@@ -1398,23 +1445,23 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
   const PanelQuad* best = nullptr;
   const PanelMesh* bestMesh = nullptr;
   int bestIndex = 0, i = 0;
-  float bestDist = 1e9f;
+  float bestDist = 1e9f, waitDist = 1e9f;
   const float cu = s.at[0], cv = s.at[1];
   const ULONGLONG now = sm.last;
   if (now < sm.placeFrom) return false;
-  UINT busiest = 0;
-  for (const PanelMesh& m : sm.meshes)
-    if (now - m.seen <= kMeshFreshMs && m.rate > busiest) busiest = m.rate;
   for (const PanelMesh& m : sm.meshes) {
-    if (now - m.seen > kMeshFreshMs || m.rate * 2 < busiest) {
+    if (!m.steady && (!m.steadyAt || now - m.steadyAt > kHoldMs)) {
       i += static_cast<int>(m.quads.size());
       continue;
     }
     for (const PanelQuad& q : m.quads) {
       const float du = cu < q.u0 ? q.u0 - cu : cu > q.u1 ? cu - q.u1 : 0.0f;
       const float dv = cv < q.v0 ? q.v0 - cv : cv > q.v1 ? cv - q.v1 : 0.0f;
-      const float d = du * du + dv * dv;
-      if (d < bestDist) {
+      // of two as near, the one it is on: the game can draw another panel from the same surface beside the cockpit's
+      const float d = sqrtf(du * du + dv * dv) - (i == sm.anchorLogged[k] ? kSamePart * 0.5f : 0.0f);
+      if (!m.steady) {
+        waitDist = (std::min)(waitDist, d);
+      } else if (d < bestDist) {
         bestDist = d;
         best = &q;
         bestMesh = &m;
@@ -1423,12 +1470,28 @@ bool PlanAnchor(const PanelMesh& here, SurfaceMeshes& sm, const SlotSet& s, int 
       ++i;
     }
   }
+  if (waitDist < bestDist - kSamePart) {
+    if (!sm.waitFrom[k]) sm.waitFrom[k] = now;
+    return false;
+  }
   const SlotTex& tex = r_tex[k];
   if (!best || bestMesh != &here || !tex.w) return false;
   if (bestIndex != sm.anchorLogged[k]) {
     Log("overlay: slot %d placed on the panel quad u %.3f..%.3f v %.3f..%.3f (draw start %u)", k + 1, best->u0, best->u1,
         best->v0, best->v1, here.start);
     sm.anchorLogged[k] = bestIndex;
+  }
+  if (sm.waitFrom[k]) {
+    static int r_waits = 0;
+    if (++r_waits <= 40)
+      Log("overlay: slot %d waited %llu ms for its part of the panel, which the game did not draw (now draw start %u)", k + 1,
+          now - sm.waitFrom[k], here.start);
+    sm.waitFrom[k] = 0;
+  }
+  SlotDraw& on = r_slotDraw[k];
+  if (!on.known || on.start != here.start || on.base != here.base) {
+    on = {true, here.start, here.base};
+    r_regrow = true;
   }
   const float lenU = sqrtf(best->du[0] * best->du[0] + best->du[1] * best->du[1] + best->du[2] * best->du[2]);
   const float lenV = sqrtf(best->dv[0] * best->dv[0] + best->dv[1] * best->dv[1] + best->dv[2] * best->dv[2]);
@@ -1776,10 +1839,14 @@ void StepShown() {
 }
 
 // The render thread's settings with the panels as large as EDEXO wants them. Not `place = texture`: a picture drawn into
-// a surface of the game's would grow over the game's own part of it.
+// a surface of the game's would grow over the game's own part of it. Slots on two halves of one surface are on two panels
+// and do not meet, however close their numbers are: taken for neighbours, moving one pushed the other the opposite way.
 void Grow(Settings& s, LONG thousandths) {
   float rects[kMaxSlots][4];
   int on[kMaxSlots];
+  auto apart = [](const SlotDraw& a, const SlotDraw& b) {
+    return a.known && b.known && (a.start != b.start || a.base != b.base);
+  };
   for (int k = 0; k < kMaxSlots; ++k) {
     SlotSet& t = s.slot[k];
     t.at[0] = t.rect[0] + t.rect[2] * 0.5f;
@@ -1789,7 +1856,7 @@ void Grow(Settings& s, LONG thousandths) {
     if (!t.present || (k > 0 && !s.slotMode)) continue;
     on[k] = k;
     for (int j = 0; j < k && on[k] == k; ++j)
-      if (on[j] == j && s.slot[j].shapeW == t.shapeW && s.slot[j].shapeH == t.shapeH) on[k] = j;
+      if (on[j] == j && s.slot[j].shapeW == t.shapeW && s.slot[j].shapeH == t.shapeH && !apart(r_slotDraw[j], r_slotDraw[k])) on[k] = j;
   }
   if (thousandths == 1000 || !(s.panel || s.slotMode)) return;
   GrowRects(rects, on, kMaxSlots, static_cast<float>(thousandths) / 1000.0f);
@@ -1850,7 +1917,8 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
   if (g_dumpWanted) Dump(dev, ctx, surface, d);
   static Settings r_set;
   static LONG r_setVersion = -1;
-  if (r_setVersion != g_setVersion) {
+  if (r_setVersion != g_setVersion || r_regrow) {
+    r_regrow = false;
     const Settings before = r_set;
     AcquireSRWLockShared(&g_lock);
     r_set = g_set;
@@ -1894,10 +1962,7 @@ bool OverlayBeforePanelDraw(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11T
         if (!m)
           for (PanelMesh& q : sm->meshes)
             if (q.start == a.start && q.base == a.base) m = &q;
-        if (m) {
-          m->seen = sm->last;
-          ++m->count;
-        }
+        if (m) Weigh(*sm, *m);
       }
       Pending& p = r_pend[r_pendCount];
       if (r_shown > 0.0f && m && !OnAnother(k, *sm, t) && PlanAnchor(*m, *sm, t, k, &p)) {
@@ -1973,6 +2038,7 @@ void OverlayForgetDevice() {
     r_surfaces->clear();
   }
   for (SurfaceMeshes*& on : r_slotOn) on = nullptr;
+  for (SlotDraw& on : r_slotDraw) on = SlotDraw{};
   ReadyForget();
   HudLayerForget();
   GameLightForgetDevice();

@@ -369,6 +369,8 @@ struct PackedPanel {
   ID3D11Texture2D* rt = nullptr;
   ID3D11RenderTargetView* rtv = nullptr;
   bool halves = false;  // drawn as two halves, two draws
+  bool rightHalf = true;  // of the two, the right one is drawn
+  bool wholeToo = false;  // and the whole panel before them
 
   PackedPanel(ID3D11Device* d, ID3D11DeviceContext* c, ID3D11ShaderResourceView* surface, ID3D11RenderTargetView* clear,
               ID3D11RasterizerState* rs)
@@ -480,8 +482,9 @@ struct PackedPanel {
   }
   void Draw() {
     if (halves) {
+      if (wholeToo) ctx->DrawIndexedInstanced(6, 1, 0, 3, 2);
       ctx->DrawIndexedInstanced(6, 1, 0, 7, 2);
-      ctx->DrawIndexedInstanced(6, 1, 0, 11, 3);
+      if (rightHalf) ctx->DrawIndexedInstanced(6, 1, 0, 11, 3);
     } else {
       ctx->DrawIndexedInstanced(6, 1, 0, 3, 2);
     }
@@ -829,6 +832,49 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
       Check(Near(onLeft, want) && Near(onRight, want) && Near(below, want) && Near(inside, 0xFF00FF00) && Near(above, 0xFF000000) &&
                 Near(past, 0xFF000000),
             large ? "size: a panel grows from the middle of its top edge when EDEXO says so" : "size: and is as set again");
+      if (!large) continue;
+      // Two slots side by side by their numbers, each on its own half of the panel (the right one 32 pixels higher): they
+      // do not meet, so each grows from its own middle (x 150.4 and 179.2), and moving the first leaves the second where it
+      // is. As one group their middles would be at x 145.7 and 183.9.
+      auto two = [&](const char* first) {
+        const std::string text = std::string("overlay = 1\r\nimage = live\r\nplace = panel\r\nslotmode = 1\r\nedit = 0\r\nsurface = 2200x1800\r\nrect = ") +
+                                 first + "\r\nslot2.surface = 2200x1800\r\nslot2.rect = 0.5 -0.45 0.4 1.0\r\n";
+        WriteFileBytes(dir + L"\\edexo_hud.ini", text.data(), static_cast<DWORD>(text.size()));
+      };
+      auto spans = [&](UINT y, UINT colour, int* from, int* to) {  // the first and last pixel of that colour in the row
+        *from = *to = -1;
+        for (int x = 60; x < 256; ++x) {
+          if (!Near(Pixel(dev, ctx, rt, static_cast<UINT>(x), y), colour)) continue;
+          if (*from < 0) *from = x;
+          *to = x;
+        }
+      };
+      rig.halves = true;
+      int a0 = -1, a1 = -1, b0 = -1, b1 = -1, c0 = -1, c1 = -1, d0 = -1, d1 = -1;
+      two("0.05 -0.45 0.4 1.0");
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && (a0 < 0 || b0 < 0); Sleep(10)) {
+        for (int i = 0; i < 3; ++i) frameDraw();
+        spans(76, 0xFF00FF00, &a0, &a1);
+        spans(44, 0xFF0000FF, &b0, &b1);
+      }
+      two("-0.15 -0.45 0.4 1.0");
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && (c0 < 0 || c0 == a0); Sleep(10)) {
+        for (int i = 0; i < 3; ++i) frameDraw();
+        spans(76, 0xFF00FF00, &c0, &c1);
+        spans(44, 0xFF0000FF, &d0, &d1);
+      }
+      std::printf("size: on two halves: slot 1 x %d..%d, slot 2 x %d..%d; slot 1 moved: x %d..%d, slot 2 x %d..%d\n", a0, a1, b0, b1, c0, c1, d0, d1);
+      Check(a0 > 0 && b0 > 0 && abs(a0 + a1 + 1 - 301) <= 2 && abs(b0 + b1 + 1 - 358) <= 2,
+            "size: slots on two halves of a panel grow each from its own middle");
+      Check(abs(c0 - (a0 - 13)) <= 1 && d0 == b0 && d1 == b1, "size: moving the one leaves the other where it is");
+      rig.halves = false;
+      WriteFileBytes(dir + L"\\edexo_hud.ini", offIni, sizeof(offIni) - 1);
+      UINT back = 0;
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && !Near(back, 0xFF00FF00); Sleep(20)) {
+        frameDraw();
+        back = Pixel(dev, ctx, rt, 93, 100);
+      }
+      Check(Near(back, 0xFF00FF00), "size: and the one slot alone again");
     }
     // EDEXO says where the radar's sweep is, once: it turns here with no further picture, in the steps it was told, a
     // quarter of the radar each. The picture's middle is at (108.8, 102.4), the rim 6.4 px away.
@@ -969,6 +1015,75 @@ void PanelModeTest(PackedPanel& rig, const std::wstring& dir, const wchar_t* pip
     std::printf("halves: %d frames, %d with the picture on the wrong half, %d without it on its own\n", frames, wrong, missing);
     Check(frames > 100 && wrong == 0, "halves: never drawn on the other half, not after a pause either");
     Check(missing == 0, "halves: on its own half in every frame");
+
+    // The game draws another panel from the same surface as well, as near to the slot and known for longer.
+    frames = wrong = missing = 0;
+    rig.wholeToo = true;
+    watch(1500);
+    rig.wholeToo = false;
+    watch(1500);
+    std::printf("halves: another panel as near: %d frames, %d on it, %d without the slot on its own\n", frames, wrong, missing);
+    Check(frames > 100 && wrong == 0 && missing == 0, "halves: stays on its own half while another panel as near is drawn");
+
+    // The game leaves the slot's half out for a moment and draws the other one on: the slot waits, and is back on its own
+    // soon after it. It hung on the other half until the draws were counted anew, for up to a second.
+    int worst = 0;
+    frames = wrong = 0;
+    auto leaveOut = [&](ULONGLONG ms) {
+      rig.rightHalf = false;
+      for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < ms; Sleep(4)) {
+        frameDraw();
+        ++frames;
+        if (!Near(Pixel(dev, ctx, rt, 224, 140), 0xFF000000)) ++wrong;
+      }
+      rig.rightHalf = true;
+      const ULONGLONG from = GetTickCount64();
+      do {
+        frameDraw();
+        ++frames;
+        if (!Near(Pixel(dev, ctx, rt, 224, 140), 0xFF000000)) ++wrong;
+        if (Near(Pixel(dev, ctx, rt, 224, 108), 0xFF0000FF)) break;
+        Sleep(4);
+      } while (GetTickCount64() - from < kWaitMs);
+      const int took = static_cast<int>(GetTickCount64() - from);
+      worst = (std::max)(worst, took);
+      missing = 0;
+      watch(300);
+    };
+    for (const ULONGLONG ms : {450u, 700u, 1100u, 1900u}) leaveOut(ms);
+    std::printf("halves: its half left out: %d frames, %d on the other half, back after %d ms at most, then missing in %d\n", frames, wrong, worst, missing);
+    Check(frames > 100 && wrong == 0, "halves: waits for its own half instead of going to the other");
+    Check(worst <= 350 && missing == 0, "halves: and is back on it soon after the game draws it again, to stay");
+
+    // Drawn for one frame every 700 ms only: no flash of the slot with it. Left out for good: the slot goes to the other half.
+    int flashes = 0;
+    UINT moved = 0;
+    const ULONGLONG rare = GetTickCount64();
+    ULONGLONG once = rare;
+    while (GetTickCount64() - rare < 9000 && !Near(moved, 0xFF0000FF)) {
+      rig.rightHalf = GetTickCount64() - once >= 700;
+      const bool drawn = rig.rightHalf;
+      if (drawn) once = GetTickCount64();
+      frameDraw();
+      if (drawn && Near(Pixel(dev, ctx, rt, 224, 108), 0xFF0000FF)) ++flashes;
+      moved = Pixel(dev, ctx, rt, 224, 140);
+      Sleep(4);
+    }
+    const int after = static_cast<int>(GetTickCount64() - rare);
+    std::printf("halves: its half drawn now and then: %d flashes, on the other after %d ms\n", flashes, after);
+    Check(flashes == 0, "halves: a half drawn for a frame now and then makes no flash");
+    Check(Near(moved, 0xFF0000FF) && after > 2500 && after < 5000, "halves: one that stays away is given up after some seconds");
+    rig.rightHalf = true;
+    onRight = 0;
+    const ULONGLONG home = GetTickCount64();
+    while (GetTickCount64() - home < kWaitMs && !Near(onRight, 0xFF0000FF)) {
+      frameDraw();
+      onRight = Pixel(dev, ctx, rt, 224, 108);
+      Sleep(4);
+    }
+    const int homeMs = static_cast<int>(GetTickCount64() - home);
+    std::printf("halves: drawn again: back after %d ms\n", homeMs);
+    Check(Near(onRight, 0xFF0000FF) && homeMs < 1300, "halves: and it goes back once that half is drawn again");  // the next count
     rig.halves = false;
   }
 
