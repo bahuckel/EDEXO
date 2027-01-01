@@ -161,8 +161,10 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
   58: `achievementDone` holds every plant with a codex line (a comp scan, a first sample); cached ones had most plants
       only after their third sample.
   59: a plant analysed and lost in a death before its sale is no longer `analysed` on its body (`organicGenusLocks`).
+  60: `shipDamage.hangars` and `shipId` — the vehicles each ship carries, from their launches and purchases (a full
+      re-read finds those of the ships not flown now).
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 59;
+export const JOURNAL_MERGE_CACHE_FORMAT = 60;
 
 /**
  * The oldest format a start still opens, to show the app at once while the journals are read again beside it

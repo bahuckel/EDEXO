@@ -9,12 +9,12 @@
   hull is live (HullDamage); a module is as of the last Loadout or AFMU, the only lines that say its health, so once the
   hull was hit after that the section says how old the figures are.
 
-  Its vehicles (1.3.1, owner 2026-10-25: "ship deployed vehicles ... Nomad, Rhino, the SRVs"): a row each for an SRV,
-  fighter or Nomad that is out, lost, or back damaged, with its hull and who drives it; while the commander is in one,
-  that vehicle is the picture and the ship becomes a row (vehicleOutlines.tsx).
+  Its vehicles: a row each for an SRV, fighter or Nomad, out, in the hangar or lost, with its hull and who drives it; while
+  the commander is in one, that vehicle is the picture and the ship becomes a row (vehicleOutlines.tsx). One the game has
+  never named is only counted: the SRV hangar's bays say that there can be more.
 */
 import type { ShipDamageState, ShipPart, ShipVehicle } from "../../../shared/shipDamage";
-import { healthTier, partTier } from "../../../shared/shipDamage";
+import { healthTier, partTier, shipDamageCarried, vehicleBays } from "../../../shared/shipDamage";
 import { SHIP_OUTLINES, type ShipOutline as Outline } from "../../../shared/shipOutlines";
 import type { HudSnapshot } from "../types";
 import { Head, type HudSection } from "../parts";
@@ -184,9 +184,17 @@ function GenericOutline({ s }: { s: ShipDamageState }) {
   );
 }
 
-/** The vehicles worth a row: out, lost, or back in the hangar damaged. A whole one in the hangar is left out. */
+/** Every vehicle known but the one the commander is in; one in the hangar only once its model is known. */
 function vehicleRows(s: ShipDamageState): ShipVehicle[] {
-  return (s.vehicles ?? []).filter((v) => v.key !== s.inVehicle && (v.state !== "docked" || (v.hull != null && v.hull < DAMAGED)));
+  return shipDamageCarried(s).filter((v) => v.key !== s.inVehicle && (v.state !== "docked" || v.type));
+}
+
+/** More bays than SRVs seen: the game tells of one only when it is launched or bought. */
+function emptyBays(s: ShipDamageState): string | null {
+  const bays = vehicleBays(s, "srv");
+  const seen = shipDamageCarried(s).filter((v) => v.kind === "srv").length;
+  if (bays == null || seen >= bays) return null;
+  return `SRV hangar: ${bays} ${bays === 1 ? "bay" : "bays"}, ${seen === 0 ? "no vehicle seen yet" : `${seen} ${seen === 1 ? "vehicle" : "vehicles"} seen`}.`;
 }
 
 function vehicleState(v: ShipVehicle): string {
@@ -196,14 +204,16 @@ function vehicleState(v: ShipVehicle): string {
 }
 
 function VehicleRow({ v }: { v: ShipVehicle }) {
+  // In the hangar and never hit, as far as the journal says: nothing to say of its hull.
+  const quiet = v.state === "docked" && v.hull == null;
   return (
-    <div className={`row ship-row--${v.state === "destroyed" ? "bad" : healthTier(v.hull)}`}>
+    <div className={`row ship-row--${v.state === "destroyed" ? "bad" : quiet ? "ok" : healthTier(v.hull)}`}>
       <span className="k">
         <VehicleIcon v={v} />
         {v.name}
         <small className="ship-veh-state">{vehicleState(v)}</small>
       </span>
-      <span className="v">{v.state === "destroyed" ? "—" : pct(v.hull)}</span>
+      <span className="v">{v.state === "destroyed" ? "—" : quiet ? "" : pct(v.hull)}</span>
     </div>
   );
 }
@@ -241,6 +251,7 @@ function Ship({ s }: { s: ShipDamageState }) {
   const worn = s.parts.filter((p) => p.health != null && p.health >= DAMAGED && p.health < 0.995).length;
   const name = s.shipName || s.ship || "Your ship";
   const vehicles = vehicleRows(s);
+  const more = emptyBays(s);
   // Shot at since the modules were last read: the figures are from before it.
   const hitSince = s.hullAt != null && s.loadoutAt != null && s.hullAt > s.loadoutAt && s.hull != null && s.hull < 1;
   return (
@@ -274,6 +285,7 @@ function Ship({ s }: { s: ShipDamageState }) {
       {vehicles.map((v) => (
         <VehicleRow key={v.key} v={v} />
       ))}
+      {more ? <p className="hud-note">{more}</p> : null}
       {rebooted.length ? <p className="hud-note">Health after a reboot is not in the journal; the other modules gave some of theirs.</p> : null}
       {hitSince ? <p className="hud-note">{`Module health read ${ago(s.loadoutAt)}; the game gives it only when you board, repair or load in.`}</p> : null}
       <p className="hud-note hud-explain">{`Hull live; modules as of the last boarding, outfitting or repair, ${ago(s.loadoutAt)}.`}</p>

@@ -9,7 +9,7 @@ import { fsdFuelCargo, fsdFuelEngineerCraft, fsdFuelJump } from "../shared/fsdFu
 import { fsdWearAfmu, fsdWearJump, fsdWearReboot, fsdWearRepair } from "../shared/fsdWear.js";
 import { ownAssetsLine } from "../shared/ownAssets.js";
 import { JUMPONIUM_EVENTS, jumponiumLine } from "../shared/jumponium.js";
-import { shipDamageAfmu, shipDamageForget, shipDamageHull, shipDamageReboot, shipDamageRepair } from "../shared/shipDamage.js";
+import { shipDamageAfmu, shipDamageForget, shipDamageHull, shipDamageReboot, shipDamageRepair, shipDamageSold } from "../shared/shipDamage.js";
 import { jumpRangeJump } from "../shared/jumpRange.js";
 import { bodyKey } from "../shared/bodyKey.js";
 import { nextShipFlight } from "./shipInSystem.js";
@@ -73,7 +73,8 @@ export function noteShipLine(s: GameStateStore, event: string | undefined, line:
     shipDamageReboot(s.shipDamage, raw);
     fsdWearReboot(s.fsdWear, raw);
   }
-  if (event === "ShipyardSwap" || event === "ShipyardNew" || event === "Died") shipDamageForget(s.shipDamage);
+  if (event === "ShipyardSwap" || event === "ShipyardNew" || event === "Died") shipDamageForget(s.shipDamage, event === "Died");
+  if (event === "SellShipOnRebuy" || event?.startsWith("Shipyard")) shipDamageSold(s.shipDamage, raw);
   // Supercharged at a neutron star or white dwarf: the next jump only (the fuel pump costs it as such).
   if (event === "JetConeBoost") {
     const b = raw.BoostValue;
