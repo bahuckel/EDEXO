@@ -36,6 +36,8 @@ export type LiveStop = NeutronMark & {
   address?: number;
   /** A predicted neutron star nobody has logged (server/predictedNeutrons.ts): how likely it is one, 0-1. */
   chance?: number;
+  /** Known from a plotted route, not from a visit: no scan of it has been sent in (server/newerNeutrons.ts). */
+  routeOnly?: boolean;
 };
 
 type Pt = { x: number; y: number; z: number };
@@ -192,6 +194,14 @@ export function NeutronHopTable<H extends LiveStop>({
                   <small className="g3d-neutron-second" title="The ship arrives at another star of the system: fly on to this one to supercharge">
                     {" "}
                     <Zap className="g3d-neutron-ico" aria-hidden="true" /> neutron star {h.second.body}, {Math.round(h.second.ls)} ls from arrival
+                  </small>
+                ) : null}
+                {h.routeOnly ? (
+                  <small
+                    className="dim"
+                    title="Known from a route somebody plotted, not from a visit: the game names every star on a plotted route. Nobody has sent in a scan of this one yet."
+                  >
+                    {" "}· known from a route
                   </small>
                 ) : null}
                 {h.chance != null ? (

@@ -8,6 +8,7 @@ import { localOnly } from "../lanAuth.js";
 import { touchGalaxyMemory } from "../galaxyMemory.js";
 import { jumpTonnes, lawFor, neutronShip } from "../neutronShip.js";
 import { downloadNeutrons, loadNeutronIndex, neutronsStatus, probeNeutronsRelease } from "../neutronIndex.js";
+import { newerNeutrons } from "../newerNeutrons.js";
 import { applyJumponium, inTonnes, optimiseOrder, planNeutronRoute } from "../neutronRoute.js";
 import { jumponiumView, recipeFor } from "../../shared/jumponium.js";
 import { hopsWithFsdHealth, parseLiveHops, parseLivePlan } from "../neutronLive.js";
@@ -19,6 +20,9 @@ import { errorText } from "../errorText.js";
 import { betweenFromPlot, betweenStops, parseBetweenAsk } from "../neutronBetween.js";
 
 type Waypoint = { name: string; x: number; y: number; z: number; address?: number };
+
+/** The longest a plan waits for the neutron stars newer than the file; what comes later is there for the next plan. */
+const NEWER_WAIT_MS = 8_000;
 
 const finite = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -215,11 +219,15 @@ export function registerNeutronRoutes(
       return void res.status(400).json({ error: "That is where the route starts: add another system to go to." });
     const t0 = Date.now();
     try {
+      // The stars newer than the file, along the way; the first plan of a way waits for them.
+      const newer = await newerNeutrons.along(index, ordered, NEWER_WAIT_MS);
+      if (gone.signal.aborted) return;
       const planned = plannerIndex(index, {
         rangeLy,
         boost,
         predicted,
         notNeutron: exclude.map(String),
+        newer,
         root: ctx.root,
       });
       if (!planned) return void res.status(404).json({ error: "No neutron star data yet: download it first." });

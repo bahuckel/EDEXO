@@ -289,6 +289,7 @@ export async function planNeutronRoute(
         rangeLy: Math.round(fuelModel.sureRange(leaving.fuel, leaving.over) * 10) / 10,
         fsdHealth: health,
         ...(isEnd ? (to.address ? { address: to.address } : {}) : index.addressOf ? { address: index.addressOf(n.star!.i) } : {}),
+        ...(!isEnd && n.star?.routeOnly ? { routeOnly: true } : {}),
         ...(!isEnd && n.star?.chance != null ? { chance: Math.round(n.star.chance * 1000) / 1000 } : {}),
       });
       prevPos = n.pos;

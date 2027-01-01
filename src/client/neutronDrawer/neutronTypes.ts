@@ -83,6 +83,8 @@ export interface NeutronHopDTO {
   chance?: number;
   /** The neutron star is not where the ship arrives: star `body`, this far on (server/secondNeutrons.ts). */
   second?: { ls: number; body: string };
+  /** Known from a plotted route, not from a visit: no scan of it has been sent in (server/newerNeutrons.ts). */
+  routeOnly?: boolean;
   /** Fuel in tonnes: left on arrival, spent since the hop before, and the most a normal jump spends. */
   fuelT?: { left: number; used: number; jump: number };
 }

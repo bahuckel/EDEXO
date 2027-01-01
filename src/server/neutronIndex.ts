@@ -45,6 +45,8 @@ export interface NeutronStar {
   chance?: number;
   /** Not where the ship arrives: the system's star `body` ("B"), this far from it (server/secondNeutrons.ts). */
   second?: { ls: number; body: string };
+  /** Known from a plotted route, not from a visit: no scan of it has been sent in (server/newerNeutrons.ts). */
+  routeOnly?: boolean;
 }
 
 /** Sub-cubes a side in a loaded sector cell (80 ly each). */
@@ -275,6 +277,18 @@ export class NeutronIndex {
     const buf = Buffer.alloc(8);
     readSync(this.fd, buf, 0, 8, this.recAt + i * REC_B + 8);
     return Number(buf.readBigUInt64LE(0));
+  }
+
+  /** The addresses of a sector's stars (by its number on each axis): which newer ones this file has already. */
+  sectorIds(x: number, y: number, z: number): Set<bigint> {
+    const out = new Set<bigint>();
+    const c = this.byKey.get(cellKey(x, y, z));
+    if (c == null) return out;
+    const cell = this.cells[c]!;
+    const buf = Buffer.alloc(cell.count * REC_B);
+    readSync(this.fd, buf, 0, buf.length, this.recAt + cell.first * REC_B);
+    for (let o = 8; o < buf.length; o += REC_B) out.add(buf.readBigUInt64LE(o));
+    return out;
   }
 
   close(): void {

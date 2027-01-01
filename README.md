@@ -358,7 +358,9 @@ there named it (✓).
   neutron stars** (a switch): neutron stars nobody has logged, from the systems' addresses, each marked with how
   sure ("≈ neutron 72 %"), checked when you target one and dropped from the route when the game shows otherwise
   (or when you mark it ✗). A neutron star that is a **second star** near where you arrive (up to 500 ls) counts too
-  where it saves jumps, and the stop and the HUD say which star to fly to. No route asks for a jump out of reach:
+  where it saves jumps, and the stop and the HUD say which star to fly to. Neutron stars **newer than the downloaded
+  file** come from EDEXO-API by themselves, for the part of the galaxy the way goes through: ones scanned since, and ones
+  known so far only from a route somebody plotted ("known from a route"). No route asks for a jump out of reach:
   checked before it is shown, and planned again when the ship's range falls under the plan's. **The jumps between
   two stops are listed too**, with the fuel they take and leave in tonnes, by systems EDEXO-API knows within your
   range; where it knows none, the next row says how many jumps it is ("2 jumps, 156 ly"). Once you plot the
@@ -701,6 +703,8 @@ carries anything about you:
   minute while the app's window is open;
 - EDEXO-API's service check, at start and every 30 minutes (nothing sent), and its answer to which systems on your
   plotted route are already known (the system names only; EDSM when EDEXO-API can't be reached);
+- the neutron stars newer than your star file, when you plan a neutron route (EDEXO-API; the map sectors the way goes
+  through, 1,280 ly each, nothing else);
 - what others have scanned in the system on screen, when your own scans don't cover its bodies (its number only;
   EDEXO-API first, Spansh only when EDEXO-API can't be reached or calls its bodies incomplete);
 - whether a newer galaxy index, station list or neutron list is out — the sizes and versions of the

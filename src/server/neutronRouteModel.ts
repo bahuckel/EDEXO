@@ -99,6 +99,8 @@ export interface NeutronHop {
   chance?: number;
   /** The neutron star here is not where the ship arrives: star `body`, this far on (secondNeutrons.ts). */
   second?: { ls: number; body: string };
+  /** Known from a plotted route, not from a visit: no scan of it has been sent in (server/newerNeutrons.ts). */
+  routeOnly?: boolean;
   /** The plan's fuel in tonnes ({@link inTonnes}). */
   fuelT?: HopFuelT;
 }

@@ -13,6 +13,7 @@ import { touchGalaxyMemory } from "./galaxyMemory.js";
 import { onJournalReread } from "./journalTap.js";
 import type { NeutronIndex } from "./neutronIndex.js";
 import { loadNeutronIndex } from "./neutronIndex.js";
+import { newerNeutrons } from "./newerNeutrons.js";
 import { parseLiveHops, type Here, type LiveHop, type NeutronLive } from "./neutronLive.js";
 import { applyJumponium, inTonnes, planNeutronRoute } from "./neutronRoute.js";
 import { plannerIndex } from "./predictedNeutrons.js";
@@ -39,7 +40,7 @@ export function createNeutronReplanner(deps: {
   push: () => void;
   shipHere: () => Here;
   /** Tests stub the index and the planner; the app uses the real ones. */
-  loadIndex?: () => Pick<NeutronIndex, "within" | "nameOf"> | null;
+  loadIndex?: () => (Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "sectorIds">>) | null;
   planRoute?: typeof planNeutronRoute;
   /** The known and predicted neutron stars a plan goes by (server/predictedNeutrons.ts); tests stub it. */
   plannerIndexFor?: typeof plannerIndex;
@@ -87,12 +88,15 @@ export function createNeutronReplanner(deps: {
       neutronLive.setReplanning(true, opts.why ?? null);
       push();
       const waypoints = [{ name: here.name ?? "Your ship", ...here.pos }, ...left.targets];
+      // In flight nothing is waited for: the newer stars kept from the plan, or from flights before.
+      const newer = await newerNeutrons.along(index, waypoints, 0);
       // The predicted ones along the way, less the systems this route found not to be neutron stars.
       const idx = indexFor(index, {
         rangeLy: left.rangeLy ?? s.rangeLy ?? 50,
         boost: left.boost ?? s.boostFactor ?? 4,
         predicted,
         notNeutron: neutronLive.notNeutron(),
+        newer,
       });
       if (!idx) return;
       const route = await planRoute(

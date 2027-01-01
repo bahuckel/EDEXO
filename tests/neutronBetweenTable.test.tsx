@@ -189,4 +189,9 @@ describe("the jumps between two stops", () => {
     expect(rows()[3]![2]).toBe("60.0 ly");
     expect(asks.map((a) => a.to.name)).toEqual(["F7"]);
   });
+
+  it("says which neutron star is known from a plotted route alone", async () => {
+    await show(<NeutronHopTable hops={[stop("S8", 0, { jumps: 0, boosted: 0 }), stop("E8", 200, { routeOnly: true }), stop("F8", 400)]} onFocus={onFocus} boost={6} />);
+    expect(rows().filter((r) => r[1]!.includes("known from a route")).map((r) => r[0])).toEqual(["1"]);
+  });
 });

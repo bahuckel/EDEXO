@@ -43,6 +43,7 @@ import { superchargeReach } from "./neutronRoute.js";
 import { readVarint } from "./boxelFile.js";
 import { checkMagic, ReleaseFile, userGalaxyDir, type DownloadProgress } from "./releaseFile.js";
 import { distToSegment } from "./neutronRouteModel.js";
+import { withNewer, type NewerStars } from "./newerNeutrons.js";
 import { withSecond } from "./secondNeutrons.js";
 import { predictedGrid } from "./starGrid.js";
 import { countsWith } from "./neutronDensity.js";
@@ -551,10 +552,13 @@ export function plannerIndex(
     boost: number;
     predicted: { minChance: number } | null;
     notNeutron?: Iterable<string>;
+    /** The stars newer than the index's file, along the plan's way (newerNeutrons.ts). */
+    newer?: NewerStars | null;
     root?: string;
   },
 ): { index: PlannerIndex; facts: boolean } | null {
   const root = opts.root ?? getProjectRoot();
+  if (known && opts.newer) known = withNewer(known, opts.newer, root);
   // The neutron stars that are a second star near arrival, beside the main stars of the index (secondNeutrons.ts).
   if (known) known = withSecond(known, root);
   const facts = opts.predicted ? loadBoxelFacts(root) : null;

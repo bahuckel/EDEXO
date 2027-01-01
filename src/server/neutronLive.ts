@@ -58,6 +58,8 @@ export interface LiveHop {
   chance?: number;
   /** The neutron star here is not where the ship arrives: star `body`, this far on (secondNeutrons.ts). */
   second?: { ls: number; body: string };
+  /** Known from a plotted route, not from a visit: no scan of it has been sent in (server/newerNeutrons.ts). */
+  routeOnly?: boolean;
   /** The plan's fuel here in tonnes (neutronRouteModel.ts); absent where the drive is not known. */
   fuelT?: HopFuelT;
 }
@@ -305,6 +307,7 @@ export function parseLiveHops(raw: unknown): LiveHop[] | null {
       ...(fsdHealth != null && fsdHealth >= 0 && fsdHealth <= 1 ? { fsdHealth } : {}),
       ...(address != null && Number.isSafeInteger(address) && address > 0 ? { address } : {}),
       ...(chance != null && chance > 0 && chance < 1 && kind === "neutron" ? { chance } : {}),
+      ...(r.routeOnly === true ? { routeOnly: true } : {}),
       ...parseSecond(r.second),
       ...parseFuelT(r.fuelT),
       ...parseWay(r.way, jumps),

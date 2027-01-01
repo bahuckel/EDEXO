@@ -17,6 +17,7 @@ import { GALAXY_LAYER_KINDS } from "../../shared/galaxyLayers.js";
 import { clearBarrenTable } from "../boxelBarren.js";
 import { clearStationsIndex } from "../stationsFile.js";
 import { clearNeutronIndex } from "../neutronIndex.js";
+import { newerNeutrons } from "../newerNeutrons.js";
 import { clearBoxelFacts } from "../predictedNeutrons.js";
 import { clearJumponiumIndex } from "../jumponiumIndex.js";
 import { registerGalaxyDataRoutes } from "./galaxyDataRoutes.js";
@@ -66,6 +67,7 @@ export function registerGalaxyRoutes(
   registerGalaxyCache("boxel-barren", clearBarrenTable);
   registerGalaxyCache("stations", clearStationsIndex);
   registerGalaxyCache("neutrons", clearNeutronIndex);
+  registerGalaxyCache("newer-neutrons", () => newerNeutrons.clear());
   // The boxel facts table for predicted neutron stars (predictedNeutrons.ts), and the stars worked out from it.
   registerGalaxyCache("boxel-facts", clearBoxelFacts);
   registerGalaxyCache("jumponium", clearJumponiumIndex);
