@@ -11,9 +11,11 @@
  * Worked out with the ship as it is now (cargo, refit), in tonnes, each jump at the drive's most fuel per jump; with the
  * drive's own law (`law`, fsdDrives.ts) a supercharge spends what its distance takes at the mass aboard, and the range
  * is the drive's at that tank. The normal jumps after a supercharge stay at the most per jump: the game's plot picks
- * their stars.
+ * their stars. What they may leave unburnt counts for the weight (neutronSearchParts.ts `unspent`).
  */
 import { jumpsFrom, rangeAt, type NeutronShip } from "./neutronRoute.js";
+import type { DriveLaw } from "./neutronRouteModel.js";
+import { LAW_MARGIN, SUPERCHARGE_MARGIN } from "../shared/jumpRange.js";
 import type { LiveHop } from "./neutronLive.js";
 import type { RefuelWindowDTO } from "../shared/dto/neutron.js";
 
@@ -22,7 +24,7 @@ export interface FuelWindowShip extends Pick<NeutronShip, "rangeLy" | "rangeByFu
   fuelPerJumpT: number;
   tankT: number;
   /** The drive's own law with the ship's cargo: fuel (t) for an unboosted jump, longest jump (ly), by the tank aboard. */
-  law?: { fuelT: (ly: number, tankT: number) => number; rangeLy: (tankT: number) => number } | null;
+  law?: Pick<DriveLaw, "fuelT" | "rangeLy"> | null;
   /** The fuel no hop may arrive under (t): the route's reserve (neutronRoute.ts `reserve`); 0 or absent: none. */
   reserveT?: number;
 }
@@ -43,6 +45,7 @@ export function refuelWindow(
   const tank = ship.tankT;
   if (!hops[at]?.refuel || !(per > 0) || !(tank > 0)) return null;
   const law = ship.law ?? null;
+  const margin = law ? LAW_MARGIN : SUPERCHARGE_MARGIN;
   const reserveT = Math.max(0, ship.reserveT ?? 0);
   const range = (fuelT: number) => (law ? law.rangeLy(fuelT) : rangeAt(ship, fuelT, tank));
   const stretch: { d: number; jumps: number; boosted: boolean; scoopOnWay: boolean; last: boolean }[] = [];
@@ -73,10 +76,18 @@ export function refuelWindow(
   // Every hop's need covered and every supercharge in reach on this tank; a hair of slack for rounding on both.
   const fits = (fuelT: number): boolean => {
     let left = fuelT;
+    // What the normal jumps may have left unburnt: the ship is that much heavier at most.
+    let over = 0;
     for (const s of stretch) {
       const f = hopFuel(s, left);
       if (left + 1e-6 < f.needT) return false;
-      if (jumpsFrom(s.boosted, s.d, range(left) + 1e-6, ship.boost).jumps > s.jumps) return false;
+      const r = range(Math.min(tank, left + over)) + 1e-6;
+      if (jumpsFrom(s.boosted, s.d, r, ship.boost, margin).jumps > s.jumps) return false;
+      const normal = s.jumps - (s.boosted ? 1 : 0);
+      if (law && normal > 0) {
+        const each = Math.max(0, s.d - (s.boosted ? ship.boost * range(left) : 0)) / normal;
+        over += normal * Math.max(0, per - law.fuelT(each, Math.max(0, left - s.jumps * per)));
+      }
       left -= f.burnT;
     }
     return true;
@@ -84,7 +95,7 @@ export function refuelWindow(
   /*
     The tanks that work are one stretch: enough for every hop's need from below, and from above light enough for each
     supercharge to reach (on less than a jump's fuel the reach shrinks too, which the margin of the plan,
-    shared/jumpRange.ts SUPERCHARGE_MARGIN, can make the limit at the bottom as well). The heaviest that works first, down
+    shared/jumpRange.ts, can make the limit at the bottom as well). The heaviest that works first, down
     from a full tank; then the least, between nothing and that.
   */
   let maxT = -1;

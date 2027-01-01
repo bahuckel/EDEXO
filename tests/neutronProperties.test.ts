@@ -113,7 +113,7 @@ describe("the neutron planner over random star fields", () => {
       if (!flagged.has(leg)) expect(h.fuelArrive, `hop ${i} keeps the reserve`).toBeGreaterThanOrEqual(keepJumps - 0.01);
     }
     // Every hop fits in its jumps (owner, 2026-11-30: no 484 ly hop as one jump on a ship that reaches less).
-    expect(hopJumpProblems(plan.hops, c.ship.rangeLy, 4)).toEqual([]);
+    expect(hopJumpProblems(plan.hops, c.ship.rangeLy, 4, plan.margin)).toEqual([]);
   });
 
   /*

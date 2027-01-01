@@ -11,10 +11,13 @@
  * - scooping or a refuel settled (no FuelScoop / RefuelAll / RefuelPartial line for `settleMs`): on a stop, the tank
  *   against the stop's leaving fuel (scooped to more or less than planned, or where no scoop was planned); between
  *   stops, against the tank on the last jump, unless the plan scoops on the way there anyway.
+ * At the same two moments, where less than a jump's fuel is off: whether the next stop, one supercharge on, is still in
+ * its reach with the tank as it is. A heavier ship than planned for falls short of it, and the route is planned again.
  * Not while scooping: FuelScoop lines come every few seconds, and the HUD would change its mind with each.
  */
 import type { GameStateStore } from "./gameState.js";
-import type { Here, NeutronLive } from "./neutronLive.js";
+import type { Here, LiveHop, NeutronLive } from "./neutronLive.js";
+import { dist } from "./neutronRouteModel.js";
 import { neutronShip } from "./neutronShip.js";
 
 /** Scooping counts as done once no fuel line came for this long (ms). */
@@ -40,12 +43,17 @@ export function fuelWhy(deltaT: number): string {
   return `${a >= 10 ? Math.round(a) : Math.round(a * 10) / 10} t ${deltaT > 0 ? "more" : "less"} fuel than planned`;
 }
 
+/** The HUD's reason when the next stop is out of a supercharge's reach with this tank. */
+export const shortWhy = (name: string, lyShort: number): string => `${name} is ${Math.max(0.1, lyShort).toFixed(1)} ly out of reach with this much fuel`;
+
 export function createNeutronFuelWatch(
   deps: {
     neutronLive: Pick<NeutronLive, "position">;
     shipHere: () => Here;
     /** The tank now (t) and the drive's most fuel per jump (t); either null when unknown. */
     fuel: () => { nowT: number | null; perJumpT: number | null };
+    /** How far a supercharge takes the ship with this tank (ly); null when the drive's law is not known. */
+    chargedReachLy?: (fuelT: number) => number | null;
     settleMs?: number;
     setTimer?: (fn: () => void, ms: number) => unknown;
     clearTimer?: (t: unknown) => void;
@@ -73,13 +81,21 @@ export function createNeutronFuelWatch(
     return true;
   };
 
+  /** Re-plots when the next stop, planned in one supercharge, is out of its reach with this tank. */
+  const checkReach = (nowT: number | null, hop: LiveHop, next: LiveHop | null): void => {
+    if (nowT == null || !next?.boosted || next.jumps !== 1) return;
+    const reach = deps.chargedReachLy?.(nowT);
+    const short = reach == null ? 0 : dist(hop, next) - reach;
+    if (short > 0) replan(shortWhy(next.name, short), nowT);
+  };
+
   const settled = () => {
     timer = null;
     const pos = deps.neutronLive.position(deps.shipHere());
     if (!pos) return;
     const { nowT, perJumpT } = deps.fuel();
     if (pos.onStop) {
-      check(nowT, pos.hop.fuelLeave, perJumpT);
+      if (!check(nowT, pos.hop.fuelLeave, perJumpT)) checkReach(nowT, pos.hop, pos.next);
       return;
     }
     // Between stops the plan has no fuel for this system; it does know whether it scoops on the way.
@@ -95,7 +111,8 @@ export function createNeutronFuelWatch(
         const level = typeof line.FuelLevel === "number" && Number.isFinite(line.FuelLevel) ? line.FuelLevel : null;
         atJumpT = level;
         const pos = deps.neutronLive.position(deps.shipHere());
-        if (pos?.onStop) check(level, pos.hop.fuelArrive, deps.fuel().perJumpT);
+        // A stop that refuels is looked at once he has.
+        if (pos?.onStop && !check(level, pos.hop.fuelArrive, deps.fuel().perJumpT) && !pos.hop.refuel) checkReach(level, pos.hop, pos.next);
         return;
       }
       if (!FUEL_EVENTS.has(event) || !deps.neutronLive.position(deps.shipHere())) return;

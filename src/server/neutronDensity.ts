@@ -12,15 +12,24 @@ import { handBack, handBackDue } from "./neutronSearchParts.js";
 export const CUBE_LY = SECTOR_SIZE_LY / 4;
 /** The map goes this far to each side of the straight way. */
 const MARGIN_LY = 4000;
-/** How much a miss (below) counts. Measured on 40 routes of 20,000 and 50,000 ly: 0.35 to 0.7 do alike, 1 and more worse. */
-const MISS = 0.5;
+/** How a leg's map reads the star counts. */
+export interface MapReading {
+  /** How much a miss ({@link jumpsPerLy}) counts. */
+  miss: number;
+  /** By the 26 cubes round a cube too, or by its own stars alone. */
+  around: boolean;
+}
+/** The reading that gives the shortest routes by itself. Measured on 62 routes: a miss of 0.35 to 0.7 does alike, 1 and more worse. */
+export const WIDE_READING: MapReading = { miss: 0.5, around: true };
+/** A closer look that shuns thin places more: worse by itself, and now and then it finds the way the wide one passed by. */
+export const CLOSE_READING: MapReading = { miss: 1, around: false };
 /** The search aims at the point the best way over the map passes this far on, found in steps of this many ly. */
 const AHEAD_LY = 1500;
 const AHEAD_STEP_LY = 500;
 /** One aim for each cube of this side: the way ahead hardly differs within it. */
 const AIM_LY = 160;
 
-/** Stars per cube, `n[(x * ny + y) * nz + z]`, from the low corner; a cube with 255 or more says 255. */
+/** Stars per cube, `n[(x * ny + y) * nz + z]`, from the low corner; a cube with 65,535 or more says so. */
 export interface StarCounts {
   x0: number;
   y0: number;
@@ -28,7 +37,7 @@ export interface StarCounts {
   nx: number;
   ny: number;
   nz: number;
-  n: Uint8Array;
+  n: Uint16Array;
 }
 
 /** An empty count over the box round these points. */
@@ -44,7 +53,7 @@ export function emptyCounts(points: readonly Pt[]): StarCounts {
   const [x0, nx] = span((p) => p.x);
   const [y0, ny] = span((p) => p.y);
   const [z0, nz] = span((p) => p.z);
-  return { x0, y0, z0, nx, ny, nz, n: new Uint8Array(nx * ny * nz) };
+  return { x0, y0, z0, nx, ny, nz, n: new Uint16Array(nx * ny * nz) };
 }
 
 /** Counts one star; one outside the box is left out. */
@@ -54,7 +63,7 @@ export function countStar(c: StarCounts, p: Pt): void {
   const z = Math.floor((p.z - c.z0) / CUBE_LY);
   if (x < 0 || y < 0 || z < 0 || x >= c.nx || y >= c.ny || z >= c.nz) return;
   const i = (x * c.ny + y) * c.nz + z;
-  if (c.n[i]! < 255) c.n[i]!++;
+  if (c.n[i]! < 0xffff) c.n[i]!++;
 }
 
 /** These stars counted, onto a copy of `base` where there is one. */
@@ -70,11 +79,11 @@ export function countsWith(base: StarCounts | null, stars: readonly Pt[]): StarC
  * (some 1/√(π·rho·D) ly over a hop of D ly); and where they are very few, a longer hop with normal jumps after the
  * supercharge is the cheaper one. Never more than normal jumps alone.
  */
-export function jumpsPerLy(rho: number, reach: number, range: number): number {
+export function jumpsPerLy(rho: number, reach: number, range: number, miss = WIDE_READING.miss): number {
   let best = 1 / range;
   if (!(rho > 0)) return best;
   for (let d = reach; d < reach + 40 * range; d += range / 2) {
-    const on = d - MISS / Math.sqrt(Math.PI * rho * d);
+    const on = d - miss / Math.sqrt(Math.PI * rho * d);
     if (on > 0) best = Math.min(best, (1 + (d - reach) / range) / on);
   }
   return best;
@@ -96,7 +105,15 @@ const AROUND: readonly { x: number; y: number; z: number; ly: number }[] = [-1, 
 );
 
 /** The look ahead for the leg between two points, for a ship with this supercharge's reach and range (ly). */
-export async function lookAhead(c: StarCounts, from: Pt, to: Pt, reach: number, range: number, signal?: AbortSignal): Promise<LookAhead> {
+export async function lookAhead(
+  c: StarCounts,
+  from: Pt,
+  to: Pt,
+  reach: number,
+  range: number,
+  signal?: AbortSignal,
+  { miss, around } = WIDE_READING,
+): Promise<LookAhead> {
   // The box round the leg, in the count's cubes; a cube outside the count has no stars.
   const low = (a: number, b: number, o: number) => Math.floor((Math.min(a, b) - MARGIN_LY - o) / CUBE_LY);
   const high = (a: number, b: number, o: number) => Math.floor((Math.max(a, b) + MARGIN_LY - o) / CUBE_LY);
@@ -121,7 +138,7 @@ export async function lookAhead(c: StarCounts, from: Pt, to: Pt, reach: number, 
     return Math.hypot(p.x - from.x - t * way.x, p.y - from.y - t * way.y, p.z - from.z - t * way.z);
   };
 
-  // What a light year costs in each cube near the way, by the stars in it and in the 26 round it; 0 off the way.
+  // What a light year costs in each cube near the way, by the stars in it (and in the 26 round it); 0 off the way.
   const cost = new Float32Array(nx * ny * nz);
   const byStars = new Map<number, number>();
   for (let x = 0; x < nx; x++)
@@ -130,9 +147,9 @@ export async function lookAhead(c: StarCounts, from: Pt, to: Pt, reach: number, 
       for (let z = 0; z < nz; z++) {
         if (offWay(middle(x, y, z)) > MARGIN_LY) continue;
         let sum = stars(x + bx, y + by, z + bz);
-        for (const a of AROUND) sum += stars(x + bx + a.x, y + by + a.y, z + bz + a.z);
+        if (around) for (const a of AROUND) sum += stars(x + bx + a.x, y + by + a.y, z + bz + a.z);
         let v = byStars.get(sum);
-        if (v == null) byStars.set(sum, (v = jumpsPerLy(sum / 27 / CUBE_LY ** 3, reach, range)));
+        if (v == null) byStars.set(sum, (v = jumpsPerLy(sum / (around ? 27 : 1) / CUBE_LY ** 3, reach, range, miss)));
         cost[at(x, y, z)] = v;
       }
     }

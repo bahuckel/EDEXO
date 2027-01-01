@@ -4,12 +4,12 @@
  * searches in parts (neutronLegParts.ts) follow one way and mend it: a stretch at a time never moves a route into the
  * next arm. The time grows with the leg's jumps alone, however far it is.
  */
-import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
-import { dist, superchargeReach, type NeutronShip, type Pt } from "./neutronRouteModel.js";
-import { handBack, handBackDue, Heap, type Leg, type LegEnd, type Node, pathTo, pushStartStates, reachedPairs, tankModel } from "./neutronSearchParts.js";
+import type { NeutronIndex } from "./neutronIndex.js";
+import { dist, marginOf, superchargeReach, type NeutronShip, type Pt } from "./neutronRouteModel.js";
+import { handBack, handBackDue, Heap, type Leg, type LegEnd, type LegStart, type Node, pathTo, pushStartStates, reachedPairs, tankModel } from "./neutronSearchParts.js";
 import { legCandidates } from "./neutronLegCandidates.js";
 import { legHops, type HopTaker } from "./neutronLegHops.js";
-import { lookAhead } from "./neutronDensity.js";
+import { lookAhead, type MapReading } from "./neutronDensity.js";
 
 /** The states that go on after each jump: as many as the time allows, between these. */
 const WIDTH = { least: 40, most: 200 };
@@ -19,20 +19,21 @@ const CUBE_SHARE = 1 / 20;
 /** What an empty tank counts for against a full one, in jumps: the refuel stop it needs soon. */
 const EMPTY_COST = 0.3;
 /** From this length on a leg looks ahead by the map of the galaxy's neutron stars; a shorter one sees its end. */
-const MAP_FROM_LY = 4000;
+export const MAP_FROM_LY = 4000;
 
 /**
  * The leg with the fewest jumps the sweep finds; null where none of its states gets there. `until`:
- * the time it aims to be done by (it narrows, and never stops half way).
+ * the time it aims to be done by (it narrows, and never stops half way). `reading`: how a long leg reads the map.
  */
 export async function beamLeg(
   index: Pick<NeutronIndex, "within"> & Partial<Pick<NeutronIndex, "eachToward" | "starCounts">>,
-  from: { pos: Pt; star: NeutronStar | null },
+  from: LegStart,
   to: LegEnd,
   ship: NeutronShip,
   fuel: number,
   until: number,
   signal?: AbortSignal,
+  reading?: MapReading,
 ): Promise<Leg | null> {
   const boost = ship.boost ?? 4;
   const model = tankModel(ship);
@@ -45,10 +46,10 @@ export async function beamLeg(
   const counts = far ? await index.starCounts?.(signal) : undefined;
   // A tank is half full on the way, on average.
   const halfway = rangeWith(tank / 2);
-  const ahead = counts ? await lookAhead(counts, from.pos, to, superchargeReach(halfway, boost), halfway, signal) : null;
+  const ahead = counts ? await lookAhead(counts, from.pos, to, superchargeReach(halfway, boost, marginOf(ship)), halfway, signal, reading) : null;
   const jumpsLeft = ahead?.jumpsLeft ?? least;
 
-  const { dominated, remember, overtaken } = reachedPairs(ship, rangeWith);
+  const { dominated, remember, overtaken } = reachedPairs(ship, model.sureRange);
   // Any bound but Infinity: the picks kept per star, for every fuel it is reached with.
   const candidates = legCandidates({ index, to, aim: ahead?.aim, lists: new Map(), boost, maxR, minR, bound: Number.MAX_VALUE });
   const hops = legHops(ship, to, model);
@@ -65,9 +66,9 @@ export async function beamLeg(
     end: (end) => {
       if (end.g < most() - 1e-9) goal = end;
     },
-    wants: (n, key, g, left) => {
-      if (g + least(n) >= most() - 1e-9 || dominated(key, g, left)) return false;
-      remember(key, g, left);
+    wants: (n, key, g, left, over) => {
+      if (g + least(n) >= most() - 1e-9 || dominated(key, g, left, over)) return false;
+      remember(key, g, left, over);
       return true;
     },
     put,

@@ -87,7 +87,7 @@ export function createNeutronReplanner(deps: {
       push();
       const waypoints = [{ name: here.name ?? "Your ship", ...here.pos }, ...left.targets];
       // The predicted ones along the way, less the systems this route found not to be neutron stars.
-      const idx = await indexFor(index, waypoints, {
+      const idx = indexFor(index, {
         rangeLy: left.rangeLy ?? s.rangeLy ?? 50,
         boost: left.boost ?? s.boostFactor ?? 4,
         predicted,

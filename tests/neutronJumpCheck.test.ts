@@ -163,7 +163,7 @@ const PLAN = { targets: [{ name: "Colonia", x: 900, y: 0, z: 0 }], rangeLy: 64 }
 const line = (event: string, o: Record<string, unknown> = {}) => ({ event, timestamp: "2026-11-30T03:00:00Z", ...o }) as unknown as JournalLine;
 const wp = (systemAddress: number, starSystem: string, x: number): NavRouteWaypointDTO => ({ systemAddress, starSystem, starPos: [x, 0, 0] });
 
-function guardSetup(o: { follow?: "ship" | "carrier" } = {}) {
+function guardSetup(o: { follow?: "ship" | "carrier"; exact?: boolean } = {}) {
   const live = createNeutronLive({ filePath: null, deliver: () => undefined });
   live.start(ROUTE, SOL, PLAN, o.follow);
   let here = SOL as { name: string | null; pos: { x: number; y: number; z: number } | null };
@@ -177,6 +177,7 @@ function guardSetup(o: { follow?: "ship" | "carrier" } = {}) {
     shipHere: () => here,
     currentAddress: () => address,
     shipRangeLy: () => shipRange,
+    exactRange: () => o.exact === true,
     navRoute: () => nav,
   });
   return {
@@ -203,10 +204,20 @@ describe("B: the ship's range under the route's", () => {
     t.setRange(60.04);
     t.guard.onLine(line("Cargo"));
     expect(t.replan).toHaveBeenCalledTimes(1);
-    expect(t.replan).toHaveBeenCalledWith({ why: "jump range now 60.0 ly, the route was planned for 64.0 ly", again: true });
+    expect(t.replan).toHaveBeenCalledWith({ why: "jump range now 60.04 ly, the route was planned for 64.00 ly", again: true });
     expect(t.live.remaining()?.rangeLy).toBe(60.04);
     // The route goes by the new range now: the same range again changes nothing.
     t.guard.onLine(line("FSDJump"));
+    expect(t.replan).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-plots sooner where the drive's law gives the range: its routes are planned closer to it", () => {
+    const t = guardSetup({ exact: true });
+    t.setRange(63.95);
+    t.guard.onLine(line("Cargo"));
+    expect(t.replan).not.toHaveBeenCalled();
+    t.setRange(63.85);
+    t.guard.onLine(line("Cargo"));
     expect(t.replan).toHaveBeenCalledTimes(1);
   });
 
@@ -230,7 +241,7 @@ describe("B: the ship's range under the route's", () => {
   });
 
   it("says why on the HUD", () => {
-    expect(rangeWhy(64, 59.96)).toBe("jump range now 60.0 ly, the route was planned for 64.0 ly");
+    expect(rangeWhy(64, 59.96)).toBe("jump range now 59.96 ly, the route was planned for 64.00 ly");
   });
 });
 
@@ -370,7 +381,7 @@ describe("review R10, R12, R13: predicted stops on the route being flown", () =>
     store.starPredictions = "off";
     const live = createNeutronLive({ filePath: null, deliver: () => undefined });
     live.start(PREDICTED, SOL, { ...PLAN, predicted: { minChance: 0.8 } } as never);
-    const indexFor = vi.fn(async () => null);
+    const indexFor = vi.fn(() => null);
     const replanner = createNeutronReplanner({
       store,
       neutronLive: live,
@@ -380,6 +391,6 @@ describe("review R10, R12, R13: predicted stops on the route being flown", () =>
       plannerIndexFor: indexFor as never,
     });
     await replanner.replan();
-    expect(indexFor).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ predicted: null }));
+    expect(indexFor).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ predicted: null }));
   });
 });

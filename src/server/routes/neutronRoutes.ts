@@ -205,13 +205,12 @@ export function registerNeutronRoutes(
       if (!res.writableFinished) gone.abort();
     });
     try {
-      const planned = await plannerIndex(index, ordered, {
+      const planned = plannerIndex(index, {
         rangeLy,
         boost,
         predicted,
         notNeutron: exclude.map(String),
         root: ctx.root,
-        signal: gone.signal,
       });
       if (!planned) return void res.status(404).json({ error: "No neutron star data yet: download it first." });
       const route = await planNeutronRoute(planned.index, ordered, {
@@ -258,7 +257,7 @@ export function registerNeutronRoutes(
         waypoints: ordered,
         ship: { rangeLy, jumpsPerTank, jumpsNow },
         // Asked for: whether the facts table is there, how many predicted stars the way offered, from what chance.
-        predicted: predicted ? { facts: planned.facts, candidates: planned.predicted, minChance: predicted.minChance } : null,
+        predicted: predicted ? { facts: planned.facts, candidates: planned.index.predicted ?? 0, minChance: predicted.minChance } : null,
         ms: Date.now() - t0,
       });
     } catch (e) {

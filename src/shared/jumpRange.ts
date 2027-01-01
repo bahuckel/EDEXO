@@ -149,27 +149,38 @@ export function jumpsForLy(ly: number, rangeLy: number): number {
 
 /**
  * The share of a supercharge's reach a plan leaves unused: a way within this of the reach is a supercharge and a normal
- * jump. The drive's law is exact (68 of a tester's supercharges to 0.000 %), but the ship flown is not always the ship
- * planned: cargo taken on, a fuel level misread, a module swapped.
+ * jump. For a range that is typed in or taken from the jumps flown: it is a few tenths off now and then.
  */
 export const SUPERCHARGE_MARGIN = 0.02;
+/**
+ * The same where the drive's own law gives the range (fsdDrives.ts). It is exact: of 7,896 normal jumps and 195
+ * supercharged ones in the journals none went past it, and the longest normal ones came to 1.0000 of it. What is left
+ * is for a few tonnes the plan does not know of; the route being flown is checked against the real tank
+ * (neutronFuelWatch.ts) and the real range (neutronJumpGuard.ts).
+ */
+export const LAW_MARGIN = 0.003;
 
 /** How far one supercharge is planned to go: its reach, less the margin. */
-export function superchargeReach(rangeLy: number, boost: number): number {
-  return boost * rangeLy * (1 - SUPERCHARGE_MARGIN);
+export function superchargeReach(rangeLy: number, boost: number, margin = SUPERCHARGE_MARGIN): number {
+  return boost * rangeLy * (1 - margin);
 }
 
 /**
  * The jumps a way of `ly` takes, the first one supercharged from a neutron star. Normal jumps as the game plots them,
- * star to star ({@link jumpsForLy}); the one after a supercharge may be a full one: the supercharge's margin already
- * leaves room for the star between.
+ * star to star ({@link jumpsForLy}); the one after a supercharge may be a full one: the 2 % the supercharge is counted
+ * short there, whatever the `margin` of one that goes all the way, leave room for the star between.
  */
-export function jumpsFrom(fromNeutron: boolean, ly: number, rangeLy: number, boost: number): { jumps: number; boosted: number } {
+export function jumpsFrom(
+  fromNeutron: boolean,
+  ly: number,
+  rangeLy: number,
+  boost: number,
+  margin = SUPERCHARGE_MARGIN,
+): { jumps: number; boosted: number } {
   if (ly <= 0) return { jumps: 0, boosted: 0 };
   if (!fromNeutron) return { jumps: jumpsForLy(ly, rangeLy), boosted: 0 };
-  const reach = superchargeReach(rangeLy, boost);
-  if (ly <= reach) return { jumps: 1, boosted: 1 };
-  return { jumps: 1 + jumpsForLy(ly - reach, rangeLy), boosted: 1 };
+  if (ly <= superchargeReach(rangeLy, boost, margin)) return { jumps: 1, boosted: 1 };
+  return { jumps: 1 + jumpsForLy(ly - superchargeReach(rangeLy, boost), rangeLy), boosted: 1 };
 }
 
 /** The jumps to a place that is flown to: one at least, however near. The one count behind every "per jump". */

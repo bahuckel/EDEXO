@@ -1,6 +1,6 @@
 /** The map of where neutron stars are many or few, and a leg's look ahead by it (server/neutronDensity.ts). */
 import { describe, expect, it } from "vitest";
-import { countStar, countsWith, CUBE_LY, emptyCounts, jumpsPerLy, lookAhead, type StarCounts } from "../src/server/neutronDensity.js";
+import { CLOSE_READING, countStar, countsWith, CUBE_LY, emptyCounts, jumpsPerLy, lookAhead, type StarCounts } from "../src/server/neutronDensity.js";
 
 type P = { x: number; y: number; z: number };
 const REACH = 200;
@@ -18,13 +18,16 @@ function galaxy(of: (middle: P) => number): StarCounts {
 }
 
 describe("the stars counted in cubes", () => {
-  it("puts each star in its cube, from the lowest corner, and stops at 255", () => {
+  it("puts each star in its cube, from the lowest corner, and never starts over at nought", () => {
     const stars = [{ x: -500, y: 10, z: 7 }, { x: -181, y: 10, z: 7 }, { x: -179, y: 10, z: 7 }, { x: 140, y: 400, z: 7 }];
     const c = countsWith(null, stars);
     expect([c.x0, c.y0, c.z0, c.nx, c.ny, c.nz]).toEqual([-500, 10, 7, 3, 2, 1]);
     expect([...c.n]).toEqual([2, 0, 1, 0, 0, 1]);
     for (let k = 0; k < 300; k++) countStar(c, stars[0]!);
-    expect(c.n[0]).toBe(255);
+    expect(c.n[0]).toBe(302);
+    c.n[0] = 65_535;
+    countStar(c, stars[0]!);
+    expect(c.n[0]).toBe(65_535);
   });
 
   it("adds to a copy, and leaves out a star outside the box", () => {
@@ -85,6 +88,19 @@ describe("a leg's look ahead", () => {
     expect(dist(band, to)).toBeGreaterThan(dist(gap, to));
     expect(look.jumpsLeft(band)).toBeLessThan(look.jumpsLeft(gap));
     expect(look.aim({ x: 2300, y: 800, z: 7000 }).z).toBeGreaterThan(7700);
+  });
+
+  it("read closely goes by a cube's own stars, and counts a thin place dearer", async () => {
+    // A line of cubes with 40 stars each through empty space: read wide, the 26 round each thin it out.
+    const line = galaxy((m) => (Math.abs(m.y - 800) < CUBE_LY / 2 && Math.abs(m.z - 6560) < CUBE_LY / 2 ? 40 : 0));
+    const [a, b] = [{ ...from, z: 6560 }, { ...to, z: 6560 }];
+    const wide = (await lookAhead(line, a, b, REACH, RANGE)).jumpsLeft(a);
+    const close = (await lookAhead(line, a, b, REACH, RANGE, undefined, CLOSE_READING)).jumpsLeft(a);
+    expect(close).toBeLessThan(wide);
+    const thin = galaxy(() => 3);
+    expect((await lookAhead(thin, a, b, REACH, RANGE, undefined, CLOSE_READING)).jumpsLeft(a)).toBeGreaterThan(
+      (await lookAhead(thin, a, b, REACH, RANGE)).jumpsLeft(a),
+    );
   });
 
   it("makes for the end itself near it, and answers off the map too", async () => {

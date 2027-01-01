@@ -4,7 +4,7 @@
  */
 import type { NeutronStar } from "./neutronIndex.js";
 import { INJECTIONS, type InjectionSave } from "../shared/jumponium.js";
-import { jumpsFrom, superchargeReach } from "../shared/jumpRange.js";
+import { jumpsFrom, LAW_MARGIN, SUPERCHARGE_MARGIN, superchargeReach } from "../shared/jumpRange.js";
 
 export { jumpsFrom, superchargeReach };
 
@@ -45,6 +45,9 @@ export interface NeutronShip {
   /** The fuel aboard now (t), with `law`; else `jumpsNow` stands for it. */
   fuelNowT?: number | null;
 }
+
+/** What a supercharge's reach is counted short by for this ship (shared/jumpRange.ts). */
+export const marginOf = (ship: Pick<NeutronShip, "law">): number => (ship.law ? LAW_MARGIN : SUPERCHARGE_MARGIN);
 
 /** The tank (t), the most fuel a jump takes (t), fuel (t) for an unboosted jump and the longest jump (ly), by the fuel aboard (t). */
 export interface DriveLaw {
@@ -121,6 +124,8 @@ export interface NeutronRoute {
   unsafeLegs: number[];
   /** Legs no route could keep the reserve on: planned without it (`NeutronShip.reserve`). */
   reserveDropped?: number[];
+  /** What its supercharges were counted short by ({@link marginOf}); absent: 2 %. */
+  margin?: number;
 }
 
 export const NEIGHBOURS = 32;
@@ -157,8 +162,11 @@ export const EXACT_PARTS: PartsPace = { weight: 1.2, steps: 1000 };
 export const WHOLE_LEG = { weight: 1.2, share: 0.2 };
 /** The share of the leg's time after which the exact parts stop; the rest makes the route found shorter. */
 export const EXACT_SHARE = 0.6;
-/** The sweep over the whole leg aims to be done in this share of the time; done within `short` of it, the leg is a short one. */
-export const SWEEP = { share: 0.6, short: 0.25 };
+/**
+ * The sweep over the whole leg aims to be done in this share of the time, each of a long leg's two in `each`; done within
+ * `short` of it, the leg is a short one.
+ */
+export const SWEEP = { share: 0.6, each: 0.4, short: 0.25 };
 /**
  * The whole leg at once, where a part could not get on: closer to the best first; where that runs out in sparse space,
  * greedier, with many more steps (a range that follows the fuel makes every fuel level a state of its own).
@@ -169,6 +177,8 @@ export const PASSES: readonly { weight: number; expansions: number }[] = [
 ];
 /** The time for a whole plan after its first route (shared out between its legs). */
 export const REFINE_MS = 3000;
+/** What a light year of a long leg takes of it (ms): up to 20,000 ly more time finds nothing, a longer leg takes its own. */
+export const MS_PER_LY = REFINE_MS / 20_000;
 /** Steps a stretch may take: its time ends it, not these. */
 export const REFINE_EXPANSIONS = 500_000;
 export const REFUEL_COST = 0.15;
@@ -191,13 +201,18 @@ export const PAST_REACH_COST = 0.5;
  */
 export const MAX_SCOOP_LS = 5000;
 /**
+ * What a predicted neutron star that is none costs (jumps). Its class is checked when it is targeted, before the jump to
+ * it, and the route planned again from the star before: a stop a little less well placed, no failed supercharge.
+ */
+export const MISS_COST = 0.5;
+/**
  * What a neutron star away from arrival costs in the comparison (jumps): half a jump to turn to it, and one more for
  * every 500 ls to fly. So one is taken where it saves a jump and more, and one at arrival wins at the same count.
  */
 export const secondStarCost = (n: NeutronStar): number => (n.second ? 0.5 + n.second.ls / 500 : 0);
 /**
- * How much shorter a state's range may be and still beat one with less fuel, the same jumps or fewer (0.5 %: under a
- * light year on a ×6 supercharge; the 2 % supercharge margin is four times it).
+ * How much shorter a state's range may be and still beat one with less fuel, the same jumps or fewer (0.5 %: a light
+ * year or two on a supercharge).
  */
 export const RANGE_SLACK = 0.005;
 /**
@@ -240,8 +255,8 @@ const RANGE_ROUNDING = 0.05;
 
 /**
  * The plan's own check (owner, 2026-11-30, after a 484 ly stop on ×4 was read as one jump: "some kind of protection
- * against that"): every hop must fit in its jumps. Its supercharge reaches `boost × R` less the margin, each other
- * jump R, R being the range the hop was planned with (its own `rangeLy`, else `rangeLy`), and each FSD injection adds
+ * against that"): every hop must fit in its jumps. Its supercharge reaches `boost × R` less the `margin` (less 2 %
+ * where normal jumps follow it, as {@link jumpsFrom} counts them), each other jump R, R being the range the hop was planned with (its own `rangeLy`, else `rangeLy`), and each FSD injection adds
  * its bonus to one normal jump. A hop has at most one supercharge, and none without a jump. Empty when all fit.
  */
 export function hopJumpProblems(
@@ -250,6 +265,7 @@ export function hopJumpProblems(
   })[],
   rangeLy: number,
   boost = 4,
+  margin = SUPERCHARGE_MARGIN,
 ): HopJumpProblem[] {
   const out: HopJumpProblem[] = [];
   for (let i = 1; i < hops.length; i++) {
@@ -261,7 +277,8 @@ export function hopJumpProblems(
     const normal = h.jumps - boosted;
     const bonusPct = h.inject ? (INJECTIONS.find((t) => t.tier === h.inject!.tier)?.bonusPct ?? 0) : 0;
     const injected = h.inject ? Math.min(h.inject.count, Math.max(0, normal)) : 0;
-    const reach = (boosted ? superchargeReach(reachR, boost) : 0) + Math.max(0, normal) * reachR + (injected * bonusPct * reachR) / 100;
+    const charged = superchargeReach(reachR, boost, normal > 0 ? SUPERCHARGE_MARGIN : margin);
+    const reach = (boosted ? charged : 0) + Math.max(0, normal) * reachR + (injected * bonusPct * reachR) / 100;
     const badBoost = h.boosted !== 0 && (h.boosted !== 1 || h.jumps < 1);
     if (!badBoost && d <= reach + 1e-6) continue;
     out.push({
@@ -270,7 +287,7 @@ export function hopJumpProblems(
       distanceLy: Math.round(d * 10) / 10,
       jumps: h.jumps,
       boosted: h.boosted,
-      needs: jumpsFrom(boosted === 1, d, r, boost).jumps,
+      needs: jumpsFrom(boosted === 1, d, r, boost, margin).jumps,
       rangeLy: Math.round(r * 10) / 10,
     });
   }
@@ -292,7 +309,8 @@ export function assertHopsFit(
   hops: Parameters<typeof hopJumpProblems>[0],
   rangeLy: number,
   boost = 4,
+  margin = SUPERCHARGE_MARGIN,
 ): void {
-  const problems = hopJumpProblems(hops, rangeLy, boost);
+  const problems = hopJumpProblems(hops, rangeLy, boost, margin);
   if (problems.length) throw new Error(hopJumpProblemText(problems[0]!, problems.length));
 }

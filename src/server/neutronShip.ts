@@ -65,6 +65,12 @@ export function lawFor(store: GameStateStore | null, rangeLy: number | null | un
   return { ...law, fuelT: (ly, t) => law.fuelT(ly / share, t), rangeLy: (t) => law.rangeLy(t) * share };
 }
 
+/** How far (ly) a supercharge at `boost` takes the ship with this tank (t) and the hold as it is; null without the law. */
+export function chargedReachLy(store: GameStateStore, boost: number | null | undefined, fuelT: number): number | null {
+  const law = driveLaw(store);
+  return law ? (boost ?? neutronShip(store).boostFactor) * law.rangeLy(Math.min(law.tankT, fuelT)) : null;
+}
+
 /** The most fuel a jump spends (t) on a plan with `rangeLy`: this ship's, else null (a range typed for another ship). */
 export function jumpTonnes(store: GameStateStore | null, rangeLy: number | null | undefined): number | null {
   const law = lawFor(store, rangeLy);

@@ -12,7 +12,7 @@ import { createNeutronLive, neutronLiveLogger } from "./neutronLive.js";
 import { createNeutronReplanner } from "./neutronReplan.js";
 import { createNeutronFuelWatch, storeFuel } from "./neutronFuelWatch.js";
 import { createJumpGuard } from "./neutronJumpGuard.js";
-import { neutronShip } from "./neutronShip.js";
+import { chargedReachLy, driveLaw, neutronShip } from "./neutronShip.js";
 import { carrierHereOf, createCarrierRouteFollow } from "./carrierRouteFollow.js";
 import type { BootContext } from "./edexoBootContext.js";
 
@@ -97,7 +97,10 @@ export function createBoxelAndNeutron(ctx: BootContext): void {
   const fuelReplan = (why: string, fuelT: number) => void neutronReplanner.replan({ why, fuelT });
   // A Spansh carrier route follows his carrier's arrivals instead of the ship's jumps (plan 1.3.6).
   ctx.carrierFollow = createCarrierRouteFollow({ store, neutronLive, push: () => ctx.push() });
-  ctx.neutronFuelWatch = createNeutronFuelWatch({ neutronLive, shipHere, fuel: () => storeFuel(store) }, fuelReplan);
+  ctx.neutronFuelWatch = createNeutronFuelWatch(
+    { neutronLive, shipHere, fuel: () => storeFuel(store), chargedReachLy: (t) => chargedReachLy(store, neutronLive.remaining()?.boost, t) },
+    fuelReplan,
+  );
   /* No jump out of reach (owner, 2026-11-30): the route held to the ship's range and the game's plot (neutronJumpGuard.ts). */
   ctx.neutronJumpGuard = createJumpGuard({
     neutronLive,
@@ -105,6 +108,7 @@ export function createBoxelAndNeutron(ctx: BootContext): void {
     shipHere,
     currentAddress: () => store.currentSystemAddress ?? null,
     shipRangeLy: () => neutronShip(store).rangeLy,
+    exactRange: () => driveLaw(store) != null,
     navRoute: () => store.liveNavRoute,
   });
 }

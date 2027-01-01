@@ -1,5 +1,5 @@
 /** One leg's search: weighted A* over (neutron star, fuel aboard). planLeg (neutronRouteSearch.ts) says how it is used. */
-import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
+import type { NeutronIndex } from "./neutronIndex.js";
 import { dist, type NeutronShip, type Pt } from "./neutronRouteModel.js";
 import {
   handBack,
@@ -8,6 +8,7 @@ import {
   type Kept,
   type Leg,
   type LegEnd,
+  type LegStart,
   type Node,
   pathTo,
   pushStartStates,
@@ -30,7 +31,7 @@ export interface Searched {
 
 export async function searchLeg(
   index: Pick<NeutronIndex, "within"> & Partial<Pick<NeutronIndex, "eachToward">>,
-  from: { pos: Pt; star: NeutronStar | null },
+  from: LegStart,
   /** `arriveWith`: the fuel (units) the leg must reach its end with (a waypoint with legs after it, LegEnd). */
   to: LegEnd,
   ship: NeutronShip,
@@ -60,7 +61,7 @@ export async function searchLeg(
   // The first passes order states as they always did, so their route is the one plans had before the refining
   // passes (which can only improve on it); the refining ones go deeper first on a tie, a plateau of equal counts.
   const open = new Heap(bound !== Infinity);
-  const { dominated, remember, overtaken } = reachedPairs(ship, model.rangeWith);
+  const { dominated, remember, overtaken } = reachedPairs(ship, model.sureRange);
   const hops = legHops(ship, to, model);
   const candidates = legCandidates({ index, to, lists: lists.kept, firstLists: lists.first, boost, maxR, minR, bound });
   const taker: HopTaker = {
@@ -68,9 +69,9 @@ export async function searchLeg(
     end: (goal) => {
       if (goal.g < bound - 1e-9) open.push(goal);
     },
-    wants: (n, key, g, left) => {
-      if (g + least(n) >= bound - 1e-9 || dominated(key, g, left)) return false;
-      remember(key, g, left);
+    wants: (n, key, g, left, over) => {
+      if (g + least(n) >= bound - 1e-9 || dominated(key, g, left, over)) return false;
+      remember(key, g, left, over);
       return true;
     },
     put: (next) => {

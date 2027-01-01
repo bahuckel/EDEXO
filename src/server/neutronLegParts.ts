@@ -3,13 +3,11 @@
  * being greedy; the same steps spent part by part always get on, and each part can look for the fewest jumps. A route is
  * then made shorter stretch by stretch: between two stops with a full tank, any cheaper way fits in its place.
  */
-import type { NeutronStar } from "./neutronIndex.js";
-import { dist, REFINE_EXPANSIONS, REFUEL_COST, secondStarCost, type NeutronShip, type PartsPace, type Pt } from "./neutronRouteModel.js";
+import { dist, REFINE_EXPANSIONS, REFUEL_COST, secondStarCost, type NeutronShip, type PartsPace } from "./neutronRouteModel.js";
 import { searchLeg, type LegLists, type Searched } from "./neutronLegSearch.js";
-import { type Leg, type LegEnd, type Node, pathTo } from "./neutronSearchParts.js";
+import { type Leg, type LegEnd, type LegStart, type Node, pathTo } from "./neutronSearchParts.js";
 
 type Index = Parameters<typeof searchLeg>[0];
-type From = { pos: Pt; star: NeutronStar | null };
 
 export const legLists = (): LegLists => ({ kept: new Map(), first: new Map() });
 
@@ -20,7 +18,7 @@ export const legLists = (): LegLists => ({ kept: new Map(), first: new Map() });
  */
 export async function legInParts(
   index: Index,
-  from: From,
+  from: LegStart,
   to: LegEnd,
   ship: NeutronShip,
   fuel: number,
@@ -30,7 +28,7 @@ export async function legInParts(
 ): Promise<Leg | null> {
   const lists = legLists();
   let nodes: Node[] = [];
-  let at = from;
+  let at: LegStart = from;
   let have = fuel;
   for (;;) {
     if (Date.now() > until) return null;
@@ -50,7 +48,7 @@ export async function legInParts(
     nodes = nodes.length ? joined(nodes, part) : part;
     const end = nodes[nodes.length - 1]!;
     if (leg) return { nodes, fuel: end.fuel, g: end.g };
-    at = { pos: end.pos, star: end.star };
+    at = { pos: end.pos, star: end.star, over: end.over };
     have = end.fuel;
   }
 }
@@ -60,7 +58,7 @@ function joined(nodes: Node[], part: Node[]): Node[] {
   const [head, ...rest] = part;
   const joint = nodes[nodes.length - 1]!;
   const g = joint.g;
-  const met = head!.refuel ? { ...joint, g: g + head!.g, fuel: head!.fuel, refuel: true, half: head!.half } : joint;
+  const met = head!.refuel ? { ...joint, g: g + head!.g, fuel: head!.fuel, over: head!.over, refuel: true, half: head!.half } : joint;
   return [...nodes.slice(0, -1), met, ...rest.map((n) => ({ ...n, g: n.g + g }))];
 }
 

@@ -164,6 +164,6 @@ export function applyJumponium(
     return withFuel({ ...h, jumps: h.jumps - 1, inject: best }, true);
   });
   // The jump an injection takes off must be one its bonus covers (the plan's own check, as in planNeutronRoute).
-  assertHopsFit(hops, rangeLy, boost);
+  assertHopsFit(hops, rangeLy, boost, route.margin);
   return { route: { ...route, hops, jumps: route.jumps - saved }, plan: { saved, used, needs, short } };
 }

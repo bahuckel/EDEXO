@@ -147,7 +147,7 @@ describe("the list of them", () => {
     expect(new Set(all.map((r) => r[0])).size).toBe(all.length);
     expect(all.every((r) => r[4] >= 0 && r[4] <= 500 && r[5].length > 0)).toBe(true);
     // The one of the issue's route, by its name and where it is.
-    const planned = await plannerIndex({ within: () => [], nameOf: () => "" }, [], { rangeLy: 70, boost: 6, predicted: null, root: ROOT });
+    const planned = plannerIndex({ within: () => [], nameOf: () => "" }, { rangeLy: 70, boost: 6, predicted: null, root: ROOT });
     const [hip] = planned!.index.within({ x: -523.375, y: -83.375, z: -445.75 }, 0.5);
     expect(hip).toMatchObject({ second: { ls: 6, body: "B" }, scoopLs: 0 });
     expect(planned!.index.nameOf(hip!.i)).toBe("HIP 7820");

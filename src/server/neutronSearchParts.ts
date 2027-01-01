@@ -36,6 +36,20 @@ export function tankModel(ship: NeutronShip) {
   /** What a hop of `j` jumps over `d` ly burns (units), leaving with `fuel`; `r` is the range it was planned on. */
   const burn = (j: { jumps: number; boosted: number }, d: number, fuel: number, r: number) =>
     j.boosted ? boostBurn(d, fuel, r) + (j.jumps - 1) * perU : j.jumps * perU;
+  /*
+    Normal jumps are counted at the most fuel each, so the tank never runs dry; what they really leave makes the ship
+    heavier than that, and its next supercharge shorter. The least they can burn is the way in jumps of the same length
+    (a longer jump costs more than a shorter one saves), behind a supercharge as long as the lightest tank gives it, at
+    the mass the last of them ends with: the rest may still be aboard (Node `over`).
+  */
+  const unspent = (j: { jumps: number; boosted: number }, d: number, fuel: number) => {
+    const n = j.jumps - j.boosted;
+    if (!law || n < 1) return 0;
+    const each = Math.max(0, d - (j.boosted ? boost * rangeWith(fuel) : 0)) / n;
+    return n * Math.max(0, perU - law.fuelT(each, Math.max(0, fuel - j.jumps * perU) * unitT) / unitT);
+  };
+  /** The range (ly) to plan on with `fuel` aboard and maybe `over` more. */
+  const sureRange = (fuel: number, over = 0) => rangeWith(over > 0 ? Math.min(tank, fuel + over) : fuel);
   const start =
     law && ship.fuelNowT != null && ship.fuelNowT >= 0
       ? Math.min(tank, ship.fuelNowT / unitT)
@@ -51,7 +65,7 @@ export function tankModel(ship: NeutronShip) {
   const keep = Math.max(spare, Math.min(MAX_RESERVE, Math.max(0, ship.reserve ?? 0)) * tank);
   /** The fuel in jumps of the most fuel per jump, to the hundredth (NeutronHop `fuelArrive`). */
   const inJumps = (fuel: number) => Math.round((fuel / perU) * 100) / 100;
-  return { tank, perU, rangeWith, boostBurn, burn, start, jumpsLeft, keep, inJumps };
+  return { tank, perU, rangeWith, sureRange, boostBurn, burn, unspent, start, jumpsLeft, keep, inJumps };
 }
 
 export interface Node {
@@ -63,6 +77,8 @@ export interface Node {
   /** The fuel on leaving (after a refuel here), and on arrival before it. */
   fuel: number;
   arrive: number;
+  /** How much more than `fuel` may be aboard (tankModel `unspent`), on the drive's law; absent: none. */
+  over?: number;
   prev: Node | null;
   jumps: number;
   boosted: number;
@@ -170,6 +186,8 @@ export type Leg = { nodes: Node[]; fuel: number; g: number };
  * leg can scoop there: a leg reaching it dry, unflagged, made the next one "unsafe" (review 2026-11-10 B6).
  */
 export type LegEnd = Pt & { arriveWith?: number };
+/** Where a leg starts: a neutron star or not, and how much more fuel than planned may be aboard (Node `over`). */
+export type LegStart = { pos: Pt; star: NeutronStar | null; over?: number };
 
 /** A search hands the server's event loop back this often (ms): the HUD and status keep flowing during a plan. */
 const YIELD_MS = 15;
@@ -185,37 +203,40 @@ export async function handBack(signal?: AbortSignal): Promise<void> {
 }
 
 /** The (jumps so far, fuel) pairs a leg's search has reached per star, and the test a new state must pass. */
-export function reachedPairs(ship: NeutronShip, rangeWith: (fuel: number) => number) {
+export function reachedPairs(ship: NeutronShip, rangeWith: (fuel: number, over?: number) => number) {
   /*
     Per star, the (jumps so far, fuel) pairs already reached: a new one is kept only if no pair dominates it. More fuel
     is more jumps to come, less fuel a longer range: a pair dominates with fewer jumps, at least the fuel and at least
     the range (the same fuel, once the range follows the fuel).
   */
-  const reached = new Map<string, { g: number; fuel: number }[]>();
+  type Pair = { g: number; fuel: number; over?: number };
+  const reached = new Map<string, Pair[]>();
   /*
     With the drive's law fuel is counted in tonnes, and more fuel is always a heavier ship and a shorter range: no state
     ever beat another, and a plan across the galaxy kept them all (Sol to Beagle Point, 15.8 s for its first route,
     plan 1.3.4 S-3). Within RANGE_SLACK of the range the one with more fuel wins: the heavier, the safer of the two.
   */
   const slack = ship.law ? RANGE_SLACK : 0;
-  const near = (a: number, b: number) => rangeWith(a) >= rangeWith(b) * (1 - slack) - 1e-9;
-  const better = (p: { g: number; fuel: number }, g: number, f: number) => p.g <= g + 1e-9 && p.fuel >= f && near(p.fuel, f);
-  const dominated = (key: string, g: number, f: number) => (reached.get(key) ?? []).some((p) => better(p, g, f));
-  const remember = (key: string, g: number, f: number) => {
-    const list = (reached.get(key) ?? []).filter((p) => !better({ g, fuel: f }, p.g, p.fuel));
-    list.push({ g, fuel: f });
+  const near = (a: Pair, b: Pair) => rangeWith(a.fuel, a.over) >= rangeWith(b.fuel, b.over) * (1 - slack) - 1e-9;
+  const better = (p: Pair, q: Pair) => p.g <= q.g + 1e-9 && p.fuel >= q.fuel && near(p, q);
+  const dominated = (key: string, g: number, fuel: number, over?: number) =>
+    (reached.get(key) ?? []).some((p) => better(p, { g, fuel, over }));
+  const remember = (key: string, g: number, fuel: number, over?: number) => {
+    const made = { g, fuel, over };
+    const list = (reached.get(key) ?? []).filter((p) => !better(made, p));
+    list.push(made);
     reached.set(key, list);
   };
   /** A state from the open list that a cheaper one at its star, with its fuel at least, has overtaken since. */
   const overtaken = (u: Node) =>
-    u.key !== "start" && (reached.get(u.key) ?? []).some((p) => p.g < u.g - 1e-9 && p.fuel >= u.fuel && near(p.fuel, u.fuel));
+    u.key !== "start" && (reached.get(u.key) ?? []).some((p) => p.g < u.g - 1e-9 && p.fuel >= u.fuel && near(p, u));
   return { dominated, remember, overtaken };
 }
 
 /** Puts a leg's first states on the open list: the start as it is, and scooped there where it can be. */
 export function pushStartStates(
   open: Heap,
-  from: { pos: Pt; star: NeutronStar | null },
+  from: LegStart,
   fuel: number,
   tank: number,
   ship: NeutronShip,
@@ -229,6 +250,7 @@ export function pushStartStates(
     f: h(from.pos),
     fuel,
     arrive: fuel,
+    over: from.over,
     prev: null,
     jumps: 0,
     boosted: 0,
@@ -242,12 +264,13 @@ export function pushStartStates(
   */
   const startScoop = from.star?.scoopLs;
   if (startScoop != null && startScoop <= MAX_SCOOP_LS && fuel < tank - 1e-9) {
-    open.push({ ...start, fuel: tank, g: REFUEL_COST, f: REFUEL_COST + h(from.pos), refuel: true });
+    open.push({ ...start, fuel: tank, over: 0, g: REFUEL_COST, f: REFUEL_COST + h(from.pos), refuel: true });
     const half = Math.ceil(tank / 2);
     if (ship.halfTank && ship.rangeByFuel && half > fuel && half < tank)
       open.push({
         ...start,
         fuel: half,
+        over: Math.max(0, fuel + (from.over ?? 0) - half),
         g: REFUEL_COST - HALF_TANK_EDGE,
         f: REFUEL_COST - HALF_TANK_EDGE + h(from.pos),
         refuel: true,

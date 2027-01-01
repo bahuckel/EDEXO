@@ -5,7 +5,7 @@
  * these hold the route to the ship flown and to the game's own plot.
  *
  * - The range: a route is planned for a range. When the ship's own (neutronShip.ts: a full tank, the hold as it is)
- *   falls more than {@link RANGE_DROP} under it after a Loadout, Cargo or FSDJump line (cargo taken on, a module
+ *   falls more than half the margin its supercharges are planned with ({@link rangeDrop}) under it after a Loadout, Cargo or FSDJump line (cargo taken on, a module
  *   changed, another ship), the HUD says so and the route is planned again from here with the ship's range. A range
  *   that grows changes nothing: the route is still flyable.
  * - The game's plot: when he plots on a stop to the next one (NavRoute.json from here to it), the game's jumps against
@@ -14,20 +14,19 @@
  *   FSD injection may not be made yet: one jump more is allowed there.
  */
 import type { JournalLine } from "../shared/types.js";
+import { LAW_MARGIN, rangeText, SUPERCHARGE_MARGIN } from "../shared/jumpRange.js";
 import type { Here, LiveHop, NeutronLive } from "./neutronLive.js";
 import type { NeutronReplanner } from "./neutronReplan.js";
 import type { NavRouteWaypointDTO } from "./navRouteFuel.js";
 
 /** The lines after which the ship's range is looked at again. */
 export const RANGE_EVENTS: ReadonlySet<string> = new Set(["Loadout", "Cargo", "FSDJump"]);
-/** How far the ship's range may be under the route's before it re-plots (1 %: half the 2 % supercharge margin). */
-export const RANGE_DROP = 0.01;
-
-const ly1 = (ly: number) => (Math.round(ly * 10) / 10).toFixed(1);
+/** How far the ship's range may be under the route's before it re-plots: half the margin its supercharges were planned with. */
+export const rangeDrop = (exact: boolean): number => (exact ? LAW_MARGIN : SUPERCHARGE_MARGIN) / 2;
 
 /** The HUD's reason for the re-plot. */
 export function rangeWhy(plannedLy: number, nowLy: number): string {
-  return `jump range now ${ly1(nowLy)} ly, the route was planned for ${ly1(plannedLy)} ly`;
+  return `jump range now ${rangeText(nowLy)} ly, the route was planned for ${rangeText(plannedLy)} ly`;
 }
 
 export interface JumpGuardDeps {
@@ -38,6 +37,8 @@ export interface JumpGuardDeps {
   currentAddress: () => number | null;
   /** The ship's unboosted range with a full tank and the hold as it is (neutronShip.ts), or null. */
   shipRangeLy: () => number | null;
+  /** The drive's own law gives that range: routes are planned closer to it (shared/jumpRange.ts). */
+  exactRange?: () => boolean;
   /** The game's plotted route as the store holds it (NavRoute.json, when it agrees with the last FSDTarget). */
   navRoute: () => readonly NavRouteWaypointDTO[] | null;
 }
@@ -63,7 +64,7 @@ export function createJumpGuard(deps: JumpGuardDeps): JumpGuard {
   const checkRange = (): void => {
     const plan = deps.neutronLive.remaining();
     const now = deps.shipRangeLy();
-    if (!plan || now == null || !(now >= 5) || plan.rangeLy <= now * (1 + RANGE_DROP)) return;
+    if (!plan || now == null || !(now >= 5) || plan.rangeLy <= now * (1 + rangeDrop(deps.exactRange?.() ?? false))) return;
     deps.neutronLive.setRange(now);
     // Again after a re-plot already running: that one plans with the old range.
     void deps.replanner.replan({ why: rangeWhy(plan.rangeLy, now), again: true });

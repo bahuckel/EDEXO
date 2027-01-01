@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { createNeutronLive, parseLiveHops, parseLivePlan, type LiveHop } from "../src/server/neutronLive.js";
-import { createNeutronFuelWatch, fuelWhy } from "../src/server/neutronFuelWatch.js";
+import { createNeutronFuelWatch, fuelWhy, shortWhy } from "../src/server/neutronFuelWatch.js";
 
 const PER_JUMP_T = 5;
 
@@ -34,7 +34,7 @@ const ROUTE: LiveHop[] = [
   hop("Colonia", 900, 5, 5, { kind: "waypoint" }),
 ];
 
-function setup(route: LiveHop[] = ROUTE) {
+function setup(route: LiveHop[] = ROUTE, chargedReachLy?: (fuelT: number) => number | null) {
   const live = createNeutronLive({ filePath: null, deliver: () => undefined });
   const here = { name: "Sol" as string | null, pos: { x: 0, y: 0, z: 0 } as { x: number; y: number; z: number } | null };
   live.start(route, here, null);
@@ -46,6 +46,7 @@ function setup(route: LiveHop[] = ROUTE) {
       neutronLive: live,
       shipHere: () => here,
       fuel: () => ({ nowT: tank.nowT, perJumpT: PER_JUMP_T }),
+      chargedReachLy,
       setTimer: (fn) => {
         timers.push(fn);
         return timers.length;
@@ -87,6 +88,39 @@ describe("the neutron route follows the fuel aboard", () => {
     const t = setup();
     t.jump("PSR A", 200, 38);
     expect(t.replans).toEqual([{ why: "8 t more fuel than planned", fuelT: 38 }]);
+  });
+
+  it("re-plots where the next supercharge falls short on the tank as it is, though under a jump's fuel off", () => {
+    // 204 ly with 27 t aboard, a light year less for every tonne more; PSR B is 200 ly on.
+    const reach = (t: number) => 204 - (t - 27);
+    const fits = setup(ROUTE, reach);
+    fits.jump("PSR A", 200, 31);
+    expect(fits.replans).toEqual([]);
+    const short = setup(ROUTE, reach);
+    short.jump("PSR A", 200, 33);
+    expect(short.replans).toEqual([{ why: "PSR B is 2.0 ly out of reach with this much fuel", fuelT: 33 }]);
+    expect(shortWhy("PSR B", 0.01)).toBe("PSR B is 0.1 ly out of reach with this much fuel");
+  });
+
+  it("looks at a refuel stop's next supercharge once the scooping is over", () => {
+    const near = ROUTE.map((h) => (h.name === "Colonia" ? { ...h, x: 593 } : h));
+    const t = setup(near, (fuelT) => 228 - fuelT);
+    t.jump("PSR A", 200, 26);
+    t.jump("PSR B", 400, 22);
+    expect(t.replans).toEqual([]);
+    t.scoop(37);
+    expect(t.replans).toEqual([]);
+    t.settle();
+    expect(t.replans).toEqual([{ why: "Colonia is 2.0 ly out of reach with this much fuel", fuelT: 37 }]);
+  });
+
+  it("leaves a next stop that takes normal jumps, and a drive whose law is not known", () => {
+    const two = ROUTE.map((h) => (h.name === "PSR B" ? { ...h, jumps: 2 } : h));
+    const t = setup(two, () => 10);
+    t.jump("PSR A", 200, 30);
+    const unknown = setup(ROUTE, () => null);
+    unknown.jump("PSR A", 200, 30);
+    expect([...t.replans, ...unknown.replans]).toEqual([]);
   });
 
   it("re-plots on a stop reached with a jump's fuel less than planned", () => {

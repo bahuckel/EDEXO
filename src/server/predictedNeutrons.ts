@@ -389,49 +389,54 @@ export function clearPredictedCache(): void {
 }
 
 /**
- * The predicted neutron stars within `reachLy` of the legs between `waypoints`, at `minChance` and up. Hands the
- * event loop back as it goes.
+ * The predicted neutron stars within `reachLy` of the way through `points`, at `minChance` and up. Hands the event loop
+ * back as it goes.
  */
 export async function predictNeutronsAlong(
   facts: Pick<BoxelFacts, "cell">,
-  waypoints: readonly Pt[],
+  points: readonly Pt[],
   opts: PredictOptions,
 ): Promise<PredictedNeutron[]> {
-  const out: PredictedNeutron[] = [];
-  const seen = new Set<bigint>();
-  let since = 0;
-  for (let w = 1; w < waypoints.length; w++) {
-    const a = waypoints[w - 1]!;
-    const b = waypoints[w]!;
+  // The sector cells in reach of the way, each with the pieces of the way near it.
+  const cells = new Map<number, { at: [number, number, number]; near: [Pt, Pt][] }>();
+  for (let w = 1; w < points.length; w++) {
+    const a = points[w - 1]!;
+    const b = points[w]!;
     const pad = opts.reachLy + 160;
     const lo = (v: number, o: number) => Math.floor((v - pad - o) / SECTOR_SIZE_LY);
     const hi = (v: number, o: number) => Math.floor((v + pad - o) / SECTOR_SIZE_LY);
     for (let sx = lo(Math.min(a.x, b.x), SECTOR_ORIGIN.x); sx <= hi(Math.max(a.x, b.x), SECTOR_ORIGIN.x); sx++)
       for (let sy = lo(Math.min(a.y, b.y), SECTOR_ORIGIN.y); sy <= hi(Math.max(a.y, b.y), SECTOR_ORIGIN.y); sy++)
         for (let sz = lo(Math.min(a.z, b.z), SECTOR_ORIGIN.z); sz <= hi(Math.max(a.z, b.z), SECTOR_ORIGIN.z); sz++) {
-          // A sector cell wholly out of reach of the leg: skipped before its boxels are read.
+          // A sector cell wholly out of reach of the piece: skipped before its boxels are read.
           const cx = SECTOR_ORIGIN.x + (sx + 0.5) * SECTOR_SIZE_LY;
           const cy = SECTOR_ORIGIN.y + (sy + 0.5) * SECTOR_SIZE_LY;
           const cz = SECTOR_ORIGIN.z + (sz + 0.5) * SECTOR_SIZE_LY;
           if (distToSegment({ x: cx, y: cy, z: cz }, a, b) > opts.reachLy + SECTOR_SIZE_LY * 0.87) continue;
-          for (const fact of facts.cell(sx, sy, sz)) {
-            // No EDDN reading: from the height alone it cannot reach the chance asked (boxelNeutrons says the same).
-            if (!fact.readings.length && opts.minChance > HEIGHT_ONLY_MOST[fact.code]) continue;
-            if (seen.has(fact.base)) continue;
-            const frame = boxelFrame(fact.base);
-            if (!frame) continue;
-            const h = frame.cubeLy / 2;
-            const centre = { x: frame.origin[0] + h, y: frame.origin[1] + h, z: frame.origin[2] + h };
-            if (distToSegment(centre, a, b) > opts.reachLy + h * 1.74) continue;
-            seen.add(fact.base);
-            for (const p of cachedBoxel(fact, opts)) if (distToSegment(p, a, b) <= opts.reachLy) out.push(p);
-            if (++since >= 200) {
-              since = 0;
-              await new Promise((r) => setImmediate(r));
-              opts.signal?.throwIfAborted();
-            }
-          }
+          const k = cellKey(sx, sy, sz);
+          const cell = cells.get(k);
+          if (cell) cell.near.push([a, b]);
+          else cells.set(k, { at: [sx, sy, sz], near: [[a, b]] });
         }
+  }
+  const out: PredictedNeutron[] = [];
+  let since = 0;
+  for (const { at, near } of cells.values()) {
+    const inReach = (p: Pt, more: number) => near.some(([a, b]) => distToSegment(p, a, b) <= opts.reachLy + more);
+    for (const fact of facts.cell(...at)) {
+      // No EDDN reading: from the height alone it cannot reach the chance asked (boxelNeutrons says the same).
+      if (!fact.readings.length && opts.minChance > HEIGHT_ONLY_MOST[fact.code]) continue;
+      const frame = boxelFrame(fact.base);
+      if (!frame) continue;
+      const h = frame.cubeLy / 2;
+      if (!inReach({ x: frame.origin[0] + h, y: frame.origin[1] + h, z: frame.origin[2] + h }, h * 1.74)) continue;
+      for (const p of cachedBoxel(fact, opts)) if (inReach(p, 0)) out.push(p);
+      if (++since >= 200) {
+        since = 0;
+        await new Promise((r) => setImmediate(r));
+        opts.signal?.throwIfAborted();
+      }
+    }
   }
   return out;
 }
@@ -440,43 +445,68 @@ export async function predictNeutronsAlong(
 export const PREDICTED_FROM = 1 << 30;
 /** A neutron star the planner may use, with its chance when it is a predicted one. */
 export type PlannerStar = NeutronStar & { chance?: number };
-type PlannerIndex = Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf" | "starCounts">>;
+type KnownIndex = Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf" | "starCounts">>;
+/** What a plan reads its neutron stars from. */
+export interface PlannerIndex extends KnownIndex {
+  /** How many of its stars are predicted ones; absent where it has none to give. */
+  readonly predicted?: number;
+  /** Takes in the predicted neutron stars along a way (neutronRouteSearch.ts: along the route the known ones gave). */
+  addAlong?: (points: readonly Pt[], signal?: AbortSignal) => Promise<void>;
+}
+
+/** Predicted stars by place, in cells of this side (ly). */
+const GRID_LY = 80;
+/**
+ * The surest two in each 40 ly cell: a supercharge's reach high over the plane holds thousands, which add search time
+ * and nothing a plan can use.
+ */
+const THIN_LY = 40;
+const PER_CELL = 2;
 
 /**
- * The planner's index: the known neutron stars (when the index is downloaded) and the predicted ones, the
- * predicted ones' record numbers from {@link PREDICTED_FROM}. `root`: for the procedural names.
+ * The planner's index: the known neutron stars (when the index is downloaded) and the predicted ones `find` has along
+ * the ways asked for so far, their record numbers from {@link PREDICTED_FROM}. `root`: for the procedural names.
  */
 export function withPredicted(
-  known: PlannerIndex | null,
-  all: readonly PredictedNeutron[],
+  known: KnownIndex | null,
+  find: (points: readonly Pt[], signal?: AbortSignal) => Promise<readonly PredictedNeutron[]>,
   root = getProjectRoot(),
-): Required<PlannerIndex> & { predicted: number } {
-  const SIDE = 80;
-  /*
-    The surest two in each 40 ly cell: a supercharge's reach high over the plane holds thousands, which add search time
-    and nothing a plan can use (the corridor of a 17,000 ly leg: 739,000 down to about a tenth).
-  */
-  const THIN = 40;
-  const PER_CELL = 2;
-  const cells = new Map<string, PredictedNeutron[]>();
-  for (const p of all) {
-    const k = `${Math.floor(p.x / THIN)},${Math.floor(p.y / THIN)},${Math.floor(p.z / THIN)}`;
-    const list = cells.get(k);
-    if (!list) cells.set(k, [p]);
-    else if (list.length < PER_CELL) list.push(p);
-    else {
-      const worst = list.reduce((w, q, j) => (q.chance < list[w]!.chance ? j : w), 0);
-      if (p.chance > list[worst]!.chance) list[worst] = p;
+): Required<PlannerIndex> {
+  const predicted: PredictedNeutron[] = [];
+  const stars: PlannerStar[] = [];
+  const filled = new Set<string>();
+  let grid = predictedGrid(stars, GRID_LY);
+  const add = (all: readonly PredictedNeutron[]) => {
+    const cells = new Map<string, PredictedNeutron[]>();
+    for (const p of all) {
+      const k = `${Math.floor(p.x / THIN_LY)},${Math.floor(p.y / THIN_LY)},${Math.floor(p.z / THIN_LY)}`;
+      // A cell another way filled: its stars have their numbers.
+      if (filled.has(k)) continue;
+      const list = cells.get(k);
+      if (!list) cells.set(k, [p]);
+      else if (list.length < PER_CELL) list.push(p);
+      else {
+        const worst = list.reduce((w, q, j) => (q.chance < list[w]!.chance ? j : w), 0);
+        if (p.chance > list[worst]!.chance) list[worst] = p;
+      }
     }
-  }
-  const predicted = [...cells.values()].flat();
-  const stars: PlannerStar[] = predicted.map((p, k) => ({ i: PREDICTED_FROM + k, x: p.x, y: p.y, z: p.z, scoopLs: null, chance: p.chance }));
-  const grid = predictedGrid(stars, SIDE);
+    for (const [k, list] of cells) {
+      filled.add(k);
+      for (const p of list) {
+        stars.push({ i: PREDICTED_FROM + predicted.length, x: p.x, y: p.y, z: p.z, scoopLs: null, chance: p.chance });
+        predicted.push(p);
+      }
+    }
+    if (cells.size) grid = predictedGrid(stars, GRID_LY);
+  };
   const names = loadSectorNames(root);
   const sectorOf = (x: number, y: number, z: number) => names.byCell.get(`${x},${y},${z}`)?.name ?? null;
   return {
     // The planner keeps places for refuel stops while there are any (neutronRoute.ts searchLeg `reserveFuel`).
-    predicted: predicted.length,
+    get predicted() {
+      return predicted.length;
+    },
+    addAlong: async (points, signal) => add(await find(points, signal)),
     within(p, r) {
       const out: NeutronStar[] = known ? known.within(p, r) : [];
       grid.within(p, r, (s) => out.push(s));
@@ -506,42 +536,41 @@ export function withPredicted(
   };
 }
 
+/** How far off the way a predicted star is looked for, as a share of a supercharge's reach. */
+const BESIDE = 0.5;
+
 /**
- * The index a plan goes by: the known neutron stars, and with `predicted` the predicted ones along the legs between
- * `waypoints` too (as far as a supercharge from a lighter tank reaches off the way). `predicted: 0` and `facts:
- * false` when the facts table is not downloaded: the plan goes on with the known ones. Null: neither is at hand.
+ * The index a plan goes by: the known neutron stars, and with `predicted` the predicted ones along the ways the planner
+ * asks for. `facts: false` when the facts table is not downloaded: the plan goes on with the known ones. Null: neither
+ * is at hand.
  */
-export async function plannerIndex(
-  known: PlannerIndex | null,
-  waypoints: readonly Pt[],
+export function plannerIndex(
+  known: KnownIndex | null,
   opts: {
     rangeLy: number;
     boost: number;
     predicted: { minChance: number } | null;
     notNeutron?: Iterable<string>;
     root?: string;
-    signal?: AbortSignal;
   },
-): Promise<{ index: PlannerIndex; predicted: number; facts: boolean } | null> {
+): { index: PlannerIndex; facts: boolean } | null {
   const root = opts.root ?? getProjectRoot();
   // The neutron stars that are a second star near arrival, beside the main stars of the index (secondNeutrons.ts).
   if (known) known = withSecond(known, root);
-  if (!opts.predicted) return known ? { index: known, predicted: 0, facts: false } : null;
-  const facts = loadBoxelFacts(root);
-  if (!facts) return known ? { index: known, predicted: 0, facts: false } : null;
-  const found = await predictNeutronsAlong(facts, waypoints, {
-    // A part tank reaches further than the full one (neutronRoute.ts rangeByFuel): room for it.
-    reachLy: superchargeReach(opts.rangeLy * 1.25, opts.boost),
-    minChance: opts.predicted.minChance,
+  const facts = opts.predicted ? loadBoxelFacts(root) : null;
+  if (!facts || !opts.predicted) return known ? { index: known, facts: false } : null;
+  const { minChance } = opts.predicted;
+  const options: PredictOptions = {
+    reachLy: superchargeReach(opts.rangeLy, opts.boost) * BESIDE,
+    minChance,
     notNeutron: new Set(opts.notNeutron ?? []),
     replaced: (centre, prior) => nearReplaced(loadReplacedTable(root), centre, prior, { own: ownReplaced() }).share,
     catalogue: (base) => {
       const t = loadCatalogueTable(root);
       return t ? catalogueSystemsIn(t, base) : new Map();
     },
-    signal: opts.signal,
-  });
-  return { index: withPredicted(known, found, root), predicted: found.length, facts: true };
+  };
+  return { index: withPredicted(known, (points, signal) => predictNeutronsAlong(facts, points, { ...options, signal }), root), facts: true };
 }
 
 export const FACTS_REMOTE = "boxel-neutron-facts.bin.gz";

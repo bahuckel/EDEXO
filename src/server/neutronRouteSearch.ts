@@ -3,16 +3,19 @@
  * neutronLegSearch.ts, a leg in parts and its shorter stretches in neutronLegParts.ts, the tank model and the search
  * state in neutronSearchParts.ts, the candidate picks in neutronLegCandidates.ts.
  */
-import type { NeutronIndex, NeutronStar } from "./neutronIndex.js";
+import type { NeutronStar } from "./neutronIndex.js";
+import type { PlannerIndex } from "./predictedNeutrons.js";
 import {
   assertHopsFit,
   dist,
   EXACT_PARTS,
   EXACT_SHARE,
   jumpsFrom,
+  marginOf,
   PASSES,
   QUICK_PARTS,
   REFINE_EXPANSIONS,
+  MS_PER_LY,
   REFINE_MS,
   type NeutronHop,
   type NeutronRoute,
@@ -24,9 +27,10 @@ import {
 } from "./neutronRouteModel.js";
 import { FSD_WARN } from "../shared/fsdWear.js";
 import { jumpsForLy } from "../shared/jumpRange.js";
-import { type Leg, type LegEnd, type Node, tankModel } from "./neutronSearchParts.js";
+import { type Leg, type LegEnd, type LegStart, type Node, tankModel } from "./neutronSearchParts.js";
 import { searchLeg } from "./neutronLegSearch.js";
-import { beamLeg } from "./neutronLegBeam.js";
+import { beamLeg, MAP_FROM_LY } from "./neutronLegBeam.js";
+import { CLOSE_READING, type MapReading } from "./neutronDensity.js";
 import { legInParts, legLists, shorterStretches } from "./neutronLegParts.js";
 
 /**
@@ -35,16 +39,19 @@ import { legInParts, legLists, shorterStretches } from "./neutronLegParts.js";
  * Returns the fuel leaving the last node: the next leg starts from it.
  */
 export function replayOnLaw(nodes: Node[], ship: NeutronShip): number {
-  const { tank, perU, rangeWith, burn } = tankModel(ship);
+  const { tank, perU, sureRange, burn, unspent } = tankModel(ship);
   for (let k = 1; k < nodes.length; k++) {
     const prev = nodes[k - 1]!;
     const n = nodes[k]!;
     const d = dist(prev.pos, n.pos);
     const left = prev.fuel;
-    const used = burn({ jumps: n.jumps, boosted: n.boosted }, d, left, rangeWith(left));
+    const r = sureRange(left, prev.over);
+    const used = burn(n, d, left, r);
     const arrive = n.onWay ? Math.max(0, tank - perU) : Math.max(0, left - used);
+    const most = n.onWay ? tank : arrive + (prev.over ?? 0) + unspent(n, d, left);
     n.arrive = arrive;
     n.fuel = n.refuel ? (n.half ? Math.max(arrive, Math.ceil(tank / 2)) : tank) : arrive;
+    n.over = Math.max(0, most - n.fuel);
   }
   return nodes[nodes.length - 1]!.fuel;
 }
@@ -56,19 +63,30 @@ export function replayOnLaw(nodes: Node[], ship: NeutronShip): number {
  * and then what the sweep passed by.
  */
 export async function planLeg(
-  index: Parameters<typeof beamLeg>[0],
-  from: { pos: Pt; star: NeutronStar | null },
+  index: Parameters<typeof beamLeg>[0] & Pick<PlannerIndex, "addAlong" | "predicted">,
+  from: LegStart,
   to: LegEnd,
   ship: NeutronShip,
   fuel: number,
-  budgetMs = REFINE_MS,
+  budgetMs = Math.max(REFINE_MS, dist(from.pos, to) * MS_PER_LY),
   /** Aborted: the search stops at its next yield and the plan rejects (the page that asked has gone). */
   signal?: AbortSignal,
 ): Promise<{ nodes: Node[]; fuel: number } | null> {
   const began = Date.now();
-  const swept = budgetMs > 0 ? await beamLeg(index, from, to, withoutHalf(ship), fuel, began + budgetMs * SWEEP.share, signal) : null;
-  if (!swept) return legByParts(index, from, to, ship, fuel, budgetMs, signal);
+  // Two sweeps where the leg goes by the map of the stars and has the time, each with its own reading of it.
+  const ly = dist(from.pos, to);
+  const twice = ly >= MAP_FROM_LY && budgetMs >= ly * MS_PER_LY;
+  const sweep = (share: number, reading?: MapReading) =>
+    beamLeg(index, from, to, withoutHalf(ship), fuel, Date.now() + budgetMs * share, signal, reading);
+  let swept = budgetMs > 0 ? await sweep(twice ? SWEEP.each : SWEEP.share) : null;
+  if (twice) {
+    const other = await sweep(SWEEP.each, CLOSE_READING);
+    if (other && (!swept || other.g < swept.g - 1e-9)) swept = other;
+  }
   const short = Date.now() - began < budgetMs * SWEEP.short;
+  // The predicted neutron stars along the way found: on a long leg that is often far from the straight line.
+  await index.addAlong?.(swept ? swept.nodes.map((n) => n.pos) : [from.pos, to], signal);
+  if (!swept) return legByParts(index, from, to, ship, fuel, budgetMs, signal);
   const until = short ? began + budgetMs / 2 : Math.max(began + budgetMs, Date.now() + budgetMs / 3);
   const best = await shorterStretches(index, swept, to, ship, until, signal);
   if (!short) return best;
@@ -82,7 +100,7 @@ const withoutHalf = (ship: NeutronShip): NeutronShip => (ship.halfTank ? { ...sh
 /** One leg by the searches in parts: a quick route, looks for a cheaper one, and the best made shorter in the time left. */
 async function legByParts(
   index: Parameters<typeof searchLeg>[0],
-  from: { pos: Pt; star: NeutronStar | null },
+  from: LegStart,
   to: LegEnd,
   ship: NeutronShip,
   fuel: number,
@@ -120,7 +138,7 @@ async function legByParts(
 /** The whole leg in one search, for where a part could not get on: closer to the best first, then greedier. */
 async function legInOne(
   index: Parameters<typeof searchLeg>[0],
-  from: { pos: Pt; star: NeutronStar | null },
+  from: LegStart,
   to: LegEnd,
   ship: NeutronShip,
   /** The ship counted pessimistically, where it has the drive's law. */
@@ -139,11 +157,11 @@ async function legInOne(
 
 /** The whole route through the waypoints in order (the first is where the ship starts). */
 export async function planNeutronRoute(
-  index: Pick<NeutronIndex, "within" | "nameOf"> & Partial<Pick<NeutronIndex, "eachToward" | "addressOf" | "starCounts">>,
+  index: PlannerIndex,
   waypoints: { name: string; x: number; y: number; z: number; address?: number }[],
   ship: NeutronShip,
-  /** Time for the refining passes (ms): a re-plot in flight wants the next stop soon more than a jump less. */
-  refineMs = REFINE_MS,
+  /** Time for all legs together (ms), by their lengths if not given: a re-plot in flight wants the next stop soon more than a jump less. */
+  refineMs?: number,
   /** Aborted: the plan rejects at the search's next yield instead of running on for nobody. */
   signal?: AbortSignal,
 ): Promise<NeutronRoute> {
@@ -180,7 +198,7 @@ export async function planNeutronRoute(
     return best;
   };
   const tank = fuelModel.tank;
-  let from: { pos: Pt; star: NeutronStar | null } = { pos: first, star: neutronAt(first) };
+  let from: LegStart = { pos: first, star: neutronAt(first) };
   const unsafeLegs: number[] = [];
   const reserveDropped: number[] = [];
   let plainJumps = 0;
@@ -191,24 +209,27 @@ export async function planNeutronRoute(
     const scoopThere = neutronAt(to)?.scoopLs;
     const goesOn = w < waypoints.length - 1 && !(scoopThere != null && scoopThere <= MAX_SCOOP_LS);
     const end: LegEnd = goesOn ? { ...to, arriveWith: fuelModel.perU } : to;
-    let leg = await planLeg(index, from, end, ship, fuel, refineMs / (waypoints.length - 1), signal);
+    const legs = waypoints.length - 1;
+    const ms = refineMs != null ? refineMs / legs : Math.max(REFINE_MS / legs, dist(from.pos, to) * MS_PER_LY);
+    let leg = await planLeg(index, from, end, ship, fuel, ms, signal);
     // No way leaves a jump of fuel there: reached as before (the next leg says how it goes on).
-    if (!leg && goesOn) leg = await planLeg(index, from, to, ship, fuel, refineMs / (waypoints.length - 1), signal);
+    if (!leg && goesOn) leg = await planLeg(index, from, to, ship, fuel, ms, signal);
     // No way keeps the reserve (the tank already under it, no scoopable neutron star in reach): without it, said.
     if (!leg && ship.reserve) {
-      leg = await planLeg(index, from, to, { ...ship, reserve: 0 }, fuel, refineMs / (waypoints.length - 1), signal);
+      leg = await planLeg(index, from, to, { ...ship, reserve: 0 }, fuel, ms, signal);
       if (leg) reserveDropped.push(w);
     }
     if (!leg) {
       // No fuel-safe neutron way: the plain plot, flagged.
       unsafeLegs.push(w);
-      const legRange = fuelModel.rangeWith(fuel);
+      const legRange = fuelModel.sureRange(fuel, from.over);
       const legLy = dist(from.pos, to);
-      const j = jumpsFrom(from.star != null, legLy, legRange, ship.boost ?? 4);
+      const j = jumpsFrom(from.star != null, legLy, legRange, ship.boost ?? 4, marginOf(ship));
       if (j.boosted && health != null && wear != null) health -= wear;
       // More jumps than the fuel aboard: scooped on the way, so the tank is about full after (not empty).
       const used = fuelModel.burn(j, legLy, fuel, legRange);
       const onWay = used > fuel + 1e-9;
+      const over = !ship.law ? undefined : onWay ? 1 : (from.over ?? 0) + fuelModel.unspent(j, legLy, fuel);
       fuel = onWay ? Math.max(0, tank - 1) : fuel - used;
       hops.push({
         name: to.name,
@@ -229,7 +250,7 @@ export async function planNeutronRoute(
         rangeLy: Math.round(legRange * 10) / 10,
         fsdHealth: health,
       });
-      from = { pos: to, star: neutronAt(to) };
+      from = { pos: to, star: neutronAt(to), over };
       continue;
     }
     // The leg scoops where it starts (searchLeg's second start): that stop, the start or the last leg's end, says so.
@@ -244,7 +265,7 @@ export async function planNeutronRoute(
     }
     let prevPos = from.pos;
     // The fuel aboard as each hop leaves: the leg's start, then what the hop before arrived with (or scooped to).
-    let leaving = head.fuel;
+    let leaving = head;
     for (const n of leg.nodes.slice(1)) {
       if (n.boosted && health != null && wear != null) health = Math.max(0, health - wear * n.boosted);
       const isEnd = n.key === "goal";
@@ -264,16 +285,16 @@ export async function planNeutronRoute(
         jumpsLeft: fuelModel.jumpsLeft(n.fuel),
         fuelArrive: fuelModel.inJumps(n.arrive),
         fuelLeave: fuelModel.inJumps(n.fuel),
-        rangeLy: Math.round(fuelModel.rangeWith(leaving) * 10) / 10,
+        rangeLy: Math.round(fuelModel.sureRange(leaving.fuel, leaving.over) * 10) / 10,
         fsdHealth: health,
         ...(isEnd ? (to.address ? { address: to.address } : {}) : index.addressOf ? { address: index.addressOf(n.star!.i) } : {}),
         ...(!isEnd && n.star?.chance != null ? { chance: Math.round(n.star.chance * 1000) / 1000 } : {}),
       });
       prevPos = n.pos;
-      leaving = n.fuel;
+      leaving = n;
     }
     fuel = leg.fuel;
-    from = { pos: to, star: neutronAt(to) };
+    from = { pos: to, star: neutronAt(to), over: leg.nodes[leg.nodes.length - 1]!.over };
   }
   // A supercharge at a star the ship does not arrive at: the stop says which one.
   for (const [i, h] of hops.entries()) {
@@ -282,7 +303,7 @@ export async function planNeutronRoute(
   }
   const repairBefore = hops.findIndex((h) => h.fsdHealth != null && h.fsdHealth < FSD_WARN);
   // A hop the game cannot fly in its jumps is a planner fault: refused here, not shown (owner, 2026-11-30).
-  assertHopsFit(hops, r, ship.boost ?? 4);
+  assertHopsFit(hops, r, ship.boost ?? 4, marginOf(ship));
   return {
     hops,
     jumps: hops.reduce((a, h) => a + h.jumps, 0),
@@ -293,5 +314,6 @@ export async function planNeutronRoute(
     repairBefore: repairBefore >= 0 ? repairBefore : null,
     unsafeLegs,
     ...(reserveDropped.length ? { reserveDropped } : {}),
+    ...(ship.law ? { margin: marginOf(ship) } : {}),
   };
 }

@@ -211,8 +211,11 @@ describe("the planner's index of known and predicted neutron stars", () => {
   };
   const predicted = [{ x: 300, y: 0, z: 0, address: wideFrame.base | (5n << wideFrame.shift), chance: 0.9 }];
 
-  it("answers for both, the predicted ones from their own record numbers, with their chance and procedural name", () => {
-    const idx = withPredicted(known, predicted, root);
+  it("answers for both, the predicted ones from their own record numbers, with their chance and procedural name", async () => {
+    const idx = withPredicted(known, async () => predicted, root);
+    expect(idx.predicted).toBe(0);
+    await idx.addAlong([{ x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 0 }]);
+    expect(idx.predicted).toBe(1);
     const near = idx.within({ x: 200, y: 0, z: 0 }, 150);
     expect(near.map((s) => s.i).sort()).toEqual([0, PREDICTED_FROM]);
     expect(near.find((s) => s.i === PREDICTED_FROM)).toMatchObject({ chance: 0.9, scoopLs: null });
@@ -226,10 +229,46 @@ describe("the planner's index of known and predicted neutron stars", () => {
 
   it("counts the predicted ones in with the known, also without a known one", async () => {
     const counted = { ...known, starCounts: async () => countsWith(null, [...known.stars, { x: 400, y: 0, z: 0 }]) };
-    const both = await withPredicted(counted, predicted, root).starCounts();
-    expect([...both.n]).toEqual([3]);
+    const both = withPredicted(counted, async () => predicted, root);
+    await both.addAlong([]);
+    expect([...(await both.starCounts()).n]).toEqual([3]);
     expect([...(await counted.starCounts()).n]).toEqual([2]);
-    expect([...(await withPredicted(null, predicted, root).starCounts()).n]).toEqual([1]);
+    const alone = withPredicted(null, async () => predicted, root);
+    await alone.addAlong([]);
+    expect([...(await alone.starCounts()).n]).toEqual([1]);
+  });
+
+  it("takes in the stars of one way after another: the surest two of a small cell, none twice, no number changed", async () => {
+    const at = (x: number, n: bigint, chance: number) => ({ x, y: 1, z: 1, address: wideFrame.base | (n << wideFrame.shift), chance });
+    const ways = [
+      [at(1, 1n, 0.8), at(2, 2n, 0.95), at(3, 3n, 0.9), at(200, 4n, 0.8)],
+      // The same cell again by another way, and a new one.
+      [at(1, 1n, 0.8), at(2, 2n, 0.95), at(900, 5n, 0.85)],
+    ];
+    const asked: unknown[] = [];
+    const idx = withPredicted(null, async (points) => (asked.push(points), ways[asked.length - 1]!), root);
+    const all = () => idx.within({ x: 500, y: 0, z: 0 }, 2000).map((s) => [s.i - PREDICTED_FROM, s.x, s.chance]).sort((a, b) => a[0]! - b[0]!);
+    await idx.addAlong([{ x: 0, y: 0, z: 0 }]);
+    const first = all();
+    expect(first.map(([, x]) => x).sort()).toEqual([2, 200, 3]);
+    await idx.addAlong([{ x: 900, y: 0, z: 0 }]);
+    expect(all()).toEqual([...first, [3, 900, 0.85]]);
+    expect(idx.addressOf(PREDICTED_FROM + 3)).toBe(Number(ways[1]![2]!.address));
+    expect(asked).toEqual([[{ x: 0, y: 0, z: 0 }], [{ x: 900, y: 0, z: 0 }]]);
+  });
+
+  it("is asked along the way the known stars gave, not along the straight line", async () => {
+    // Known stars round a gap: the way bends 300 ly aside, and the predicted ones are looked for there.
+    const bend = [[190, 150], [380, 290], [580, 300], [770, 160]].map(([x, y], i) => ({ i, x: x!, y: y!, z: 0, scoopLs: 10 }));
+    const along: { x: number; y: number }[][] = [];
+    const index = {
+      within: (p: { x: number; y: number; z: number }, r: number) => bend.filter((s) => Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z) <= r),
+      nameOf: (i: number) => `N${i}`,
+      addAlong: async (points: readonly { x: number; y: number; z: number }[]) => void along.push([...points]),
+    };
+    await planNeutronRoute(index, [{ name: "A", x: 0, y: 0, z: 0 }, { name: "B", x: 960, y: 0, z: 0 }], { rangeLy: 62, jumpsPerTank: 8, jumpsNow: 8 });
+    expect(along).toHaveLength(1);
+    expect(Math.max(...along[0]!.map((p) => p.y))).toBeGreaterThan(200);
   });
 
   it("takes a surer star over a likelier miss, and says the chance on the hop", async () => {
