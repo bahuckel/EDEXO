@@ -50,24 +50,28 @@ function Row({
   );
 }
 
+/**
+ * The radar is open: on a surface, with a map to draw (drawMinimap draws nothing and says false without one). A map of the
+ * planet flown over (`near`) opens it with "Radar always on", or with a composition scan on that planet: with something to
+ * show, the switch is not needed.
+ */
+function radarOpen(d: HudSnapshot): boolean {
+  const map = d.exoMinimap;
+  if (d.journalBoot || !map?.marks) return false;
+  return !map.near || map.marks.some((m) => m.kind === "codex") || pref("edexoHudRadarAlways", "0") === "1";
+}
+
 function Distance({ d, waiting = false }: { d: HudSnapshot; waiting?: boolean }) {
   // A radar frame (renderExoLive) merges into the snapshot in place and bumps this.
   useLiveRev();
   const svg = useRef<SVGSVGElement>(null);
   const { eo, live, tooClose } = readRun(d);
-  // On a surface when there is a map to draw (drawMinimap draws nothing and says false without one). A map of the
-  // planet flown over (`near`) opens it with "Radar always on" (owner, 2026-11-04: the composition scanner's marks are
-  // of no use while the radar folds shut off the ground).
-  // A composition scan on the planet flown over opens it too (owner, 2026-11-04: "tracker radar not activating on comp
-  // scan"): with something to show, the switch is not needed.
   const map = d.exoMinimap;
-  const flownOverShows = !!map?.marks.some((m) => m.kind === "codex") || pref("edexoHudRadarAlways", "0") === "1";
-  const onSurface = !d.journalBoot && !!map?.marks && (!map.near || flownOverShows);
   // Before the first snapshot the block stands open, as the page's markup did: the first frame folds it if it must.
   // A run in progress opens it only where there is a radar (owner, 2026-11-06: "radar not minimized" in supercruise at
   // 1 / 3: the game keeps the run until a sample elsewhere, Status.json has no position there); the head still says
   // "Sampling 1 / 3".
-  const showTracker = waiting || onSurface || (live && !!map);
+  const showTracker = waiting || radarOpen(d) || (live && !!map);
   // What the radar last drew (HUD review 2026-12-10): the clock, a snapshot and a settings change drew the same map
   // again, folded too. A new radar frame is a new object; an unchanged one is the same object, merged into each snapshot.
   const drawn = useRef<{ el: SVGSVGElement | null; map: unknown; tooClose: boolean } | null>(null);
@@ -257,8 +261,8 @@ function Distance({ d, waiting = false }: { d: HudSnapshot; waiting?: boolean })
 export const distance: HudSection = {
   // What it reads of the snapshot: drawn again only when one of these changed (Panel.tsx; tests/hudSectionKeys.test.tsx).
   keys: ["exoMinimap", "exoOrganicOverlay", "journalBoot"],
-  /* "Only when relevant": on or near a surface, where the tracker is live. */
-  relevant: (d) => !d.journalBoot && !!d.exoOrganicOverlay && d.exoOrganicOverlay.visible === true,
+  /* "Only when relevant": the radar is open, or a run is on. */
+  relevant: (d) => radarOpen(d) || (!d.journalBoot && d.exoOrganicOverlay?.visible === true),
   title: "Exo-distance tracker",
   state: (d) => {
     const { eo, live, tooClose } = readRun(d);

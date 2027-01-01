@@ -101,7 +101,7 @@ describe("the wiring in electron/hudWindows.cjs", () => {
     // one of them and the HUD is on screen but under the game, which is the reported symptom.
     expect(main).toMatch(/raiseHudWindow\(win\);\s*\n\s*keepHudsOnTop\(\);/);
     expect(main).toContain("for (const s of hudOverlayStack) raiseHudWindow(s.win);");
-    expect(main).toMatch(/if \(hudHidden\) stopKeepingHudsOnTop\(\);\s*\n\s*else keepHudsOnTop\(\);/);
+    expect(main).toMatch(/if \(hide\) stopKeepingHudsOnTop\(\);\s*\n\s*else keepHudsOnTop\(\);/);
   });
 
   it("keeps asking on a timer, because nothing tells an app it has been pushed down", () => {

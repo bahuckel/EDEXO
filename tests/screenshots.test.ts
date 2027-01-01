@@ -95,18 +95,18 @@ describe("file names", () => {
     expect(shotLines(nsp, want, true)).toEqual(["Proto-Lagrange Cloud · Albidum Gourd Mollusc", "CMDR Jameson"]);
     expect(shotLines({ ...nsp, plant: nsp.nsp }, want, true)).toEqual(["Proto-Lagrange Cloud", "CMDR Jameson"]);
   });
-  it("names the file of a plant shot for its plant, then the place, without a date", () => {
+  it("names the file of a plant shot for the place, then its plant, without a date", () => {
     const shot = { commander: null, system: "Leamuae BA-A f389", body: "Leamuae BA-A f389 A 1", lat: null, lon: null, atMs: 0, plant: "Bacterium Tela - Green" };
-    expect(namedFor(shot, true, "jpg")).toBe("Bacterium Tela - Green - Leamuae BA-A f389 A 1.jpg");
+    expect(namedFor(shot, true, "jpg")).toBe("Leamuae BA-A f389 A 1 - Bacterium Tela - Green.jpg");
     expect(namedFor(shot, false, "jpg")).toBeNull(); // a shot like any other
     expect(namedFor({ ...shot, plant: null }, true, "jpg")).toBeNull();
-    expect(namedFor({ ...shot, system: "Sol", body: "Earth" }, true, "png")).toBe("Bacterium Tela - Green - Sol Earth.png");
+    expect(namedFor({ ...shot, system: "Sol", body: "Earth" }, true, "png")).toBe("Sol Earth - Bacterium Tela - Green.png");
     expect(namedFor({ ...shot, system: null, body: null, plant: 'A:B "C"' }, true, "webp")).toBe("A_B _C_.webp");
     // At a phenomenon every marked shot has its name; a plant shot what was scanned there.
     const nsp = { ...shot, body: null, nsp: "Proto-Lagrange Cloud", plant: "Albidum Gourd Mollusc" };
-    expect(namedFor(nsp, false, "jpg")).toBe("Proto-Lagrange Cloud - Leamuae BA-A f389.jpg");
-    expect(namedFor(nsp, true, "jpg")).toBe("Albidum Gourd Mollusc - Leamuae BA-A f389.jpg");
-    expect(namedFor({ ...nsp, plant: null }, true, "jpg")).toBe("Proto-Lagrange Cloud - Leamuae BA-A f389.jpg");
+    expect(namedFor(nsp, false, "jpg")).toBe("Leamuae BA-A f389 - Proto-Lagrange Cloud.jpg");
+    expect(namedFor(nsp, true, "jpg")).toBe("Leamuae BA-A f389 - Albidum Gourd Mollusc.jpg");
+    expect(namedFor({ ...nsp, plant: null }, true, "jpg")).toBe("Leamuae BA-A f389 - Proto-Lagrange Cloud.jpg");
   });
   it("puts the time it was taken into a JPEG, and leaves the picture and other formats alone", async () => {
     const jpeg = await sharp({ create: { width: 8, height: 4, channels: 3, background: "#884422" } }).jpeg().toBuffer();

@@ -136,6 +136,7 @@ module.exports = {
     "electron/hudGeometry.cjs",
     "electron/hudWindowOptions.cjs",
     "electron/hudCockpit.cjs",
+    "electron/hudScannerSlots.cjs",
     "electron/gameHudLight.cjs",
     // Loaded into the cockpit's pages by hudCockpit.cjs, not required: list it by hand.
     "electron/cockpitPreload.cjs",

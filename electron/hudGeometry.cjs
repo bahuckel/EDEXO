@@ -243,6 +243,19 @@ function columnX(x0, c, w, area, leftwards, gap = HUD_STACK_GAP) {
   return Math.max(area.x, Math.min(x0 + step, area.x + area.width - w));
 }
 
+/**
+ * A list of HUDs as the layout file has it (`open`, `lastOpen`), each entry checked.
+ * @param {any[]} arr @param {number} most
+ * @returns {{ pathname: string, width: number, height: number }[]}
+ */
+function savedHudList(arr, most) {
+  const size = (/** @type {unknown} */ v, /** @type {number} */ fallback) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : fallback);
+  return arr
+    .filter((o) => o && typeof o === "object" && typeof o.pathname === "string" && o.pathname.startsWith("/"))
+    .slice(0, most)
+    .map((o) => ({ pathname: o.pathname, width: size(o.width, HUD_DEFAULT_WIDTH), height: size(o.height, HUD_DEFAULT_HEIGHT) }));
+}
+
 module.exports = {
   HUD_STACK_GAP,
   HUD_MIN_HEIGHT,
@@ -256,6 +269,7 @@ module.exports = {
   hudWidthFrom,
   hudHeightFrom,
   hudSlotKey,
+  savedHudList,
   freePointFrom,
   freeEachFrom,
   HUD_MERGED_PAGE,

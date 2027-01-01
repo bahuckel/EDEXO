@@ -31,6 +31,7 @@ type Huds = {
   paths: () => string[];
   count: () => number;
   isHidden: () => boolean;
+  setOnFoot: (on: boolean) => void;
   layout: () => { corner: string; order: string[]; hidden: boolean; shortcut: string };
   setLayout: (o: unknown) => { corner: string; order: string[] };
   request: (
@@ -350,6 +351,34 @@ describe("hiding and showing (the hotkey)", () => {
     expect(huds.toggleVisibility()).toBe(false);
     expect(live()[0]!.visible).toBe(true);
     huds.toggleVisibility(true); // leave no keep-on-top timer running
+  });
+
+  it("is a choice of its own on foot: shown there also for who hides them in the ship, and both are kept", async () => {
+    const huds = make();
+    await huds.request("/distance-overlay.html", 404, 330, null, "open");
+    const seen = () => [huds.isHidden(), live()[0]!.visible];
+    huds.toggleVisibility(true);
+    expect(seen()).toEqual([true, false]);
+    huds.setOnFoot(true);
+    expect(seen()).toEqual([false, true]);
+    huds.setFocusAway(true); // another program in front: away there as in the ship
+    expect(live()[0]!.visible).toBe(false);
+    huds.setFocusAway(false);
+    huds.setOnFoot(false);
+    expect(seen()).toEqual([true, false]);
+    huds.setOnFoot(true);
+    expect(huds.toggleVisibility()).toBe(true); // the key, on foot
+    huds.setOnFoot(false);
+    huds.toggleVisibility(false);
+    huds.setOnFoot(true);
+    expect(seen()).toEqual([true, false]);
+
+    const next = make();
+    next.loadLayout();
+    expect(next.isHidden()).toBe(false);
+    next.setOnFoot(true);
+    expect(next.isHidden()).toBe(true);
+    huds.toggleVisibility(true);
   });
 
   it("reopens the remembered set when there is nothing on screen to show", async () => {

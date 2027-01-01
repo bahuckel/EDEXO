@@ -81,20 +81,22 @@ Rgba Float16(ID3D11Device* dev, ID3D11DeviceContext* ctx, ID3D11Texture2D* tex, 
   return {part(v[0]), part(v[1]), part(v[2]), part(v[3])};
 }
 
-// An 8x8 picture with nothing on it, all clear (a TIFF, the plainest file with an alpha): only its shadow can show.
-void WriteClearTiff(const std::wstring& path) {
+// A picture with nothing on it, all clear (a TIFF, the plainest file with an alpha): only its shadow can show.
+void WriteClearTiff(const std::wstring& path, uint32_t w, uint32_t h) {
   constexpr uint16_t kShort = 3, kLong = 4;
   constexpr DWORD kBits = 134, kPixels = 144;
-  unsigned char b[kPixels + 8 * 8 * 4] = {'I', 'I', 42, 0, 8, 0, 0, 0, 10, 0};
+  const unsigned char head[10] = {'I', 'I', 42, 0, 8, 0, 0, 0, 10, 0};
+  std::vector<unsigned char> b(kPixels + w * h * 4);
+  memcpy(b.data(), head, sizeof(head));
   const struct {
     uint16_t tag, type;
     uint32_t count, value;
-  } entries[10] = {{256, kLong, 1, 8},      {257, kLong, 1, 8},  {258, kShort, 4, kBits}, {259, kShort, 1, 1}, {262, kShort, 1, 2},
-                   {273, kLong, 1, kPixels}, {277, kShort, 1, 4}, {278, kLong, 1, 8},      {279, kLong, 1, 256}, {338, kShort, 1, 2}};
+  } entries[10] = {{256, kLong, 1, w},      {257, kLong, 1, h},  {258, kShort, 4, kBits}, {259, kShort, 1, 1}, {262, kShort, 1, 2},
+                   {273, kLong, 1, kPixels}, {277, kShort, 1, 4}, {278, kLong, 1, h},      {279, kLong, 1, w * h * 4}, {338, kShort, 1, 2}};
   static_assert(sizeof(entries) == 120);
-  memcpy(b + 10, entries, sizeof(entries));
+  memcpy(b.data() + 10, entries, sizeof(entries));
   for (int i = 0; i < 4; ++i) b[kBits + i * 2] = 8;
-  WriteFileBytes(path, b, sizeof(b));
+  WriteFileBytes(path, b.data(), static_cast<DWORD>(b.size()));
 }
 
 bool Same(const Rgba& got, const Rgba& want) {
@@ -821,10 +823,21 @@ void BehindTest(const PackedPanel& rig, const std::wstring& dir, const wchar_t* 
 
   // The picture and its shadow over the scene, and over the same scene in another mod's layer. `behind = 1` uses the
   // blending for premultiplied colours, `behind = 0` the one for a file's.
-  WriteClearTiff(dir + L"\\clear.tif");
+  WriteClearTiff(dir + L"\\clear.tif", 8, 8);
   const std::string shadow = "image = clear.tif\r\nopacity = 1\r\nshadow = 1\r\n";
   shadowOnly = true;
   Check(settle(shadow, false), "shadow: it darkens the scene and the panels it lies on");
+  // What EDEXO sends for a slot with nothing in it (electron/hudCockpit.cjs, CLEAR): nothing of it shows, at its edges either.
+  WriteClearTiff(dir + L"\\line.tif", 4096, 1);
+  write("image = line.tif\r\nopacity = 1\r\nshadow = 1\r\n");
+  auto dark = [&] {
+    int n = 0;
+    for (UINT y = 100; y < 156; ++y) n += !Same(shown(126, y), want(kScene, false)) + !Same(shown(142, y), want(kPanel, false));
+    return n;
+  };
+  for (const ULONGLONG t1 = GetTickCount64(); GetTickCount64() - t1 < kWaitMs && dark(); Sleep(20)) frame(into, true);
+  std::printf("shadow: a clear picture one pixel high: %d of 112 pixels darker\n", dark());
+  Check(!dark(), "shadow: none behind a clear picture one pixel high");
   into = apartRtv;
   Check(settle(shadow, false), "another mod's layer: the shadow darkens the scene below it");
   Check(settle(shadow + "behind = 1\r\n", true), "another mod's layer: the shadow behind the game's HUD");

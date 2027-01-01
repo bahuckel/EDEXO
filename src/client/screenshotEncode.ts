@@ -197,14 +197,14 @@ export function outputName(
 }
 
 /**
- * The name of a marked picture that shows a plant or a phenomenon: that first, then where it was taken. Null for any other
- * picture. No date: the file has it.
+ * The name of a marked picture that shows a plant or a phenomenon: where it was taken first, so that a folder by name has
+ * it beside the other pictures of its system, then what it shows. Null for any other picture. No date: the file has it.
  */
 export function namedFor(d: ShotDetails, plantShot: boolean, format: ShotFormat): string | null {
   const what = (plantShot && d.plant) || d.nsp;
   if (!what) return null;
   const place = d.system && d.body && !d.body.startsWith(d.system) ? `${d.system} ${d.body}` : (d.body ?? d.system);
-  return [what, place].filter(Boolean).map((s) => safe(s!)).join(" - ").slice(0, 180) + FORMATS[format].ext;
+  return [place, what].filter(Boolean).map((s) => safe(s!)).join(" - ").slice(0, 180) + FORMATS[format].ext;
 }
 
 export function sizeText(n: number): string {

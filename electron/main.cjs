@@ -165,6 +165,7 @@ const huds = createHudWindows({
         const l = huds.layout();
         mainWindow.webContents.send("edexo:hud-visibility", {
           hidden: huds.isHidden(),
+          onFoot: l.onFoot,
           count: huds.count(),
           gameAway: l.gameAway,
           focusAway: l.focusAway && l.hideUnfocused,
@@ -284,6 +285,12 @@ const keybinds = createKeybinds({
   filePath: () => path.join(path.dirname(huds.layoutPath()), "edexo-keybinds.json"),
   handlers: {
     hudToggle: () => huds.toggleVisibility(),
+    cockpitToggle: () => {
+      const s = cockpit.getSettings();
+      if (!("enabled" in s) || !s.enabled) return;
+      const r = cockpit.setSettings({ shown: !s.shown });
+      if (r.ok && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("edexo:cockpit-hud", cockpit.getSettings());
+    },
     bodyPrev: () => uiCommandEverywhere({ cmd: "bodyTab", dir: -1 }),
     bodyNext: () => uiCommandEverywhere({ cmd: "bodyTab", dir: 1 }),
     tabPrev: () => uiCommandEverywhere({ cmd: "screenTab", dir: -1 }),
@@ -915,6 +922,7 @@ async function start() {
       if (name && String(name).toLowerCase() !== "idle") keybinds.setGameFocused(isGameOrOwn(name, own));
       if (name && String(name).toLowerCase() !== "idle" && !!isGame(name) !== gameFront) {
         gameFront = !!isGame(name);
+        cockpit.setGameFront(gameFront);
         for (const w of BrowserWindow.getAllWindows()) {
           try {
             if (!w.isDestroyed()) w.webContents.send("edexo:game-front", gameFront);

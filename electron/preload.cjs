@@ -65,6 +65,7 @@ contextBridge.exposeInMainWorld("edexoElectron", {
   setHudLayout: (opts) => ipcRenderer.invoke("edexo:set-hud-layout", opts),
   /** Hide/show every HUD window; same as the global shortcut. @param {{ hidden?: boolean }} [opts] */
   toggleHudVisibility: (opts) => ipcRenderer.invoke("edexo:toggle-hud-visibility", opts),
+  setHudOnFoot: (opts) => ipcRenderer.invoke("edexo:set-hud-on-foot", opts),
   /** Free move: start or end placing the HUDs. @param {{ on: boolean }} opts @returns {Promise<{ moving: boolean }>} */
   setHudMoveMode: (opts) => ipcRenderer.invoke("edexo:set-hud-move-mode", opts),
   /** The screen marker over the game on or off. @param {{ on: boolean }} opts @returns {Promise<{ on: boolean }>} */
@@ -128,6 +129,7 @@ contextBridge.exposeInMainWorld("edexoElectron", {
   onUiCommand: (cb) => listen("edexo:ui-command", cb),
   /** HUDs shown or hidden, however it was changed (hotkey, tray, launcher): `{ hidden, count }`. */
   onHudVisibility: (cb) => listen("edexo:hud-visibility", cb),
+  onCockpitHud: (cb) => listen("edexo:cockpit-hud", cb),
   /**
    * The exobiology UI in its own window; the launcher stays open. Brings it forward when it is open.
    *

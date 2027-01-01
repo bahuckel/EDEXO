@@ -865,6 +865,26 @@ describe("only when relevant", () => {
     }
   });
 
+  it("the radar stays wherever it is open, without a run too, and steps aside where it would be folded", async () => {
+    const shown = async (exoMinimap: unknown, always = false, exoOrganicOverlay: unknown = null) => {
+      window.localStorage.clear();
+      window.localStorage.setItem("edexoHudRelevant", "1");
+      if (always) window.localStorage.setItem("edexoHudRadarAlways", "1");
+      const HUD = await loadHud();
+      HUD.mount(["distance"], { noTimers: true });
+      HUD.render(snap({ exoMinimap, exoOrganicOverlay }));
+      const open = !document.querySelector(".trk")!.classList.contains("trk--away");
+      expect(document.querySelector(".shell")?.classList.contains("shell--idle")).toBe(idle("distance"));
+      return { open, there: !idle("distance") };
+    };
+    const map = (near: boolean, marks: unknown[] = []) => ({ near, marks, headingDeg: 0, rangeM: 1000, biome: null });
+    expect(await shown(map(false))).toEqual({ open: true, there: true }); // on the ground, nothing sampled
+    expect(await shown(map(true))).toEqual({ open: false, there: false }); // over the planet
+    expect(await shown(map(true), true)).toEqual({ open: true, there: true }); // the same with "Radar always on"
+    expect(await shown(null, true)).toEqual({ open: false, there: false }); // in space
+    expect((await shown(null, false, { visible: true, phase: "tracking", speciesDisplay: "Tussock", sampleCount: 1 })).there).toBe(true); // the head says how far the run is
+  });
+
   it("waits five seconds before stepping aside", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {

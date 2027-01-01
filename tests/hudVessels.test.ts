@@ -124,6 +124,14 @@ describe("the ship or vehicle the commander is in", () => {
     expect(v.vehicles.map((x) => x.name)).toEqual(["Nomad", "Rhino", "SRV Scarab", "SRV Scorpion", "Fighters"]);
   });
 
+  it("a ship that is sold is no longer one of theirs", () => {
+    const { s, play } = playing();
+    play({ event: "StoredShips", ShipsHere: [{ ShipID: 1, ShipType: "python" }, { ShipID: 2, ShipType: "asp" }], ShipsRemote: [{ ShipID: 3, ShipType: "python" }] });
+    play({ event: "ShipyardSell", ShipType: "asp", SellShipID: 2 });
+    play({ event: "ShipyardSell", ShipType: "python", SellShipID: 1 }); // the other Python is still there
+    expect(hudVessels(s).ships.map((x) => x.name)).toEqual(["Caspian Explorer", "Python"]);
+  });
+
   it("a death in the Nomad keeps the ship's unsold scans, as one in an SRV does", () => {
     const { s, play } = playing(launchNomad);
     expect(s.aboard).toBe("srv");

@@ -442,7 +442,9 @@ bodies, notices (F5 clears them), a tracked achievement, **Colonize** (the haul 
 the site you are working on, with bars that fill as you buy and deliver, and this week's credits),
 **Carrier** (your carrier's jump countdown, lockdown and cooldown, with a tone; also a tile in the main
 window) and
-**Ship** (an outline of your ship with each part coloured by its health, the damaged parts worst first).
+**Ship** (an outline of your ship with each part coloured by its health, the damaged parts worst first, and the
+vehicles in its hangars, remembered for each ship; one you never launched or bought with EDEXO reading along can only
+be counted as an empty bay).
 Stacked, merged into
 one panel, or combined into panels of your choosing (two that touch get a Combine button), and placed
 anywhere, one by one, on any screen; in the original look, a title bar or an Elite-style frame angled
@@ -452,8 +454,10 @@ toward the middle of the screen; in capitals (a tick in Look, on by default), an
 **HUD profiles**: a set of HUDs under a name (look, size, cards, places, cockpit panels) for each ship, the Nomad, the
 SRVs and fighters; EDEXO changes to it when you get in. Also, each off until you pick a profile for it: **on foot**, for
 any suit or one suit alone, and the two **scanners** (FSS and DSS), after which your HUDs are back as they were. On foot
-the game has no cockpit, so there it is the panels over the game; in a scanner the panels in the cockpit need a place
-on the game's Comms or Info panel, and a profile you make while in a scanner starts with one there.
+the game has no cockpit, so there it is the panels over the game: they show there also if you hide them in your ship,
+and Show / Hide on foot is a choice of its own. In a scanner there are only
+the game's Comms and Info panels, so a cockpit HUD that hangs on another panel shows under Comms there, until you move
+it. A profile you make while in a scanner starts with one slot there.
 
 Experimental, off by default: a **screen marker** over the game for each scanned plant, with
 an optional reader of the game's own HUD pitch and heading, and a reader of the target's distance for the Scan
@@ -466,7 +470,8 @@ a slider per panel), over the game's HUD or behind it (a box per panel). Two joy
 moves it, one turns it. Their arrows go by 0.01 (an angle by a degree); drag the middle and it moves for as long as
 you hold it, faster the nearer to the edge. The panels fade out while one of the game's own panels, a map, the station
 menu or a scanner without a profile of its own is open, and back in when you look ahead again (a box, on by default); a long list stops above the
-edge of the screen and says how many rows are left. If you like, they are **as bright as the game's own HUD**: turned
+edge of the screen and says how many rows are left. An eye hides one panel of several (**Show hidden** lists them), and
+Show / Hide, or a key of your choice (none at first), all of them. If you like, they are **as bright as the game's own HUD**: turned
 down in the game, they go down with it at once. In a Rhino, whose cockpit shows them smaller, the panels are drawn a
 third larger by themselves. At the end of both tabs, **Save or load these settings** keeps the
 settings of the HUD windows and the cockpit HUD in one file. The tab finds the game folders and installs the DLL with
@@ -524,7 +529,7 @@ their own, and there the guess stays. Nothing in the game is changed.
   no plain copy and sends the original to the Recycle Bin.
   - **Plant shots**: hold a key of your choice (K at first; in **Key binds**, under Screenshots) with the game's F10 or Alt+F10, and the second picture also
     names the plant you scanned last on that body, on foot or with the composition scanner, or at a phenomenon what you scanned
-    there. The file is named for it, with the system and body after it, without the date (a JPG
+    there. The file is named for the system and body, then for it, without the date (a JPG
     holds it as "Date taken"). Off until you tick it.
     EDEXO then asks Windows about F10 and that one key, only while the game is in front.
 - **Download / update data**: every downloadable file (galaxy index, stations, neutron stars, jumponium, the

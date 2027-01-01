@@ -39,7 +39,9 @@ const GROUPS = ["HUD", "Body tabs", "Screen tabs", "Notices", "Radar", "Boxels",
 */
 /** @type {Record<string, { default: string, label: string, gameOnly?: boolean, windowOnly?: boolean, reserved?: string[], group: string }>} */
 const ACTIONS = {
-  hudToggle: { default: "Control+Alt+H", label: "Show / hide the HUDs", group: "HUD" },
+  hudToggle: { default: "Control+Alt+H", label: "Show / hide the HUDs over the game", group: "HUD" },
+  // None until one is set: most have only one of the two HUDs.
+  cockpitToggle: { default: "", label: "Show / hide the HUD in the cockpit", gameOnly: true, group: "HUD" },
   bodyPrev: { default: "F1", label: "Previous body tab", gameOnly: true, group: "Body tabs" },
   bodyNext: { default: "F2", label: "Next body tab", gameOnly: true, group: "Body tabs" },
   // Tab view (owner, 2026-10-06): the main window's screen tabs from inside the game.

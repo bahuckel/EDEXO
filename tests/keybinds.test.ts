@@ -48,7 +48,7 @@ function make() {
     globalShortcut: gs,
     fs,
     filePath: () => file,
-    handlers: { hudToggle: () => fired.push("hud"), bodyPrev: () => fired.push("prev"), bodyNext: () => fired.push("next"), tabPrev: () => fired.push("tprev"), tabNext: () => fired.push("tnext"), noticesClear: () => fired.push("clear"), boxelCopyNext: () => fired.push("boxel"), boxelRun: () => fired.push("run"), boxelPrev: () => fired.push("bprev"), boxelNext: () => fired.push("bnext") },
+    handlers: { hudToggle: () => fired.push("hud"), cockpitToggle: () => fired.push("cockpit"), bodyPrev: () => fired.push("prev"), bodyNext: () => fired.push("next"), tabPrev: () => fired.push("tprev"), tabNext: () => fired.push("tnext"), noticesClear: () => fired.push("clear"), boxelCopyNext: () => fired.push("boxel"), boxelRun: () => fired.push("run"), boxelPrev: () => fired.push("bprev"), boxelNext: () => fired.push("bnext") },
   });
 }
 
@@ -77,6 +77,7 @@ describe("registering them", () => {
     k.setGameFocused(true);
     expect(k.apply()).toEqual({
       hudToggle: "ok",
+      cockpitToggle: "off",
       bodyPrev: "ok",
       bodyNext: "ok",
       tabPrev: "ok",
@@ -164,11 +165,22 @@ describe("registering them", () => {
     expect(held.has("F5")).toBe(true);
   });
 
+  it("the cockpit HUD's key is none until one is set, and holds only while Elite is in front", () => {
+    const k = make();
+    k.load();
+    k.set({ cockpitToggle: "F4" });
+    expect(held.has("F4")).toBe(false);
+    k.setGameFocused(true);
+    held.get("F4")!();
+    expect(fired).toEqual(["cockpit"]);
+  });
+
   it("holds the body keys and F5 only while Elite is in front; the HUD key always (owner, 2026-10-05)", () => {
     const k = make();
     k.load();
     expect(k.apply()).toEqual({
       hudToggle: "ok",
+      cockpitToggle: "off",
       bodyPrev: "standby",
       bodyNext: "standby",
       tabPrev: "standby",

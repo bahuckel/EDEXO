@@ -267,7 +267,7 @@ test("launcher: a plant shot names the plant scanned last, with the key he picke
     await expect(page.locator("#shotsMsg")).toHaveText(/^Screenshot saved: Screenshot_0001\.png \([\d.]+ [KM]?B\)$/);
     await take(true);
     await expect(page.locator("#shotsMsg")).toContainText("and with its details in Marked: Bacterium Tela - Green");
-    expect(readdirSync(path.join(dir, "EDEXO", "Marked"))).toEqual(["Bacterium Tela - Green - Sol Earth.png"]);
+    expect(readdirSync(path.join(dir, "EDEXO", "Marked"))).toEqual(["Sol Earth - Bacterium Tela - Green.png"]);
     plant = null;
     await take(true);
     await expect(page.locator("#shotsMsg")).toContainText("no plant scanned on this body yet");

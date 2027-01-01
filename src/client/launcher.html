@@ -402,6 +402,7 @@
               </div>
               <div class="modal-section">
                 <h4>More than the graphics menu offers</h4>
+                <p class="hud-hint">Changes here take effect after a restart of the game.</p>
                 <div class="hud-set-row">
                   <label for="gameDraw" title="How far away rocks, plants and other things on the ground are drawn, times the menu's Ultra. Before the game's 4.5, 12 showed plants up to about 1 km away, and more did nothing. It costs frame rate, more with every step: go up one at a time. Needs the Custom preset in the game's graphics menu. The game sets it back when you apply that menu or it gets a new version; EDEXO puts it in again while the game is closed.">Draw distance on planets</label>
                   <select id="gameDraw">
@@ -513,8 +514,8 @@
                   <p class="hud-hint shots-under">
                     The second picture then names the plant you scanned last, on foot or with the composition scanner, or
                     what you scanned last at a stellar phenomenon. The game hears the key too: K does nothing in its own
-                    presets, X would throw a grenade on foot. The file is named for the plant: "Tussock Ventusa - Green -
-                    system and body".
+                    presets, X would throw a grenade on foot. The file is named for the place, then the plant:
+                    "system and body - Tussock Ventusa - Green".
                   </p>
                 </div>
               </div>
@@ -751,8 +752,12 @@
               </span>
             </div>
             <p class="hud-hint" id="hudProfMsg" role="status" aria-live="polite" hidden></p>
+            <div id="hudProfOwned" hidden>
+              <h4 class="ck-sections-title" title="The ships you own, one row for each type: the profile picked here comes with the ship.">Your ships</h4>
+              <div class="hud-prof__ships" id="hudProfOwnedList"></div>
+            </div>
             <details class="hud-group" data-group="profile-ships" id="hudProfShipsFold" hidden>
-              <summary title="Which profile comes with which ship, vehicle, suit or scanner">Ships, vehicles, on foot, scanners <span id="hudProfShipsOut"></span></summary>
+              <summary title="Which profile comes with which vehicle, suit or scanner">Vehicles, on foot, scanners <span id="hudProfShipsOut"></span></summary>
               <div id="hudProfShips"></div>
             </details>
           </div>
@@ -769,7 +774,7 @@
             <p class="hud-warn" id="hudDisplayWarn" hidden></p>
             <div class="hud-set-row">
               <span id="hudVisSummary">HUDs are shown</span>
-              <span class="hud-vis" role="group" aria-label="Show or hide every HUD" title="Every HUD at once. Ctrl + Alt + H does the same in game (change it in Key binds); the choice is kept for the next start.">
+              <span class="hud-vis" role="group" aria-label="Show or hide every HUD" title="Every HUD at once. Ctrl + Alt + H does the same in game (change it in Key binds); the choice is kept for the next start. On foot, with a profile for your suits, it is a choice of its own.">
                 <button type="button" class="hud-vis-btn" id="hudVisShow" aria-pressed="true">Show</button>
                 <button type="button" class="hud-vis-btn" id="hudVisHide" aria-pressed="false">Hide</button>
               </span>
@@ -888,7 +893,7 @@
                   <label title="While Elite runs but another window is in front, the HUDs step aside, and come back when you return to the game. This app's own windows do not count. Without the game running they are always hidden; the hotkey still shows them."><input type="checkbox" id="hudHideUnfocused" /> Hide when Elite is not in front</label>
                 </div>
                 <div class="hud-set-row ov-cockpit-only">
-                  <label title="While you look at one of the game's own panels, a map, the station menu or a scanner, the cockpit HUD fades out, and back in when you look ahead again. With HUD slots on it stays while this dialog is open, so you can place it."><input type="checkbox" id="ckHideFocus" /> Hide while a game panel or map is open</label>
+                  <label title="While you look at one of the game's own panels, a map, the station menu or a scanner, the cockpit HUD fades out, and back in when you look ahead again. With HUD slots on, it stays while you are in this window, so you can place them."><input type="checkbox" id="ckHideFocus" /> Hide while a game panel or map is open</label>
                 </div>
                 <div class="hud-set-row">
                   <label title="Exo candidates only for a body with biological signals, the distance tracker only near a surface, notable planets only where there are some, notices only while one is new. The discovery scan and the next jump always stay. A HUD with nothing to show steps out of the stack and comes back by itself."><input type="checkbox" id="hudRelevant" /> Only when relevant</label>
@@ -1048,6 +1053,13 @@
             </details>
             <!-- What is only of use with the cockpit HUD on (hudCockpitTab.js). -->
             <div id="ckSetup" hidden>
+              <div class="hud-set-row">
+                <span id="ckShownText">The cockpit HUD is shown</span>
+                <span class="hud-vis" role="group" aria-label="Show or hide the cockpit HUD" title="All of it at once; its settings stay. A key does the same in the game: set one in Key binds, HUD. The choice is kept for the next start.">
+                  <button type="button" class="hud-vis-btn" id="ckShow" aria-pressed="true">Show</button>
+                  <button type="button" class="hud-vis-btn" id="ckHide" aria-pressed="false">Hide</button>
+                </span>
+              </div>
               <!--
                 HUD slots (owner, 2026-12-15: "If selected, it gives you Hud Slots, you can add new hud slots, selecting
                 one from the top makes you able to control only that slot's position and parameters, maybe marked with a
@@ -1060,9 +1072,17 @@
                 <div class="hud-vis ck-slot-bar" id="ckSlotBar" role="tablist" aria-label="HUD slots"></div>
                 <button type="button" class="hud-vis-btn" id="ckSlotAdd" title="A new slot left of the last one, with a section no slot shows yet.">+ Add</button>
                 <button type="button" class="hud-vis-btn" id="ckSlotRemove" title="Removes the picked slot (slot 1 stays).">Remove</button>
+                <button type="button" class="hud-vis-btn" id="ckSlotHidden" aria-pressed="false" title="The slots you hid, back in this row: pick one and press its eye to show it in the game again." hidden>Show hidden</button>
               </div>
               <p class="hud-hint" id="ckSlotHint" hidden>Each slot has its own cards in its own order, its own position and brightness. The picked one has a green dotted outline in the game while this is open.</p>
-              <h4 class="ck-sections-title" id="ckSectionsTitle">Shown in the cockpit</h4>
+              <p class="hud-hint" id="ckScannerHint" hidden></p>
+              <p class="hud-hint" id="ckFootHint" hidden>On foot there is no cockpit: what this profile shows there is its HUD over the game, in the other tab.</p>
+              <div class="ck-sections-head">
+                <h4 class="ck-sections-title" id="ckSectionsTitle">Shown in the cockpit</h4>
+                <button type="button" class="ck-eye" id="ckSlotEye" aria-pressed="false" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" /><path class="ck-eye__line" d="M4 20 20 4" /></svg>
+                </button>
+              </div>
               <div class="hud-set-row">
                 <label title="The cockpit shows whatever the HUD over the game shows."><input type="checkbox" id="ckFollow" /> Same as the HUD over the game</label>
               </div>

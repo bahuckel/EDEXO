@@ -443,9 +443,12 @@ function setHudMoving(on) {
 const hudVisShow = /** @type {HTMLButtonElement} */ (document.getElementById("hudVisShow"));
 const hudVisHide = /** @type {HTMLButtonElement} */ (document.getElementById("hudVisHide"));
 const hudVisSummary = /** @type {HTMLElement} */ (document.getElementById("hudVisSummary"));
-/** @param {any} v  `{ hidden, count, gameAway, focusAway, moving }` (main.cjs edexo:hud-visibility) */
+/** A suit's profile is in use: Show / Hide is the one for on foot. */
+var hudVisOnFoot = false;
+/** @param {any} v  `{ hidden, onFoot, count, gameAway, focusAway, moving }` (main.cjs edexo:hud-visibility) */
 function renderHudVisibility(v) {
   var hidden = !!(v && v.hidden);
+  if (v && typeof v.onFoot === "boolean") hudVisOnFoot = v.onFoot;
   if (hudVisShow) hudVisShow.setAttribute("aria-pressed", hidden ? "false" : "true");
   if (hudVisHide) hudVisHide.setAttribute("aria-pressed", hidden ? "true" : "false");
   if (v && typeof v.moving === "boolean") renderFreeMove(hudFree && hudFree.checked, v.moving);
@@ -453,6 +456,7 @@ function renderHudVisibility(v) {
     var n = v && typeof v.count === "number" ? v.count : null;
     hudVisSummary.textContent =
       (hidden ? "HUDs are hidden" : v && v.gameAway ? "HUDs wait for Elite" : v && v.focusAway ? "HUDs wait for Elite in front" : "HUDs are shown") +
+      (hudVisOnFoot ? " on foot" : "") +
       (n === 0 ? " (none open)" : n ? " (" + n + " open)" : "");
   }
 }

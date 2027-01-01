@@ -85,7 +85,7 @@ describe("remembering what was open", () => {
 describe("the wiring in hudWindows.cjs", () => {
   it("reopens from the hotkey when the stack is empty", () => {
     expect(main).toContain("reopenRememberedHuds");
-    expect(main).toMatch(/if \(!hudHidden && reopen && live\.length === 0 && hudRememberedOpen\.length\)/);
+    expect(main).toMatch(/if \(!hide && reopen && live\.length === 0 && hudRememberedOpen\.length\)/);
   });
 
   it("persists the remembered set, and never lets an empty stack erase it", () => {
@@ -97,7 +97,7 @@ describe("the wiring in hudWindows.cjs", () => {
     // Since 2026-09-28 the restore keeps the last chosen state instead of always hiding; the rule is
     // the same, and tests/hudWindows.test.ts drives it ("does not record 'hidden' over a restore…").
     expect(main).toMatch(
-      /if \(hudHidden && !hudOverlayStack\.some\(\(s\) => s\.win && !s\.win\.isDestroyed\(\)\)\) \{\s*hudHidden = false;/,
+      /if \(chosenHidden\(\) && !hudOverlayStack\.some\(\(s\) => s\.win && !s\.win\.isDestroyed\(\)\)\) \{\s*chooseHidden\(false\);/,
     );
   });
 

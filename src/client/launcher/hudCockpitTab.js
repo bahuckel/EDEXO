@@ -16,6 +16,10 @@ import { activeSections, hudPaths, sectionsLine, shownSections } from "./hudOver
 const LS_TAB = "edexoOverlayTab";
 /** The owner's spot (2026-12-14): top right, through the right one of the two big upright panels. */
 const DEFAULT_POSITION = { x: 1.25, y: -0.45, width: 0.29, height: 0.79, turn: 0 };
+/** In a scanner: under the Comms panel's title (electron/hudCockpit.cjs LENT). */
+const SCANNER_POSITION = { surface: "1024x1534", x: 0.09, y: 0.08, width: 0.91, height: 0.84, turn: 0 };
+/** The game's panels that are there in a scanner too, by their surface: Comms and Info. */
+export const SCANNER_PANELS = ["1024x1534", "3072x660"];
 /** A slider's change is sent once it rests this long (dragging sends a few, not one per pixel). */
 const SEND_MS = 120;
 /** What an arrow or a joystick moves goes out this often while it is held; the DLL follows as fast (overlay.cpp). */
@@ -41,6 +45,8 @@ const el = (id) => document.getElementById(id);
 let current = null;
 /** The slot the controls move (1-based). */
 let picked = 1;
+/** "Show hidden" is pressed: the hidden slots have their buttons too. */
+let hiddenListed = false;
 
 // ---- the tabs ---------------------------------------------------------------------------------------------------------
 /** @param {"electron" | "d3d11"} which */
@@ -205,7 +211,10 @@ function renderSlotBar(s) {
     }
     const slot = /** @type {CockpitSlot} */ (s.slots[i]);
     b.textContent = "Slot " + k;
-    b.title = slot.sections.length ? sectionsLine(slot.sections) : k === 1 ? "Same as the HUD over the game" : "Nothing to show yet";
+    // the picked one stays until another is, so that its eye can be pressed again
+    b.hidden = slot.hidden === true && !hiddenListed && k !== picked;
+    b.classList.toggle("is-hidden", slot.hidden === true);
+    b.title = (slot.hidden ? "Hidden: " : "") + (slot.sections.length ? sectionsLine(slot.sections) : k === 1 ? "Same as the HUD over the game" : "Nothing to show yet");
     b.setAttribute("aria-pressed", k === picked ? "true" : "false");
     b.setAttribute("aria-selected", k === picked ? "true" : "false");
   }
@@ -213,6 +222,55 @@ function renderSlotBar(s) {
   if (add) add.disabled = s.slots.length >= 8;
   const remove = /** @type {HTMLButtonElement | null} */ (el("ckSlotRemove"));
   if (remove) remove.disabled = picked < 2;
+  const n = s.slots.filter((x) => x.hidden).length;
+  const list = el("ckSlotHidden");
+  if (list) {
+    list.hidden = n === 0;
+    list.textContent = `Show hidden (${n})`;
+    list.setAttribute("aria-pressed", hiddenListed ? "true" : "false");
+  }
+  const eye = el("ckSlotEye");
+  if (!eye) return;
+  const gone = s.slots[picked - 1]?.hidden === true;
+  const what = gone ? `Show slot ${picked} in the game again.` : `Hide slot ${picked} in the game. It keeps its cards and its place.`;
+  eye.hidden = !s.slotMode;
+  eye.setAttribute("aria-pressed", gone ? "true" : "false");
+  eye.setAttribute("aria-label", what);
+  eye.title = what;
+}
+/** Show / Hide for all of it. @param {CockpitSettings} s */
+function renderShown(s) {
+  const on = s.shown !== false;
+  el("ckShow")?.setAttribute("aria-pressed", on ? "true" : "false");
+  el("ckHide")?.setAttribute("aria-pressed", on ? "false" : "true");
+  const text = el("ckShownText");
+  if (text) text.textContent = on ? "The cockpit HUD is shown" : "The cockpit HUD is hidden";
+}
+
+/** The scanners that have the profile in use ("FSS"), and whether it is for anything else too (hudProfiles.js). @type {{ names: string[], alone: boolean }} */
+let scanners = { names: [], alone: false };
+/** @param {string[]} names @param {boolean} alone */
+export function setScanners(names, alone) {
+  scanners = { names, alone };
+  if (current) showScannerHint(current);
+}
+/** Said for as long as it is so: which slots a scanner has no panel for, and what it does with them. @param {CockpitSettings} s */
+function showScannerHint(s) {
+  const hint = el("ckScannerHint");
+  if (!hint) return;
+  const shows = s.slots.map((slot, i) => ({ slot, k: i + 1 })).filter(({ slot, k }) => !(s.slotMode && slot.hidden) && (k === 1 || (s.slotMode && slot.sections.length > 0)));
+  const gone = shows.filter(({ slot }) => !SCANNER_PANELS.includes(slot.surface)).map(({ k }) => k);
+  const where = "In the " + scanners.names.join(" and the ");
+  const why = "a scanner has only the game's Comms and Info panels";
+  const many = gone.length > 1;
+  hint.hidden = !scanners.names.length || !gone.length;
+  hint.textContent =
+    gone.length < shows.length
+      ? `${where}, ${many ? `slots ${gone.slice(0, -1).join(", ")} and ${gone.at(-1)} do` : `slot ${gone[0]} does`} not show: ${why} (Position, Placed on).`
+      : `${where}, ${many ? "these slots show side by side" : "this shows"} under Comms: ${why}. ` +
+        (scanners.alone
+          ? `Move ${many ? "one" : "it"} while you are in there, and ${many ? "they stay where they are then" : "it stays where you put it"}.`
+          : "To choose the place yourself, give the scanner a profile of its own.");
 }
 
 /** @param {CockpitSettings} s */
@@ -220,7 +278,8 @@ function render(s) {
   current = s;
   if (!s.slotMode) picked = 1;
   if (picked > s.slots.length) picked = s.slots.length;
-  const slot = /** @type {CockpitSlot} */ (s.slots[picked - 1]);
+  // in a scanner, where its panels have it: that is what an arrow moves on from
+  const slot = /** @type {CockpitSlot} */ ({ ...s.slots[picked - 1], ...s.inScanner?.[picked - 1] });
   const on = /** @type {HTMLInputElement | null} */ (el("ckOn"));
   if (on) on.checked = s.enabled;
   const setup = el("ckSetup");
@@ -233,7 +292,9 @@ function render(s) {
   if (hide) hide.checked = s.hideFocus !== false;
   const light = /** @type {HTMLInputElement | null} */ (el("ckGameLight"));
   if (light) light.checked = s.gameLight === true;
+  renderShown(s);
   renderSlotBar(s);
+  showScannerHint(s);
   // slot 1 may follow the windows; another slot always has its own pick
   const follow = /** @type {HTMLInputElement | null} */ (el("ckFollow"));
   if (follow) {
@@ -243,7 +304,7 @@ function render(s) {
   }
   const following = picked === 1 && slot.sections.length === 0;
   const title = el("ckSectionsTitle");
-  if (title) title.textContent = s.slotMode ? "Shown in slot " + picked : "Shown in the cockpit";
+  if (title) title.textContent = !s.slotMode ? "Shown in the cockpit" : slot.hidden ? `Slot ${picked} (hidden)` : "Shown in slot " + picked;
   // following the windows, the list is theirs: nothing to pick here
   const grid = el("ckSections");
   if (grid) grid.hidden = following;
@@ -330,7 +391,7 @@ export async function load() {
   if (pane)
     pane
       .querySelectorAll(
-        "#ckOn, #ckSlotMode, #ckFollow, #ckSlotAdd, #ckSlotRemove, #ckPosReset, .ck-arrow, .ck-pad-arrow, .ck-knob, input[id^=ck], select[id^=ck]",
+        "#ckOn, #ckShow, #ckHide, #ckSlotMode, #ckFollow, #ckSlotAdd, #ckSlotRemove, #ckSlotHidden, #ckSlotEye, #ckPosReset, .ck-arrow, .ck-pad-arrow, .ck-knob, input[id^=ck], select[id^=ck]",
       )
       .forEach((c) => (/** @type {HTMLInputElement} */ (c).disabled = !ee));
   const giants = /** @type {HTMLInputElement | null} */ (el("ckGiants")); // in Settings, Game
@@ -340,6 +401,8 @@ export async function load() {
     const s = await ee.getCockpitHud();
     if (s && !s.unavailable && Array.isArray(s.slots)) {
       showError("");
+      // not on a hidden slot while another is there to be seen
+      if (s.slotMode && !hiddenListed && s.slots[picked - 1]?.hidden) picked = s.slots.findIndex((/** @type {CockpitSlot} */ x) => !x.hidden) + 1 || picked;
       render(s);
       syncOutline();
     }
@@ -559,6 +622,14 @@ export function start() {
 
   const on = /** @type {HTMLInputElement | null} */ (el("ckOn"));
   if (on) on.addEventListener("change", () => void send({ enabled: on.checked }));
+  el("ckShow")?.addEventListener("click", () => void send({ shown: true }));
+  el("ckHide")?.addEventListener("click", () => void send({ shown: false }));
+  window.edexoElectron?.onCockpitHud?.((/** @type {any} */ s) => current && Array.isArray(s?.slots) && render(s)); // its key
+  el("ckSlotEye")?.addEventListener("click", () => void send({ slot: picked, hidden: !current?.slots[picked - 1]?.hidden }));
+  el("ckSlotHidden")?.addEventListener("click", () => {
+    hiddenListed = !hiddenListed;
+    if (current) render(current);
+  });
   const giants = /** @type {HTMLInputElement | null} */ (el("ckGiants"));
   if (giants)
     giants.addEventListener("change", async () => {
@@ -638,6 +709,7 @@ export function start() {
     reset.addEventListener("click", function () {
       // slot 1 back to the top right; another slot to its place in a row leftward from there
       const k = picked;
+      if (current?.inScanner) return void send({ slot: k, ...SCANNER_POSITION });
       void send({ slot: k, ...DEFAULT_POSITION, x: Math.round((DEFAULT_POSITION.x - (k - 1) * 0.34) * 100) / 100 });
     });
 }

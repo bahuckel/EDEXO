@@ -27,6 +27,7 @@ const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { HUD_MERGED_PAGE, HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH, hudSectionsOf } = require("./hudGeometry.cjs");
+const { PLACE_KEYS, placeIn, slotsInScanner, ownText, ownFrom, isForScanner, isHidden, isShown } = require("./hudScannerSlots.cjs");
 const { writeFileAtomic } = require("./atomicWrite.cjs");
 
 const PIPE_NAME = "\\\\.\\pipe\\edexo-hud";
@@ -392,6 +393,17 @@ function partMessage(px, width, height, flags, slot, part) {
   return [h, out];
 }
 
+/**
+ * For a slot with nothing in it. The DLL draws the slot's shadow behind the whole picture, clear or not. This one is
+ * less than a pixel high in any slot up to MAX_SIDE wide, and the shadow is soft over its last ten.
+ */
+const CLEAR = Buffer.alloc(MAX_SIDE * 4);
+/** Nothing in the picture: every pixel is clear. @param {Buffer} px */
+function isClear(px) {
+  if (px.byteOffset % 4) return px.every((b) => b === 0);
+  return new Uint32Array(px.buffer, px.byteOffset, px.length >> 2).every((p) => p === 0);
+}
+
 /** The HUD gone or there again (see the top of the file). @param {boolean} away @param {number} fadeMs */
 function awayMessage(away, fadeMs) {
   const h = Buffer.alloc(HEADER_BYTES);
@@ -488,6 +500,7 @@ const SLOT_DEFAULTS = Object.freeze({
 /** @type {Readonly<CockpitSettings>} */
 const COCKPIT_DEFAULTS = Object.freeze({
   enabled: false,
+  shown: true,
   place: "panel",
   colour: "auto",
   slotMode: false,
@@ -548,11 +561,13 @@ function cleanSlot(patch, base) {
     opacity: has("opacity") ? clampNumber(p.opacity, 0, 1, base.opacity) : base.opacity,
     shadow: has("shadow") ? clampNumber(p.shadow, 0, 1, base.shadow ?? SLOT_DEFAULTS.shadow) : (base.shadow ?? SLOT_DEFAULTS.shadow),
     behind: has("behind") ? p.behind === true : base.behind === true,
+    // only where it is so: a profile from before slots could be hidden is no other one for it
+    ...((has("hidden") ? p.hidden === true : base.hidden === true) ? { hidden: true } : {}),
   };
 }
 
 /** The slot fields a patch may carry. */
-const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "pitch", "yaw", "roll", "depth", "brightness", "opacity", "shadow", "behind"];
+const SLOT_KEYS = ["sections", "surface", "x", "y", "width", "height", "turn", "tiltMode", "tilt", "slant", "pitch", "yaw", "roll", "depth", "brightness", "opacity", "shadow", "behind", "hidden"];
 
 /**
  * A new slot beside the last one: its size, look and panels, moved to the left by its width, showing the first
@@ -564,12 +579,12 @@ function newSlot(slots, taken) {
   const last = slots[slots.length - 1] ?? SLOT_DEFAULTS;
   const used = new Set([...taken, ...slots.flatMap((s) => s.sections)]);
   const free = Object.keys(HUD_PATH_BY_SECTION).find((k) => !used.has(k)) ?? "notices";
-  return cleanSlot({ sections: [free], x: Math.round((last.x - last.width - 0.05) * 1000) / 1000 }, { ...last, sections: [] });
+  return cleanSlot({ sections: [free], hidden: false, x: Math.round((last.x - last.width - 0.05) * 1000) / 1000 }, { ...last, sections: [] });
 }
 
 /**
  * A full, clean settings object: `patch` over `base`, every value checked and clamped. A patch may carry:
- * enabled, place, colour, slotMode, edit, giants, hideFocus, gameLight; `slot: k` (1-based) with slot fields for that slot; `addSlot: true` (with
+ * enabled, shown, place, colour, slotMode, edit, giants, hideFocus, gameLight; `slot: k` (1-based) with slot fields for that slot; `addSlot: true` (with
  * `taken`: sections a new slot should not start with); `removeSlot: k` (2 or more); or `slots: [...]` whole.
  * @param {Record<string, unknown>} patch
  * @param {CockpitSettings} [base]
@@ -581,7 +596,7 @@ function cleanCockpitSettings(patch, base = COCKPIT_DEFAULTS) {
   /** @type {CockpitSlot[]} */
   let slots = base.slots.length ? base.slots.map((s) => cleanSlot({}, s)) : [cleanSlot({}, SLOT_DEFAULTS)];
   if (Array.isArray(p.slots) && p.slots.length) {
-    slots = p.slots.slice(0, MAX_SLOTS).map((s, i) => cleanSlot(/** @type {any} */ (s), slots[i] ?? slots[slots.length - 1] ?? SLOT_DEFAULTS));
+    slots = p.slots.slice(0, MAX_SLOTS).map((s, i) => cleanSlot({ hidden: false, .../** @type {any} */ (s) }, slots[i] ?? slots[slots.length - 1] ?? SLOT_DEFAULTS));
   }
   let edit = has("edit") ? Math.round(clampNumber(p.edit, 0, MAX_SLOTS, base.edit)) : base.edit;
   const k = has("slot") ? Math.round(clampNumber(p.slot, 1, MAX_SLOTS, 0)) : 0;
@@ -603,6 +618,7 @@ function cleanCockpitSettings(patch, base = COCKPIT_DEFAULTS) {
   }
   return {
     enabled: has("enabled") ? p.enabled === true : base.enabled,
+    shown: has("shown") ? p.shown !== false : base.shown !== false,
     place: has("place") ? (p.place === "texture" ? "texture" : "panel") : base.place,
     colour: has("colour") ? (p.colour === "linear" || p.colour === "screen" ? p.colour : "auto") : base.colour,
     slotMode: has("slotMode") ? p.slotMode === true : base.slotMode,
@@ -650,10 +666,11 @@ function slotFromIni(v, prefix) {
   // 3D rotate's own values (EDEXO's keys; the DLL reads turn / pitch / roll, which are 0 outside 3D rotate)
   for (const [key, field] of [["rotpitch", "pitch"], ["rotyaw", "yaw"], ["rotroll", "roll"]])
     if (v[prefix + key] !== undefined) out[field] = v[prefix + key];
-  if (v[prefix + "ownbrightness"] !== undefined) out.brightness = v[prefix + "ownbrightness"];
+  for (const key of ["brightness", "opacity", "shadow"]) if (v[`${prefix}own${key}`] !== undefined) out[key] = v[`${prefix}own${key}`];
   out.behind = v[prefix + "behind"] === "1";
+  out.hidden = v[prefix + "hidden"] === "1";
   if (hasRect) [out.x, out.y, out.width, out.height] = rect;
-  return out;
+  return { ...out, ...ownFrom(v[prefix + "own"]) };
 }
 
 /**
@@ -674,6 +691,7 @@ function readCockpitSettings(text) {
   /** @type {Record<string, unknown>} */
   const patch = {
     enabled: v.overlay !== "0" && String(v.image ?? "").toLowerCase() === "live",
+    shown: v.shown !== "0",
     slotMode: v.slotmode === "1",
     giants: v.giants === "1",
     hideFocus: v.hidefocus !== "0", // a file from before 1.4.9 has no line
@@ -703,18 +721,22 @@ const num = (n) => String(Math.round(n * 1000) / 1000);
  * The DLL's settings file for these settings (the whole file, with its explanations; CRLF, as the DLL writes its own).
  * @param {CockpitSettings} s
  * @param {number | null} [light]  the game's HUD brightness as saved last (gameHudLight.cjs), for `gameLight`; null: not known
+ * @param {boolean} [scanner]  the slots as a scanner shows them (slotsInScanner)
  */
-function cockpitIniText(s, light = null) {
+function cockpitIniText(s, light = null, scanner = false) {
   /** The game's own, for every slot; null: each slot's own. */
   const same = s.gameLight && light !== null ? Math.max(DARKEST, AS_THE_GAME * light) : null;
-  /** @param {CockpitSlot} slot @param {string} prefix */
-  const slotLines = (slot, prefix) => {
+  /** The DLL's turn. @param {CockpitSlot} slot */
+  const turnOf = (slot) => (slot.tiltMode === "rotate" ? slot.yaw : 0);
+  /** @param {CockpitSlot} slot @param {string} prefix @param {CockpitSlot} own */
+  const slotLines = (slot, prefix, own) => {
     // 3D rotate: the DLL turns the picture; any other angle is the page's, and the DLL's stays flat
     const rotate = slot.tiltMode === "rotate";
+    const gone = isHidden(s, slot);
     return [
     `${prefix}surface = ${slot.surface}`,
     `${prefix}rect = ${num(slot.x)} ${num(slot.y)} ${num(slot.width)} ${num(slot.height)}`,
-    `${prefix}turn = ${num(rotate ? slot.yaw : 0)}`,
+    `${prefix}turn = ${num(turnOf(slot))}`,
     `${prefix}pitch = ${num(rotate ? slot.pitch : 0)}`,
     `${prefix}roll = ${num(rotate ? slot.roll : 0)}`,
     `${prefix}depth = ${num(slot.depth)}`,
@@ -726,10 +748,13 @@ function cockpitIniText(s, light = null) {
     `${prefix}rotroll = ${num(slot.roll)}`,
     `${prefix}brightness = ${num(same ?? slot.brightness)}`,
     ...(s.gameLight ? [`${prefix}ownbrightness = ${num(slot.brightness)}`] : []),
-    `${prefix}opacity = ${num(slot.opacity)}`,
-    `${prefix}shadow = ${num(slot.shadow)}`,
+    `${prefix}opacity = ${num(gone ? 0 : slot.opacity)}`,
+    `${prefix}shadow = ${num(gone ? 0 : slot.shadow)}`,
+    ...(gone ? [`${prefix}ownopacity = ${num(slot.opacity)}`, `${prefix}ownshadow = ${num(slot.shadow)}`] : []),
+    ...(slot.hidden ? [`${prefix}hidden = 1`] : []),
     `${prefix}behind = ${slot.behind ? 1 : 0}`,
     `${prefix}sections = ${slot.sections.join(",")}`,
+    ...(slot === own ? [] : [`${prefix}own = ${ownText(own, turnOf(own))}`]),
     ];
   };
   return [
@@ -747,13 +772,17 @@ function cockpitIniText(s, light = null) {
     ";   tilt and slant in degrees (EDEXO draws them into the page; the DLL skips them), rotpitch / rotyaw / rotroll",
     ";   3D rotate's values kept while another angle is picked (EDEXO's; the DLL skips them).",
     "; giants: 1 writes the colours of every gas giant the game draws to giant_scans.tsv beside this file, for EDEXO.",
+    "; shown: 0 keeps the HUD out of sight (Show / hide in the launcher, or its key). hidden: 1 is a slot that is not",
+    ";   shown now; ownopacity and ownshadow are its own meanwhile (EDEXO's; the DLL skips them all).",
     "; hidefocus: 1 fades the HUD out while the game shows a panel, a map or a menu (EDEXO's; the DLL skips it).",
     "; gamelight: 1 draws every slot as bright as the game's own HUD is at the moment, brightness where that cannot be",
     ";   told; ownbrightness is the slot's own meanwhile (EDEXO's; the DLL skips it).",
     "; ownorder: 1 shows each slot's sections in the order they are listed (EDEXO's; the DLL skips it).",
+    "; own: where the slot is outside the scanner that is open now (EDEXO's; the DLL skips it).",
     "; A file named dump here saves the panel surfaces and their geometry to the log.",
     `overlay = ${s.enabled ? 1 : 0}`,
     "image = live",
+    `shown = ${s.shown ? 1 : 0}`,
     `place = ${s.place}`,
     `colour = ${s.colour}`,
     `slotmode = ${s.slotMode ? 1 : 0}`,
@@ -762,7 +791,7 @@ function cockpitIniText(s, light = null) {
     `hidefocus = ${s.hideFocus ? 1 : 0}`,
     `gamelight = ${s.gameLight ? 1 : 0}`,
     `ownorder = ${s.ownOrder ? 1 : 0}`,
-    ...s.slots.flatMap((slot, i) => slotLines(slot, i === 0 ? "" : `slot${i + 1}.`)),
+    ...(scanner ? slotsInScanner(s) : s.slots).flatMap((slot, i) => slotLines(slot, i === 0 ? "" : `slot${i + 1}.`, s.slots[i] ?? slot)),
     "",
   ].join("\r\n");
 }
@@ -809,8 +838,7 @@ function defaultIniPath() {
 }
 
 /**
- * The pages the cockpit shows, by slot (0-based): slot 1 always, the others while HUD slots are on and they name a
- * section. A slot's own pick is in its own order (withOwnOrder); slot 1 without one follows the overlays and their card
+ * The pages the cockpit shows, by slot (0-based), for the slots it has (isShown). A slot's own pick is in its own order (withOwnOrder); slot 1 without one follows the overlays and their card
  * order.
  * @param {CockpitSettings} s @param {string[]} pathnames @param {string[]} [order]  the card order
  * @returns {Map<number, string>}
@@ -819,8 +847,8 @@ function cockpitPages(s, pathnames, order = []) {
   /** @type {Map<number, string>} */
   const out = new Map();
   withOwnOrder(s, order).slots.forEach((slot, i) => {
-    if (i === 0) out.set(0, cockpitPage(pathnames, slot.sections, slot.sections.length ? [] : order));
-    else if (s.slotMode && slot.sections.length) out.set(i, cockpitPage([], slot.sections));
+    if (!isShown(s, slot, i)) return;
+    out.set(i, i === 0 ? cockpitPage(pathnames, slot.sections, slot.sections.length ? [] : order) : cockpitPage([], slot.sections));
   });
   return out;
 }
@@ -846,9 +874,10 @@ function createHudCockpit(deps) {
 
   /**
    * One off-screen page per slot shown (0-based slot).
-   * @typedef {{ win: any, page: string, fitTimer: ReturnType<typeof setInterval> | null, frames: number, slot: number, zoom: number, start: number, lookSent: string, steady: { seen: { t: number, w: number }[], zoom: number | null, grow: number }, tall: { seen: { t: number, r: number }[], use: number | null }, place: string, ready: boolean, fresh: boolean, fits: number, cap: any, sweep: (() => void) | null }} SlotPage
+   * @typedef {{ win: any, page: string, fitTimer: ReturnType<typeof setInterval> | null, frames: number, slot: number, zoom: number, start: number, lookSent: string, steady: { seen: { t: number, w: number }[], zoom: number | null, grow: number }, tall: { seen: { t: number, r: number }[], use: number | null }, place: string, ready: boolean, fresh: boolean, fits: number, cap: any, sweep: (() => void) | null, clear: boolean, clearFrom: number, clearMs: number }} SlotPage
    *   `start`: its zoom until it is measured; `place`: where its measurements are from (placeOf); `ready`: its pictures go
-   *   out; `fresh`: the HUD waits for it; `fits`: how often in a row it was as asked for.
+   *   out; `fresh`: the HUD waits for it; `fits`: how often in a row it was as asked for; `clear`: there is nothing in its
+   *   picture (setClear), since `clearFrom`, and for `clearMs` before that.
    * @type {Map<number, SlotPage>}
    */
   const pages = new Map();
@@ -869,6 +898,8 @@ function createHudCockpit(deps) {
   const clients = new Map();
   /** Each slot's last picture, its header apart from it: put together they would be one more copy of 10 MB. @type {Map<number, [Buffer, Buffer]>} */
   const lastFrames = new Map();
+  /** The hidden slots: with CLEAR in them, so that what they showed last is not seen again before something new is. */
+  const emptied = new Set();
   /** Where each slot's radar has its sweep, as last told to the DLLs (sweepMessage). @type {Map<number, Buffer>} */
   const sweeps = new Map();
   /** Every DLL here turns it. With none connected too: then nobody sees a page's own. */
@@ -884,8 +915,12 @@ function createHudCockpit(deps) {
   let iniStamp = "";
   /** The game's HUD brightness that the file was last written for (`gameLight`). @type {number | null} */
   let lightWritten = null;
-  /** @type {CockpitSettings} */
+  /** The settings as they are seen now: in a scanner with its places for the slots (slotsInScanner). @type {CockpitSettings} */
   let settings = readCockpitSettings("");
+  /** The settings as they are made. @type {CockpitSettings} */
+  let chosen = settings;
+  /** The file has a scanner's places. */
+  let forScanner = false;
   let timer = /** @type {any} */ (null);
   /**
    * Another EDEXO (a dev run beside the installed app) already serves the pipe: wait a minute before trying again, and
@@ -898,6 +933,8 @@ function createHudCockpit(deps) {
   /** What the game has in front (Status.json `GuiFocus`): 0 the view ahead, else a panel, a map or a menu. */
   let guiFocus = 0;
   let guiFocusAt = 0;
+  /** Elite is the window in front, not the launcher. */
+  let gameFront = false;
   /** The scanner (its `GuiFocus`) whose own HUD profile is in use, as the launcher says; 0: none (hudProfiles.js). */
   let screen = 0;
   /** The launcher is changing the profile (`hold`), and it was done a moment ago (PLACED_MS): their timers. */
@@ -910,15 +947,17 @@ function createHudCockpit(deps) {
   /**
    * The HUD out of the way while the game shows something else (owner, 2026-12-23: "if GuiFocus is something else that
    * isnt a 0, the EDEXO GUI gets hidden"): nothing doubled, nothing over or behind other text. Not while a slot is being
-   * placed: it has to be seen then. A scanner's own profile shows in that scanner and nowhere else: on the way in and
+   * placed from the launcher: it has to be seen then. Back in the game it is as always, also with the launcher's dialog
+   * left open. A scanner's own profile shows in that scanner and nowhere else: on the way in and
    * out the HUD stays away until the launcher has changed the profile, or for SCREEN_LEFT_MS if it never does. And so it
-   * does while a profile changes, until its pages are as they stay (SETTLE_STEP_MS).
+   * does while a profile changes, until its pages are as they stay (SETTLE_STEP_MS). Hidden by hand (`shown`), it is away
+   * whatever else is so.
    */
   function lookAway() {
     if (screen && guiFocus !== screen && now() - guiFocusAt >= SCREEN_LEFT_MS) screen = 0;
     const covered = settings.hideFocus && (screen ? guiFocus !== screen : guiFocus > 0);
     const unsettled = !!placing || [...pages.values()].some((sp) => sp.fresh);
-    const want = !!held || (!settings.edit && (covered || unsettled));
+    const want = !settings.shown || !!held || (covered && !(settings.edit && !gameFront)) || (unsettled && !settings.edit);
     if (want === away) return;
     if (away) hiddenMs += now() - awaySince;
     else awaySince = now();
@@ -933,6 +972,20 @@ function createHudCockpit(deps) {
   }
   /** The time the HUD has been in sight: it stands still while it is away. */
   const inSight = () => (away ? awaySince : now()) - hiddenMs;
+  /**
+   * Whether there is something in the slot. What the DLL measures of CLEAR is nothing to go by, so without it the slot's
+   * time stands still, as it does while the HUD is away.
+   * @param {SlotPage} sp @param {boolean} clear
+   */
+  function setClear(sp, clear) {
+    if (clear === sp.clear) return;
+    sp.clear = clear;
+    if (clear) sp.clearFrom = inSight();
+    else {
+      sp.clearMs += inSight() - sp.clearFrom;
+      trustFrom.set(sp.slot, Math.max(trustFrom.get(sp.slot) ?? 0, inSight() + MEASURED_MS));
+    }
+  }
 
   /**
    * The launcher changes the profile from here (`on`) to there. Then every page has to be as it stays, and the DLL to have
@@ -942,22 +995,29 @@ function createHudCockpit(deps) {
    * @returns {number} how long until the HUD is out of sight
    */
   function hold(on) {
+    if (on && guiFocus !== screen) screen = 0; // out of it: what comes now is for the cockpit
     const faded = away ? now() - awaySince : 0; // negative: the clock was set back
     const was = held;
     clearTimeout(held);
     held = null;
     if (on) held = later(() => hold(false), HOLD_MOST_MS);
     else if (was) {
-      clearTimeout(placing);
-      placing = later(() => {
-        placing = null;
-        lookAway();
-      }, PLACED_MS);
+      waitPlaced();
       for (const sp of pages.values()) unsettle(sp, true);
     }
     lookAway();
     return on && clients.size > 0 ? AWAY_FADE_MS - Math.min(AWAY_FADE_MS, Math.max(0, faded)) : 0;
   }
+  /** The HUD away until the DLL has read where the slots are now. */
+  function waitPlaced() {
+    clearTimeout(placing);
+    placing = later(() => {
+      placing = null;
+      lookAway();
+    }, PLACED_MS);
+  }
+  /** Whether the file has to have a scanner's places. @param {CockpitSettings} s */
+  const wantsScanner = (s) => screen !== 0 && s.enabled && slotsInScanner(s) !== s.slots;
   /** A timer that keeps nothing running. @param {() => void} fn @param {number} ms */
   function later(fn, ms) {
     const t = setTimeout(fn, ms);
@@ -1285,6 +1345,9 @@ function createHudCockpit(deps) {
       fits: 0,
       cap: null,
       sweep: null,
+      clear: emptied.delete(slot),
+      clearFrom: inSight(),
+      clearMs: 0,
     };
     // A page that has loaded has no Look yet, and the zoom every page starts with: handed over now, or on the next fit.
     win.webContents.on("did-finish-load", () => {
@@ -1327,7 +1390,10 @@ function createHudCockpit(deps) {
         const px = image.toBitmap();
         if (!width || !height || px.length !== width * height * 4) return;
         if (width > MAX_SIDE || height > MAX_SIDE) return;
-        send(slot, px, width, height);
+        setClear(sp, isClear(px));
+        // The slot being placed is sent as it is: its outline has to be seen.
+        if (sp.clear && settings.edit !== slot + 1) send(slot, CLEAR, MAX_SIDE, 1);
+        else send(slot, px, width, height);
         sp.sweep?.();
         if (++sp.frames === 1) log(`cockpit: slot ${slot + 1} first frame ${width}x${height}`);
         settled(sp);
@@ -1354,8 +1420,8 @@ function createHudCockpit(deps) {
       A hidden HUD is not measured: its last value, often of the view already turned away, stood alone after a minute on
       a map and the page came back in another size. So the minute stands still with it.
     */
-    const at = inSight();
-    const measured = away || at < (trustFrom.get(sp.slot) ?? 0) ? null : readMeasured();
+    const at = (sp.clear ? sp.clearFrom : inSight()) - sp.clearMs;
+    const measured = away || sp.clear || inSight() < (trustFrom.get(sp.slot) ?? 0) ? null : readMeasured();
     steadyTall(sp.tall, measured?.tall.get(sp.slot), at);
     await sendLook(sp); // first: it changes the page's height
     let m = null;
@@ -1420,8 +1486,12 @@ function createHudCockpit(deps) {
       iniStamp = stamp;
       const next = readCockpitSettings(text);
       if (next.enabled !== settings.enabled) log(`cockpit: ${next.enabled ? "on" : "off"} (the DLL's settings)`);
-      settings = next;
+      const placed = settings.edit !== next.edit;
+      chosen = next;
+      forScanner = isForScanner(text);
+      settings = forScanner ? { ...next, slots: slotsInScanner(next) } : next;
       slotsMoved();
+      if (placed) for (const sp of pages.values()) if (sp.clear) repaint(sp.slot);
     }
     if (settings.enabled && settings.gameLight) {
       const light = gameLight();
@@ -1436,13 +1506,21 @@ function createHudCockpit(deps) {
       startPipe();
       // also follows a change of the open overlays (slot 1 without its own pick)
       const want = cockpitPages(settings, deps.getPathnames(), cardOrder());
-      for (const slot of [...pages.keys()]) if (!want.has(slot)) stopPage(slot);
+      for (const slot of [...pages.keys()]) {
+        if (want.has(slot)) continue;
+        if (isHidden(settings, settings.slots[slot])) {
+          send(slot, CLEAR, MAX_SIDE, 1);
+          emptied.add(slot);
+        }
+        stopPage(slot);
+      }
       if (now() - goneAt >= GONE_REST_MS) for (const [slot, page] of want) startPage(slot, page);
     } else {
       stopPages();
       stopPipe();
     }
     lookAway(); // with the pages that are to come
+    if (!held && wantsScanner(chosen) !== forScanner) setSettings({}); // EDEXO ended in a scanner, or the launcher never said they left
   }
 
   /** Empty when it is not there; null: it is, and another program holds it. Taken for empty, everything set would be gone. @returns {string | null} */
@@ -1479,8 +1557,10 @@ function createHudCockpit(deps) {
     if (patch && Object.prototype.hasOwnProperty.call(patch, "screen")) {
       const { screen: to, ...rest } = patch;
       screen = Number(to) || 0;
-      lookAway();
-      if (!Object.keys(rest).length) return { ok: true };
+      if (!Object.keys(rest).length && wantsScanner(chosen) === forScanner) {
+        lookAway();
+        return { ok: true };
+      }
       patch = rest;
     }
     if (patch && Object.prototype.hasOwnProperty.call(patch, "hold")) return { ok: true, wait: hold(patch.hold === true) };
@@ -1502,14 +1582,19 @@ function createHudCockpit(deps) {
       }
       const rest = { ...patch };
       delete rest.look;
-      if (!Object.keys(rest).length) return { ok: true, settings: { ...readCockpitSettings(readFile() ?? cockpitIniText(settings)), look } };
+      if (!Object.keys(rest).length) return { ok: true, settings: told(readCockpitSettings(readFile() ?? cockpitIniText(chosen))) };
       patch = rest;
     }
     if (!iniPath) return { ok: false, error: "no LOCALAPPDATA" };
     const before = readFile();
     if (before === null) return { ok: false, error: "another program holds the settings file; try again" };
-    const next = withOwnOrder(cleanCockpitSettings(patch, basisFor(readCockpitSettings(before), patch)), cardOrder());
-    const text = cockpitIniText(next, next.gameLight ? gameLight() : null);
+    const was = readCockpitSettings(before);
+    // One moved in a scanner goes from where it is seen, and the others stay beside it: now they are all there on purpose.
+    const moves = patch && (patch.addSlot === true || (patch.slot !== undefined && PLACE_KEYS.some((k) => patch[k] !== undefined)));
+    if (moves && wantsScanner(was)) was.slots = slotsInScanner(was).map((x, i) => ({ .../** @type {CockpitSlot} */ (was.slots[i]), ...placeIn(x) }));
+    const next = withOwnOrder(cleanCockpitSettings(patch, basisFor(was, patch)), cardOrder());
+    const scanner = wantsScanner(next);
+    const text = cockpitIniText(next, next.gameLight ? gameLight() : null, scanner);
     if (text !== before)
       try {
         fs.mkdirSync(path.dirname(iniPath), { recursive: true });
@@ -1517,9 +1602,17 @@ function createHudCockpit(deps) {
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
+    if (scanner !== isForScanner(before)) waitPlaced();
     check();
     for (const sp of pages.values()) void sendLook(sp); // a slot's angle
-    return { ok: true, settings: { ...next, look } };
+    return { ok: true, settings: told(next) };
+  }
+
+  /** What the launcher hears: the settings, and in a scanner where its panels have the slots now. @param {CockpitSettings} s */
+  function told(s) {
+    if (!screen) return { ...s, look };
+    const seen = wantsScanner(s) ? slotsInScanner(s) : s.slots;
+    return { ...s, look, inScanner: seen.map((x, i) => (x.surface === s.slots[i]?.surface ? null : placeIn(x))) };
   }
 
   return {
@@ -1545,6 +1638,11 @@ function createHudCockpit(deps) {
       guiFocusAt = now();
       lookAway();
     },
+    /** Elite came to the front, or another window did. @param {boolean} front */
+    setGameFront(front) {
+      gameFront = front;
+      lookAway();
+    },
     /** The commander got into a Rhino, or out of it. @param {boolean} inside */
     setRhino(inside) {
       setSize(inside ? RHINO_SIZE : 1);
@@ -1568,7 +1666,7 @@ function createHudCockpit(deps) {
     getSettings() {
       const text = readFile();
       if (text === null) return { unavailable: true };
-      return { ...withOwnOrder(readCockpitSettings(text), cardOrder()), look, file: iniPath, fileFound: text !== "" };
+      return { ...told(withOwnOrder(readCockpitSettings(text), cardOrder())), file: iniPath, fileFound: text !== "" };
     },
     /** Change some settings (cleanCockpitSettings' patch): the whole file written again (atomically), looked at at once. */
     setSettings,

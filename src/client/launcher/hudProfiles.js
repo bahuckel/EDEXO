@@ -11,6 +11,7 @@
   afterwards the HUDs are back at the profile from before, also one picked by hand.
 */
 import { ON_FOOT, SCREENS, SUITS } from "@shared/hudVessels";
+import { load as loadCockpitTab, SCANNER_PANELS, setScanners } from "./hudCockpitTab.js";
 import { fileText, readFileText, settingsNow, useSettings } from "./hudSettingsFile.js";
 import { onStatus } from "./status.js";
 
@@ -169,6 +170,7 @@ async function change(id) {
   store.half = [...PARTS];
   tries = 0;
   write(); // both are kept before the first setting changes: closed in the middle, the next start finishes it
+  if (!footNow()) await tellFoot(); // first: what was hidden in the ship is not seen in between
   await bringActive();
 }
 
@@ -180,6 +182,21 @@ async function tellScreen() {
   if (now === toldScreen) return;
   toldScreen = now;
   await window.edexoElectron?.setCockpitHud?.({ screen: now });
+  await loadCockpitTab(); // a scanner may show the slots elsewhere
+}
+
+/**
+ * A suit's profile is in use, told to the app: on foot only the HUD over the game can show, so it does there also for who
+ * hides it in the ship (hudWindows.cjs setOnFoot).
+ * @type {boolean | null}
+ */
+let toldFoot = null;
+const footNow = () => /^suit\b/.test(store.last ?? "");
+async function tellFoot() {
+  const now = footNow();
+  if (now === toldFoot) return;
+  toldFoot = now;
+  await window.edexoElectron?.setHudOnFoot?.({ on: now });
 }
 
 /** One after the other: a change waits for the one before it. */
@@ -189,6 +206,7 @@ function inTurn(task) {
   queue = queue
     .then(task)
     .finally(tellScreen)
+    .finally(tellFoot)
     .catch((e) => say(e instanceof Error ? e.message : String(e), true))
     .then(render);
   return queue;
@@ -262,13 +280,13 @@ function giveShip(key, id) {
   if (store.from?.key === key) store.from.id = ofShip(key); // what they come back to is this from now on
 }
 
-/** The game's panels that are there in a scanner too, by their surface: Comms and Info. */
-const SCANNER_PANELS = ["1024x1534", "3072x660"];
 /** @param {Profile} p */
 const slotsOf = (p) => /** @type {Partial<CockpitHudSlot>[]} */ (p.settings?.d3d11?.hud.slots ?? []);
 /** The HUD in the cockpit is on, and none of its slots hangs on a panel that a scanner has. @param {Profile} p */
 const goneInScanner = (p) => p.settings?.d3d11?.hud.enabled === true && !slotsOf(p).some((s) => SCANNER_PANELS.includes(s.surface ?? ""));
-/** What to say of a profile given to a scanner in which its HUD in the cockpit has no place. @param {Vessel} v @param {string} id */
+/** Whether only scanners have it. @param {string} id */
+const forScannersAlone = (id) => id !== DEFAULT && !Object.entries(store.ships).some(([key, its]) => its === id && !key.startsWith("screen:"));
+/** What to say of a profile given to a scanner in which its HUD in the cockpit has no place of its own. @param {Vessel} v @param {string} id */
 async function scannerHint(v, id) {
   if (!v.key.startsWith("screen:") || !id) return "";
   if (id === store.active && !store.half.length) {
@@ -277,7 +295,8 @@ async function scannerHint(v, id) {
   }
   const p = byId(id);
   return goneInScanner(p)
-    ? `The ${v.name} has only the game's Comms and Info panels. To see ${p.name} in the cockpit there, put one of its slots on one of them: In the cockpit, Position, Placed on.`
+    ? `The ${v.name} has only the game's Comms and Info panels, so the cockpit HUD of ${p.name} shows under Comms there. ` +
+        (forScannersAlone(id) ? "Move it while you are in the scanner, and it stays where you put it." : "To choose the place yourself, give the scanner a profile of its own.")
     : "";
 }
 /** A copy that shows in a scanner: one slot under the Comms panel's title, with the plants. @param {HudSettings} s @returns {HudSettings} */
@@ -379,11 +398,12 @@ function shipRow(v) {
   return row;
 }
 
-/** What the ship list shows now: drawn again only when it differs, so that an open select stays open. */
+/** What the lists show now: drawn again only when it differs, so that an open select stays open. */
 let drawn = "";
 function renderShips() {
   const list = el("hudProfShips");
-  if (!list) return;
+  const owned = el("hudProfOwnedList");
+  if (!list || !owned) return;
   const now = inOrder([vessels, store.ships, store.profiles.map((p) => [p.id, p.name])]);
   if (now === drawn) return;
   drawn = now;
@@ -391,10 +411,10 @@ function renderShips() {
   const hint = (/** @type {string} */ text) => Object.assign(document.createElement("p"), { textContent: text, className: "hud-hint" });
   const part = (/** @type {string} */ text, /** @type {readonly Vessel[]} */ all, /** @type {string} */ about = "") =>
     all.length ? [title(text), ...(about ? [hint(about)] : []), ...all.map(shipRow)] : [];
+  owned.replaceChildren(...(vessels?.ships ?? []).map(shipRow));
   list.replaceChildren(
-    ...part("Ships", vessels?.ships ?? []),
     ...part("Vehicles", vessels?.vehicles ?? []),
-    ...part("On foot", [{ ...ON_FOOT, name: "Any suit" }, ...SUITS], "Off: the HUDs stay as they were. On foot there is no cockpit, so only the HUD over the game shows."),
+    ...part("On foot", [{ ...ON_FOOT, name: "Any suit" }, ...SUITS], "Off: the HUDs stay as they were. On foot there is no cockpit, so the HUD over the game shows, also if you hide it in your ship."),
     ...part("Scanners", SCREENS, "Off: the HUDs stay as they were."),
   );
 }
@@ -409,6 +429,7 @@ function render() {
   show("hudProfOwn", own);
   show("hudProfHereRow", more && form !== "new");
   show("hudProfAlways", !!at);
+  show("hudProfOwned", more && !!vessels?.ships.length);
   show("hudProfShipsFold", more && !!vessels);
   if (at) {
     const always = input("hudProfHere");
@@ -419,7 +440,12 @@ function render() {
   }
   show("hudProfForm", form !== null);
   show("hudProfUseRow", form === "new" && !!at);
-  const n = Object.keys(store.ships).length;
+  const n = Object.keys(store.ships).filter((key) => isExtra(key) || vessels?.vehicles.some((v) => v.key === key)).length;
+  show("ckFootHint", Object.entries(store.ships).some(([key, id]) => id === p.id && key.startsWith("suit")));
+  setScanners(
+    SCREENS.filter((s) => store.ships[s.key] === p.id).map((s) => s.key.slice("screen:".length).toUpperCase()),
+    forScannersAlone(p.id),
+  );
   /** @type {HTMLElement} */ (el("hudProfShipsOut")).textContent = n ? `${n} with ${n === 1 ? "its" : "their"} own` : "";
   renderShips();
 }
@@ -518,6 +544,7 @@ export function start() {
     vessels = v;
     if (other) render();
     follow();
-    if (!following && screenNow() !== toldScreen) void inTurn(async () => {}); // started in the middle of a scanner
+    // started in the middle of a scanner, or on foot
+    if (!following && (screenNow() !== toldScreen || footNow() !== toldFoot)) void inTurn(async () => {});
   });
 }

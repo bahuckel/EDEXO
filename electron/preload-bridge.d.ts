@@ -69,11 +69,15 @@ interface CockpitHudSlot {
   shadow: number;
   /** drawn behind the game's own HUD, not over it (its own panels only: `place` panel, or slots on); off by default */
   behind: boolean;
+  /** Kept and not shown (its eye in the launcher); counts with HUD slots on. There only where it is so. */
+  hidden?: boolean;
 }
 /** The cockpit HUD's settings (electron/hudCockpit.cjs CockpitSettings). */
 interface CockpitHudSettings {
   /** overlay = 1 and image = live */
   enabled: boolean;
+  /** false: hidden by hand (Show / Hide, or its key); nothing else brings it back. The same in every profile. */
+  shown: boolean;
   /** Slot 1 only; the other slots are always panels of their own. */
   place: "panel" | "texture";
   colour: "auto" | "linear" | "screen";
@@ -90,6 +94,8 @@ interface CockpitHudSettings {
   /** Each slot shows its sections in the order they are listed (since 1.4.10; before, all by the one card order). */
   ownOrder: boolean;
   slots: CockpitHudSlot[];
+  /** While a scanner's profile is in use: by slot, where the scanner shows it instead (slotsInScanner); null: as it is set. Never saved. */
+  inScanner?: (Partial<CockpitHudSlot> | null)[];
   file?: string | null;
   fileFound?: boolean;
 }
@@ -117,6 +123,8 @@ interface EdexoBridge {
   getHudLayout(): Promise<BridgeAnswer>;
   setHudLayout(opts: Record<string, unknown>): Promise<BridgeAnswer>;
   toggleHudVisibility(opts?: { hidden?: boolean }): Promise<BridgeAnswer>;
+  /** A suit's HUD profile is in use: Show / Hide is a choice of its own meanwhile (hudWindows.cjs). */
+  setHudOnFoot?(opts: { on: boolean }): Promise<BridgeAnswer>;
   setHudMoveMode(opts: { on: boolean }): Promise<{ moving: boolean }>;
   setAimOverlay(opts: { on: boolean }): Promise<{ on: boolean }>;
   getAimCaptureSource(): Promise<string | null>;
@@ -141,6 +149,8 @@ interface EdexoBridge {
     unavailable?: boolean;
     wait?: number;
   }>;
+  /** The cockpit HUD was shown or hidden by its key: the settings as they are now. */
+  onCockpitHud?: EdexoListen;
   /** Closing the app window (plan-1.4.5.md §4f): `{ choice: "ask" | "both" | "app" }`. */
   getCloseAppPref?(): Promise<{ choice: "ask" | "both" | "app" }>;
   setCloseAppPref?(opts: { choice: "ask" | "both" | "app" }): Promise<{ choice: "ask" | "both" | "app" }>;
