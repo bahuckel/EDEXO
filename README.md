@@ -330,7 +330,7 @@ there named it (✓).
 - Every system is drawn as its main star: the colour and size of its class, a neutron star with its jets, a black hole
   as a ring of light. **View › Colour by** changes to the biology on record, the species or their value. Routes are neon
   lines; the system you picked has a mark with its name, and an arrow at the map's edge when it is out of view; your
-  bookmarks stand on it as pins.
+  bookmarks stand on it as pins. You are the ship in the ring, its nose along your last jump.
 - **Find** (species, systems and station names; a procedural name nobody has logged is placed from its address,
   marked "≈ from its name") and filters by species, genus, star or planet type;
   layers for points of interest, Notable Stellar Phenomena, carriers, bookmarks, green gas giants, the

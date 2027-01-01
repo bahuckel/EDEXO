@@ -5,14 +5,14 @@
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
 import { emitLabels } from "../src/client/galaxy3d/engineLabels.js";
-import { pinAt, placeChosen, setMarkers, setPathLine } from "../src/client/galaxy3d/engineMarkers.js";
+import { pinAt, placeChosen, setMarkers, setPathLine, setRoute } from "../src/client/galaxy3d/engineMarkers.js";
 import { hoverAt } from "../src/client/galaxy3d/enginePicking.js";
 import type { EngineLabel, MarkerItem } from "../src/client/galaxy3d/engineTypes.js";
 import type { GalaxyEngine } from "../src/client/galaxy3d/GalaxyEngine.js";
 import { placeLabels } from "../src/client/galaxy3d/labelPlacement.js";
 import { LABEL_H, labelWidth } from "../src/client/galaxy3d/mapConstants.js";
 import { NeonLayer } from "../src/client/galaxy3d/neonLines.js";
-import { PIN_PX, edgeArrow, makeChosenMark } from "../src/client/galaxy3d/pointers.js";
+import { PIN_PX, edgeArrow, makeChosenMark, makeShipMark } from "../src/client/galaxy3d/pointers.js";
 
 const W = 1600;
 const H = 900;
@@ -46,6 +46,9 @@ function engine() {
     overlay: new THREE.Scene(),
     ringUniforms: { uPixelRatio: pixelRatio },
     chosenMark: makeChosenMark(pixelRatio),
+    shipMarker: makeShipMark(pixelRatio, 0x12cfff),
+    routeLine: null,
+    routeSig: "",
     hoverMarker: new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(3), 3))),
     hovered: null,
     fineDistance: 0,
@@ -172,6 +175,22 @@ describe("the bookmarks' pins", () => {
     e.badges = [];
     placeChosen(eng, e.selected as never);
     expect(tip()).toBe(low);
+  });
+});
+
+describe("where the commander is", () => {
+  it("is a ship whose nose points away from the system before, up without one, and gone with the place", () => {
+    const { e, eng } = engine();
+    const from = () => (e.shipMarker.material.uniforms.uFrom!.value as THREE.Vector4).toArray();
+    const here = { x: 30, y: 2, z: 40 };
+    // The place itself may end the way, once or twice.
+    setRoute(eng, [sol, { x: 10, y: 1, z: 20 }, here, { ...here }], here);
+    expect(from()).toEqual([10, 1, -20, 1]);
+    expect((e.shipMarker.geometry.getAttribute("position") as THREE.BufferAttribute).getZ(0)).toBe(-40);
+    setRoute(eng, [], here);
+    expect([from()[3], e.shipMarker.visible]).toEqual([0, true]);
+    setRoute(eng, [sol, here], null);
+    expect([from()[3], e.shipMarker.visible]).toEqual([0, false]);
   });
 });
 

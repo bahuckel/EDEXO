@@ -35,7 +35,7 @@ import * as engineMarkers from "./engineMarkers";
 import * as enginePicking from "./enginePicking";
 import * as engineStars from "./engineStars";
 import { NeonLayer, type NeonLine } from "./neonLines";
-import { makeChosenMark } from "./pointers";
+import { makeChosenMark, makeShipMark, type Mark } from "./pointers";
 import type {
   EngineOptions,
   EngineStats,
@@ -205,7 +205,7 @@ export class GalaxyEngine {
   /** The routes, plans and paths, drawn as light (neonLines.ts), over the layers of dots and under a route's own stops. */
   readonly neon = new NeonLayer(3.5);
   routeLine: NeonLine | null = null;
-  readonly shipMarker: THREE.Points;
+  readonly shipMarker: Mark;
   planeClickMode = false;
   selected: Selection | null = null;
   readonly names = new Map<number, string>();
@@ -311,7 +311,7 @@ export class GalaxyEngine {
 
     this.hoverMarker = engineMarkers.makeMarker(this, 22, 0);
     this.chosenMark = makeChosenMark(this.ringUniforms.uPixelRatio);
-    this.shipMarker = engineMarkers.makeMarker(this, 26, 1);
+    this.shipMarker = makeShipMark(this.ringUniforms.uPixelRatio, engineMarkers.ROUTE_COLOUR);
     this.overlay.add(this.hoverMarker, this.chosenMark, this.shipMarker, this.neon.layer);
 
     const el = this.renderer.domElement;

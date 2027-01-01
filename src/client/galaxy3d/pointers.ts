@@ -1,6 +1,6 @@
 /*
   The map's pointers, drawn as one sprite each so they keep their size at any distance: the mark round the chosen system
-  with an arrow over it, and the pins of the bookmarked ones, their tip on the system.
+  with an arrow over it, the commander's ship where they are, and the pins of the bookmarked ones, their tip on the system.
 */
 import * as THREE from "three";
 import { accentColour } from "./engineGl";
@@ -48,32 +48,90 @@ const chosenFragment = /* glsl */ `
   }
 `;
 
-/** The chosen system's mark; premultiplied, its glow adds light. */
-export function makeChosenMark(pixelRatio: THREE.IUniform): THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial> {
+export type Mark = THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+
+/** One sprite on one place; premultiplied, its glow adds light. */
+function makeMark(vertexShader: string, fragmentShader: string, uniforms: Record<string, THREE.IUniform>, order: number): Mark {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3), 3));
   const p = new THREE.Points(
     geo,
-    new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: chosenVertex,
-      fragmentShader: chosenFragment,
-      uniforms: {
-        uPixelRatio: pixelRatio,
-        uColour: { value: new THREE.Color().setHex(accentColour().getHex(), THREE.LinearSRGBColorSpace) },
-        uTip: { value: ARROW_PX },
-      },
-      ...PREMULTIPLIED,
-    }),
+    new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, ...PREMULTIPLIED }),
   );
   p.frustumCulled = false;
   p.visible = false;
-  p.renderOrder = 10;
+  p.renderOrder = order;
   return p;
 }
 
+const plainColour = (hex: number) => new THREE.Color().setHex(hex, THREE.LinearSRGBColorSpace);
+
+/** The chosen system's mark. */
+export const makeChosenMark = (pixelRatio: THREE.IUniform): Mark =>
+  makeMark(
+    chosenVertex,
+    chosenFragment,
+    { uPixelRatio: pixelRatio, uColour: { value: plainColour(accentColour().getHex()) }, uTip: { value: ARROW_PX } },
+    10,
+  );
+
+const SHIP_PX = 72;
+
+const shipVertex = /* glsl */ `
+  uniform float uPixelRatio;
+  uniform vec4 uFrom;      // the system before this one; w 0 without one
+  flat out vec2 vAhead;    // the way it came, on the screen: the ship's nose
+  void main() {
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = ${SHIP_PX.toFixed(1)} * uPixelRatio;
+    vAhead = vec2(0.0, 1.0);
+    vec4 from = projectionMatrix * modelViewMatrix * vec4(uFrom.xyz, 1.0);
+    if (uFrom.w < 0.5 || from.w <= 0.0 || gl_Position.w <= 0.0) return;
+    vec2 way = gl_Position.xy / gl_Position.w - from.xy / from.w;
+    way.x *= projectionMatrix[1][1] / projectionMatrix[0][0];
+    if (length(way) > 1e-5) vAhead = normalize(way);
+  }
+`;
+
+const shipFragment = /* glsl */ `
+  uniform vec3 uColour;
+  flat in vec2 vAhead;
+  out vec4 outColor;
+  void main() {
+    vec2 p = (gl_PointCoord - 0.5) * ${SHIP_PX.toFixed(1)};
+    p.y = -p.y;
+    float ring = abs(length(p) - 14.0) - 0.9;
+    // A dart with a notch at the back, its nose ahead.
+    vec2 s = vec2(abs(p.x * vAhead.y - p.y * vAhead.x), dot(p, vAhead));
+    float dart = max(dot(s - vec2(0.0, 9.5), vec2(0.9265, 0.3764)), dot(s - vec2(0.0, -3.5), vec2(-0.4741, -0.8805)));
+    float d = min(ring, dart);
+    float body = 1.0 - smoothstep(-0.5, 0.7, d);
+    float inside = 1.0 - smoothstep(-2.2, 0.0, dart);
+    float glow = exp(-max(d, 0.0) * 0.3) * 0.7;
+    float shade = exp(-max(d, 0.0) * 0.28) * 0.85; // dark round it, so it reads in a crowd and over the bright core too
+    vec3 light = mix(uColour, vec3(1.0), 0.2 + 0.7 * inside) * body + uColour * glow * (1.0 - body);
+    outColor = vec4(light, max(body, shade * (1.0 - body)));
+  }
+`;
+
+/** Where the commander is: a ship in a ring, in the colour of their jumps, its nose the way the last one went. */
+export const makeShipMark = (pixelRatio: THREE.IUniform, colour: number): Mark =>
+  makeMark(
+    shipVertex,
+    shipFragment,
+    { uPixelRatio: pixelRatio, uColour: { value: plainColour(colour) }, uFrom: { value: new THREE.Vector4() } },
+    9,
+  );
+
+/** The ship's nose turned away from the last place on the way that is another than `at`; up without one. */
+export function turnShip(mark: Mark, way: readonly Place[], at: Place | null): void {
+  const from = at && way.filter((p) => p.x !== at.x || p.y !== at.y || p.z !== at.z).at(-1);
+  (mark.material.uniforms.uFrom!.value as THREE.Vector4).set(from?.x ?? 0, from?.y ?? 0, -(from?.z ?? 0), from ? 1 : 0);
+}
+type Place = { x: number; y: number; z: number };
+
 /** Its arrow higher where a pin or a bubble already stands over the system. */
-export function liftArrow(mark: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>, over: boolean): void {
+export function liftArrow(mark: Mark, over: boolean): void {
   mark.material.uniforms.uTip!.value = over ? ARROW_OVER_PIN_PX : ARROW_PX;
 }
 

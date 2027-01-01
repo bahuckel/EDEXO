@@ -6,12 +6,12 @@
 import * as THREE from "three";
 import { ringFragment, ringVertex } from "./shaders";
 import { gamePolyline, markerPoints, planeCircles, removeOverlay } from "./engineOverlays";
-import { liftArrow } from "./pointers";
+import { liftArrow, turnShip } from "./pointers";
 import type { MarkerItem, MarkerLook, Selection } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
 /** This session's jumps, and the planned chain of Targets. */
-const ROUTE_COLOUR = 0x12cfff;
+export const ROUTE_COLOUR = 0x12cfff;
 const PLAN_LINE_COLOUR = 0xd24dff;
 
 export function ringMaterial(eng: GalaxyEngine, base = 0): THREE.ShaderMaterial {
@@ -109,6 +109,7 @@ export function setRoute(
   eng.routeLine = route.length > 1 ? eng.neon.add(route, ROUTE_COLOUR) : null;
   eng.shipPos = ship;
   placeMarker(eng.shipMarker, ship);
+  turnShip(eng.shipMarker, route, ship);
   eng.invalidate();
 }
 
