@@ -127,6 +127,7 @@ function engine(distance = 300) {
     requests: new AbortController(),
     disposed: false,
     stats: { stars: "off", stride: 1 },
+    order: { from: new Uint32Array([0, 1, 2, 3]) },
     colourMode: 0,
     starClasses: null as Uint8Array | null,
     cellSystems: null,

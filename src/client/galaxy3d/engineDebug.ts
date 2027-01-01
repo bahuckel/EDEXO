@@ -129,6 +129,8 @@ export function dispose(eng: GalaxyEngine): void {
     }
   };
   eng.backdrop.traverse(dispose);
+  eng.cloudSheet.scene.traverse(dispose);
+  eng.cloudSheet.target.dispose();
   // Only the one on the plane is reached above.
   eng.photoFull?.dispose();
   eng.photoSmall?.dispose();
@@ -149,6 +151,9 @@ export function dispose(eng: GalaxyEngine): void {
   */
   eng.overviewValues = null;
   eng.overviewMatch = null;
+  eng.order = null;
+  eng.want = null;
+  eng.runs = null;
   eng.filterBits = null;
   eng.starClasses = null;
   eng.cellSystems = null;

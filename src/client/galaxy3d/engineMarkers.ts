@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { ringFragment, ringVertex } from "./shaders";
 import { gamePolyline, markerPoints, planeCircles, removeOverlay } from "./engineOverlays";
 import { liftArrow, turnShip } from "./pointers";
+import { reachUniforms } from "./engineReach";
 import type { MarkerItem, MarkerLook, Selection } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
@@ -68,6 +69,12 @@ export function pinAt(eng: GalaxyEngine, g: { x: number; y: number; z: number })
   return false;
 }
 
+/**
+ * The layers that stand for thousands of systems all over the galaxy: past what the map draws (engineReach.ts) they are
+ * scenery like the rest, faint and not to be clicked. A route, a pin or a search's hits are what someone asked for.
+ */
+export const isCrowd = (layer: string, look: MarkerLook): boolean => look !== "pin" && /^(you|plotted|x-)/.test(layer);
+
 /** GalaxyEngine.setMarkers: a marker layer's points replaced, or removed when empty. */
 export function setMarkers(eng: GalaxyEngine, layer: string, items: MarkerItem[], priority = 1, look: MarkerLook = "dot"): void {
   const old = eng.markerLayers.get(layer);
@@ -78,7 +85,12 @@ export function setMarkers(eng: GalaxyEngine, layer: string, items: MarkerItem[]
   }
   if (items.length) {
     const n = items.length;
-    const uniforms = { uPixelRatio: eng.ringUniforms.uPixelRatio, uMarkerScale: eng.markerScale, uMarkerStars: eng.markerStars };
+    const uniforms = {
+      uPixelRatio: eng.ringUniforms.uPixelRatio,
+      uMarkerScale: eng.markerScale,
+      uMarkerStars: eng.markerStars,
+      uReach: isCrowd(layer, look) ? eng.reach.uReach : reachUniforms().uReach,
+    };
     const points = markerPoints(items, uniforms, priority, wasVisible, look);
     eng.overlay.add(points);
     eng.markerLayers.set(layer, {

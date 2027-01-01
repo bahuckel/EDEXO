@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { chooseShown, levelForDistance, mergeColumns, type Cluster } from "./clusters";
 import { ringRadius } from "./engineGl";
 import { ringMaterial } from "./engineMarkers";
+import { inReach } from "./engineReach";
 import type { ShownGroup } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
@@ -55,8 +56,9 @@ export function updateGroups(eng: GalaxyEngine): void {
 function chooseGroups(eng: GalaxyEngine): void {
   projectGroups(eng, eng.allGroups);
   const max = eng.stats.level === 1280 ? 44 : 56;
+  const p = eng.camera.position;
   eng.shownGroups = chooseShown(
-    eng.allGroups,
+    eng.allGroups.filter((g) => inReach(eng, g.sx, g.sy, Math.hypot(g.x - p.x, g.y - p.y, g.z + p.z))),
     { width: eng.host.clientWidth, height: eng.host.clientHeight },
     eng.stats.level ? max : 0,
     eng.pointUniforms.uMode.value === 2,

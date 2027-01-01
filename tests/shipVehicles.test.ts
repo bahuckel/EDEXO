@@ -57,7 +57,8 @@ describe("SRVs", () => {
     expect(s.vehicles[0]).toMatchObject({ name: "SRV Scarab", state: "out", hull: 0.394384, pilot: "you" });
     play(s, [{ timestamp: "2023-10-09T18:41:30Z", event: "DockSRV", SRVType: "testbuggy", SRVType_Localised: "SRV Scarab", ID: 9 }]);
     expect(s.inVehicle).toBeNull();
-    expect(s.vehicles[0]).toMatchObject({ state: "docked", hull: 0.394384 });
+    // The bay mends it, without a line of its own in the journal.
+    expect(s.vehicles[0]).toMatchObject({ state: "docked", hull: 1 });
     // Back in the ship, a hit with no Fighter field is the ship's again (old journals write it so).
     play(s, [{ timestamp: "2023-10-09T19:00:00Z", event: "HullDamage", Health: 0.9, PlayerPilot: true }]);
     expect(s.hull).toBe(0.9);
@@ -93,7 +94,7 @@ describe("SRVs", () => {
       expect(html(s)).not.toContain("hull 0%");
       expect(ship.relevant!({ shipDamage: s } as unknown as HudSnapshot)).toBe(false);
       play(s, [{ event: "DockSRV", SRVType: s.vehicles[0]!.type }]);
-      expect(s.vehicles[0]).toMatchObject({ state: "docked", hull: null });
+      expect(s.vehicles[0]).toMatchObject({ state: "docked", hull: 1 });
     }
   });
 
@@ -197,7 +198,22 @@ describe("fighters and the Nomad", () => {
     expect(back.inVehicle).toBe("slv:lander01");
     play(back, [{ event: "DockSRV", SRVType: "lander01", ID: 18 }]);
     expect(back.inVehicle).toBeNull();
-    expect(back.vehicles[0]).toMatchObject({ state: "docked", hull: 0.55 });
+    expect(back.vehicles[0]).toMatchObject({ state: "docked", hull: 1 });
+    // Out again: whole on the card too, and nothing said of an old hit.
+    play(back, [{ timestamp: "2027-01-01T10:00:00Z", event: "LaunchVessel", VesselType: "lander01", ID: 18, PlayerControlled: true }]);
+    expect(html(back)).toContain("Nomad 100%");
+    expect(html(back)).toContain("No hit taken since it launched.");
+  });
+
+  it("says nothing of a fighter's hull in its bay: whether that mends it no journal showed", () => {
+    const s = loaded();
+    play(s, [
+      { event: "RestockVehicle", Type: "independent_fighter", Loadout: "three", Count: 1 },
+      { event: "LaunchFighter", ID: 25, PlayerControlled: false },
+      { event: "HullDamage", Health: 0.6, PlayerPilot: false, Fighter: true },
+      { event: "DockFighter", ID: 25 },
+    ]);
+    expect(s.vehicles[0]).toMatchObject({ state: "docked", hull: null, hullAt: null });
   });
 
   it("knows a crew-flown fighter by its restock, keeps the mothership's hits on the ship, and follows a switch", () => {
@@ -257,14 +273,13 @@ describe("what stands in the hangar", () => {
       { event: "DockSRV", SRVType: "testbuggy", ID: 10 },
       ...scarab(9),
     ]);
-    expect(s.vehicles.map((v) => [v.id, v.hull])).toEqual([[9, null], [10, 0.6]]);
+    expect(s.vehicles.map((v) => [v.id, v.hull])).toEqual([[9, 1], [10, 1]]);
     expect(new Set(s.vehicles.map((v) => v.key)).size).toBe(2);
     const h = html(s);
     expect(h.match(/SRV Scarab/g)).toHaveLength(2);
-    expect(h).toContain("60%");
-    expect(h).not.toContain("?"); // never hit: nothing is said of its hull
+    expect(h.match(/in the hangar<\/small><\/span><span class="v">100%/g)).toHaveLength(2);
     play(s, [buy("mev_rhino", { ID: 11, Count: 2 })]);
-    expect(s.vehicles.map((v) => [v.type, v.id, v.hull])).toEqual([["mev_rhino", undefined, 1], ["mev_rhino", 11, 1], ["testbuggy", 9, null], ["testbuggy", 10, 0.6]]);
+    expect(s.vehicles.map((v) => [v.type, v.id, v.hull])).toEqual([["mev_rhino", undefined, 1], ["mev_rhino", 11, 1], ["testbuggy", 9, 1], ["testbuggy", 10, 1]]);
     expect(html(s)).not.toContain("SRV hangar:");
     expect(ship.relevant!({ shipDamage: s } as unknown as HudSnapshot)).toBe(false); // none of it is a reason to show the card
   });
@@ -350,19 +365,22 @@ describe("what stands in the hangar", () => {
 });
 
 describe("sessions and the cache", () => {
-  it("puts what was out back in the hangar on a new game, repairs the hangar with the ship, and survives a cache", () => {
-    const s = loaded();
-    play(s, [
+  it("puts what was out back in the hangar on a new game in the ship, and survives a cache", () => {
+    const hit = [
       { event: "LaunchSRV", SRVType: "testbuggy", ID: 9, PlayerControlled: true },
       { event: "HullDamage", Health: 0.6, PlayerPilot: true },
-      { event: "LoadGame", Ship: "Krait_MkII" },
-    ]);
+    ];
+    const s = loaded();
+    play(s, [...hit, { event: "LoadGame", Ship: "Krait_MkII" }]);
     expect(s.inVehicle).toBeNull();
-    expect(s.vehicles[0]).toMatchObject({ state: "docked", hull: 0.6 });
-    const back = hydrateShipDamage(JSON.parse(JSON.stringify(s)));
-    expect(back.vehicles).toEqual(s.vehicles);
-    play(back, [{ event: "RepairAll", Cost: 100 }]);
-    expect(back.vehicles[0]!.hull).toBe(1);
+    expect(s.vehicles[0]).toMatchObject({ state: "docked", hull: 1 });
+    expect(hydrateShipDamage(JSON.parse(JSON.stringify(s))).vehicles).toEqual(s.vehicles);
+    // On foot or at its wheel it never was in the bay: as damaged as before.
+    for (const [Ship, more] of [["ExplorationSuit_Class5", [{ event: "Embark", SRV: true, ID: 9 }]], ["TestBuggy", []]] as const) {
+      const out = loaded();
+      play(out, [...hit, { event: "LoadGame", Ship, ShipID: 9 }, ...more]);
+      expect(out.vehicles[0], Ship).toMatchObject({ state: "out", hull: 0.6, pilot: "you" });
+    }
     // A cache from 1.3.0 has no vehicles at all.
     expect(hydrateShipDamage({ ship: "asp", parts: [] }).vehicles).toEqual([]);
   });

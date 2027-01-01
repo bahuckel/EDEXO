@@ -11,6 +11,7 @@ import type { EngineLabel, MarkerItem } from "../src/client/galaxy3d/engineTypes
 import type { GalaxyEngine } from "../src/client/galaxy3d/GalaxyEngine.js";
 import { placeLabels } from "../src/client/galaxy3d/labelPlacement.js";
 import { LABEL_H, labelWidth } from "../src/client/galaxy3d/mapConstants.js";
+import { reachUniforms } from "../src/client/galaxy3d/engineReach.js";
 import { NeonLayer } from "../src/client/galaxy3d/neonLines.js";
 import { mapRoom } from "../src/client/galaxyMap/useGalaxyEngine.js";
 import { PIN_PX, edgeArrow, makeChosenMark, makeShipMark } from "../src/client/galaxy3d/pointers.js";
@@ -44,6 +45,7 @@ function engine() {
     stats: { level: 80 },
     markerLayers: new Map(),
     markerScale: { value: 1 },
+    reach: reachUniforms(),
     overlay: new THREE.Scene(),
     ringUniforms: { uPixelRatio: pixelRatio },
     chosenMark: makeChosenMark(pixelRatio),

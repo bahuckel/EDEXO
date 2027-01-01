@@ -14,7 +14,9 @@
  * (`VesselType` lander01) and `DockSRV`, stepping out and in with `SRV: true` as with an SRV; in older journals
  * `LaunchFighter`, with "lander01" in a field with no name. Their hull is a `HullDamage` too: `Fighter: true` for a
  * fighter or the Nomad, and no `Fighter` field at all while the commander drives an SRV. Like the hull, a vehicle's
- * figure is as of its last hit.
+ * figure is as of its last hit. The bay mends an SRV or a Nomad without a line in the journal: one docked at 78 % and
+ * launched again had its next hit at 68 %, a line the game writes only when a hull falls under 80 %. Of a fighter no
+ * such case is known, so in its bay nothing is said of it.
  *
  * What stands in the hangar the game never says. A vehicle is known from its first launch in the ship (by the game's id
  * for it, which it keeps) or from its purchase, and then remembered with the ship. The hangars in `Loadout` say how many
@@ -415,11 +417,12 @@ function launch(s: ShipDamageState, v: ShipVehicle, pilot: "you" | "crew", id: n
   if (pilot === "you") s.inVehicle = v.key;
 }
 
-/** Back in the hangar, or lost (a lost one's hull is nothing). */
+/** Back in the hangar, which makes an SRV or a Nomad whole, or lost (a lost one's hull is nothing). */
 function recover(s: ShipDamageState, v: ShipVehicle | null, lost: boolean, at: string | null): void {
   if (!v) return;
   v.state = lost ? "destroyed" : "docked";
-  if (lost) Object.assign(v, { hull: 0, hullAt: at });
+  const hull = lost ? 0 : v.kind === "fighter" ? null : 1;
+  Object.assign(v, { hull, hullAt: hull == null ? null : at });
   v.pilot = null;
   if (s.inVehicle === v.key) s.inVehicle = null;
 }
@@ -498,11 +501,16 @@ export function shipDamageVehicle(s: ShipDamageState, j: Record<string, unknown>
   } else if (ev === "RestockVehicle") {
     bought(s, j, at);
   } else if (ev === "LoadGame") {
-    // A new session: whatever was out when the game closed is back in the hangar.
-    for (const v of s.vehicles) if (v.state === "out") Object.assign(v, { state: "docked", pilot: null });
-    s.inVehicle = null;
-    // Logged in at an SRV's wheel: `Ship` names the SRV ("TestBuggy"), and no LaunchSRV follows.
+    // Logged in at an SRV's wheel: `Ship` names the SRV ("TestBuggy"), and no LaunchSRV follows. On foot it names the suit.
     const wheel = str(j.Ship)?.toLowerCase() ?? "";
+    const inShip = wheel !== "" && !SRV_TYPE.test(wheel) && !NOMAD_TYPE.test(wheel) && !/suit/.test(wheel);
+    // A new session: whatever was out when the game closed is back in the hangar. At the wheel or on foot it is where it was.
+    for (const v of s.vehicles) {
+      if (v.state !== "out") continue;
+      if (inShip) recover(s, v, false, at);
+      else Object.assign(v, { state: "docked", pilot: null });
+    }
+    s.inVehicle = null;
     // Its `ShipID` is then the vehicle's own id.
     if (SRV_TYPE.test(wheel)) launch(s, vehicleOf(s, "srv", wheel, str(j.Ship_Localised), num(j.ShipID)), "you", num(j.ShipID));
     else if (NOMAD_TYPE.test(wheel)) launch(s, vehicleOf(s, "slv", wheel, str(j.Ship_Localised), num(j.ShipID)), "you", num(j.ShipID));

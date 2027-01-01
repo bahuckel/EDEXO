@@ -53,8 +53,8 @@ export function planeCircles(circles: readonly (GamePoint & { r: number })[], co
   return lines;
 }
 
-/** What the marker layers share with the engine: the pixel ratio, their size by distance, and whether they are stars. */
-export type MarkerUniforms = Record<"uPixelRatio" | "uMarkerScale" | "uMarkerStars", THREE.IUniform>;
+/** What a marker layer shares with the engine: the pixel ratio, its size by distance, whether it is stars, how far it goes. */
+export type MarkerUniforms = Record<"uPixelRatio" | "uMarkerScale" | "uMarkerStars" | "uReach", THREE.IUniform>;
 
 /** A marker layer's points: each item's place, colour and size. */
 export function markerPoints(

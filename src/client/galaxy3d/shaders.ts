@@ -7,7 +7,19 @@
  */
 import { STAR_LOOKS, starCode } from "@shared/starLook";
 
+/** How much of a system's light is left towards the end of what is drawn (engineReach.ts): 0 past it. */
+const reachCommon = /* glsl */ `
+  uniform float uReach;      // ly from the camera
+  uniform vec4 uCircle;      // the circle round the pointer: its middle, its half width and height; 0: everywhere
+  float within(vec4 clip, float away) {
+    float k = 1.0 - smoothstep(0.7, 1.0, away / uReach);
+    if (uCircle.z > 0.0) k *= 1.0 - smoothstep(0.85, 1.0, length((clip.xy / max(clip.w, 1e-3) - uCircle.xy) / uCircle.zw));
+    return k;
+  }
+`;
+
 const pointCommon = /* glsl */ `
+  ${reachCommon}
   uniform float uSize;       // light years a point stands for, before clamping
   uniform float uViewH;      // drawing-buffer height, px
   uniform float uIntensity;
@@ -57,13 +69,19 @@ const pointCommon = /* glsl */ `
     vPx = 0.0;
   }
 
-  void emit(vec3 g) {
+  /** "stands": how many systems it is drawn for, itself among them. */
+  void emit(vec3 g, float stands) {
     if (aValue < uMinValue || (uFilter > 1.5 && aMatch < 0.5)) {
       skip();
       return;
     }
     vec4 mv = modelViewMatrix * vec4(g.x, g.y, -g.z, 1.0);
     gl_Position = projectionMatrix * mv;
+    float k = within(gl_Position, length(mv.xyz));
+    if (k <= 0.0) {
+      skip();
+      return;
+    }
     vStar = -1.0;
     if (uMode > 2.5) {
       bool giant = aStar > 31.5;
@@ -97,6 +115,10 @@ const pointCommon = /* glsl */ `
         vColor *= 0.06;
       }
     }
+    // For several: wider as well as brighter, or a few hard grains are left of a haze.
+    float wide = min(2.0, sqrt(sqrt(stands)));
+    gl_PointSize *= wide;
+    vColor *= k * stands / (wide * wide);
     vPx = gl_PointSize;
   }
 `;
@@ -111,20 +133,28 @@ export const overviewVertex = /* glsl */ `
   uniform float uCellSize;
   uniform vec3 uCellMin;
   uniform vec3 uCellDims;
+  uniform float uSample;     // 1: the part of each cell that is drawn for all of it; 0: the ones drawn apart
+  uniform float uApart;      // 1: what passes the filter and the floor is drawn apart, every one (engineFilter.ts)
   ${pointCommon}
   void main() {
     vec3 g = uMin + (position + 32768.0) * uStep;
+    float stands = 1.0;
+    if (uSample * uApart > 0.5 && aValue >= uMinValue && (uFilter < 0.5 || aMatch > 0.5)) {
+      skip();
+      return;
+    }
     if (uMaskOn > 0.5) {
       vec3 c = floor((g - uGridOrigin) / uCellSize) - uCellMin;
       if (all(greaterThanEqual(c, vec3(0.0))) && all(lessThan(c, uCellDims))) {
-        float m = texelFetch(uMask, ivec2(int(c.x), int(c.y * uCellDims.z + c.z)), 0).r;
-        if (m > 0.5) {
+        float m = texelFetch(uMask, ivec2(int(c.x), int(c.y * uCellDims.z + c.z)), 0).r * 255.0;
+        if (m > 254.5) {
           skip();
           return;
         }
+        if (uSample > 0.5) stands = exp2(m / 16.0); // shareCode() in engineReach.ts
       }
     }
-    emit(g);
+    emit(g, stands);
   }
 `;
 
@@ -134,7 +164,7 @@ export const tileVertex = /* glsl */ `
   uniform float uTileStep;
   ${pointCommon}
   void main() {
-    emit(uCellMinLy + (position + 32768.0) * uTileStep);
+    emit(uCellMinLy + (position + 32768.0) * uTileStep, 1.0);
   }
 `;
 
@@ -153,6 +183,11 @@ export const pointFragment = /* glsl */ `
     float r = length(c);
     if (r > 0.5) discard;
     float soft = smoothstep(0.5, 0.3, r);
+    if (vStar > -0.5) {
+      // From a few pixels on a point of light, bright in the middle and falling off, not a disc.
+      float point = 2.4 * exp(-14.0 * r * r) * (1.0 - 4.0 * r * r);
+      soft = mix(soft, point, smoothstep(2.0, 4.0, vPx));
+    }
     if (vStar < -0.5 || vPx < 4.0) {
       outColor = vec4(vColor * soft, 1.0);
       return;
@@ -261,19 +296,25 @@ export const markerVertex = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uMarkerScale;
   uniform float uMarkerStars; // 0: dots; else stars, and how much of their glow: 1 close in
+  uniform float uReach;       // past it they are scenery
   in vec3 aColor;
   in float aSize;
   out vec3 vColor;
   out float vRim;
-  flat out vec2 vStar;        // the star's own size, px, and how many times that the sprite is; 0 for a dot
+  flat out vec2 vStar;        // the star's own size, px, and how much of its glow; 0 for a dot
+  flat out float vThere;      // how much of it is there
+  flat out float vShade;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
-    float s = max(2.0, aSize * uMarkerScale);
     bool star = uMarkerStars > 0.0;
-    vStar = star ? vec2(s * uPixelRatio, 1.0 + 2.2 * uMarkerStars) : vec2(0.0, 1.0);
-    gl_PointSize = s * uPixelRatio * vStar.y;
+    float s = max(star ? 3.0 : 2.0, aSize * uMarkerScale);
+    vStar = star ? vec2(s * uPixelRatio, uMarkerStars) : vec2(0.0);
+    gl_PointSize = s * uPixelRatio * (star ? 1.5 + 1.7 * uMarkerStars : 1.0);
     vColor = aColor;
+    vShade = 0.3 * smoothstep(0.5, 0.9, uMarkerScale);
+    // From outside the galaxy thousands lie on one another.
+    vThere = (1.0 - 0.7 * smoothstep(0.7, 1.0, length(mv.xyz) / uReach)) * clamp(uMarkerScale / 0.45, 0.3, 1.0);
     // A dark rim only when the dot is big enough to carry one: from afar thousands of rimmed dots
     // along a route read as a thick black line (G3).
     vRim = s >= 5.0 ? 1.0 : 0.0;
@@ -283,40 +324,48 @@ export const markerVertex = /* glsl */ `
 /**
  * As a star: a core that burns white, a glow in its colour and the four rays of a lens, which tell it from the systems
  * round it. Laid over what is there, never added to it: thousands on one spot stay their colour instead of burning to
- * white. From further out the glow goes, or they run together.
+ * white. From further out the rays go and the glow draws in, or they run together; a point of light is left, no disc.
  */
 export const markerFragment = /* glsl */ `
   in vec3 vColor;
   in float vRim;
   flat in vec2 vStar;
+  flat in float vThere;
+  flat in float vShade;
   out vec4 outColor;
   void main() {
     vec2 c = gl_PointCoord - 0.5;
     float r = length(c);
     if (r > 0.5) discard;
     if (vStar.x > 0.0) {
-      vec2 p = c * vStar.x * vStar.y;
+      float near = vStar.y;
+      vec2 p = c * vStar.x * (1.5 + 1.7 * near);
       float at = length(p);
-      float near = (vStar.y - 1.0) / 2.2;
       float rim = (1.0 - 2.0 * r) * (1.0 - 2.0 * r);
       float wide = vStar.x * 0.3;
       float body = 1.0 - smoothstep(wide - 0.6, wide + 0.7, at);
       float hot = exp(-at * at / (wide * wide * 0.5)) * mix(0.35, 0.85, near);
       vec2 q = p * p * 1.3;
       float light = rim * 0.6 + (exp(-q.x) + exp(-q.y)) * (1.0 - 2.0 * r) * 0.75;
-      float lit = max(body, min(1.0, light) * near);
-      // Further out a dark edge in the glow's place keeps neighbours apart.
-      float a = max(lit, vRim * (1.0 - near) * 0.6 * (1.0 - smoothstep(0.36, 0.5, r)));
-      outColor = vec4(mix(vColor, vec3(1.0), hot) * lit / max(a, 1e-3), a);
+      float lit = max(body, min(1.0, light));
+      // The point of light: white in the middle, in its colour round that and gone before the sprite ends, over a faint
+      // shade that keeps it apart from a bright haze and from its neighbours (vShade: none from afar, where a trail of
+      // them lies on itself and would turn black).
+      float fall = 1.0 - 4.0 * r * r;
+      float core = min(1.0, 1.25 * exp(-at * at / max(1.0, vStar.x * vStar.x * 0.07)));
+      lit = mix(core, lit, near);
+      float a = max(lit, vShade * fall * (1.0 - near));
+      outColor = vec4(mix(vColor, vec3(1.0), mix(0.6 * core * core, hot, near)) * lit / max(a, 1e-3), a * vThere);
       return;
     }
     bool rim = vRim > 0.5 && r > 0.36;
-    outColor = vec4(rim ? vec3(0.02, 0.02, 0.04) : vColor, rim ? 0.85 : 1.0);
+    outColor = vec4(rim ? vec3(0.02, 0.02, 0.04) : vColor, (rim ? 0.85 : 1.0) * vThere);
   }
 `;
 
 /** GPU picking: each tile point writes (slot << 20 | vertex) as four bytes; 0 means nothing. */
 export const pickVertex = /* glsl */ `
+  ${reachCommon}
   uniform vec3 uCellMinLy;
   uniform float uTileStep;
   uniform float uSize;
@@ -337,8 +386,9 @@ export const pickVertex = /* glsl */ `
     vec3 g = uCellMinLy + (position + 32768.0) * uTileStep;
     vec4 mv = modelViewMatrix * vec4(g.x, g.y, -g.z, 1.0);
     gl_Position = projectionMatrix * mv;
-    // At least 7 px: a dot one pixel wide is not something a hand can hit.
+    // At least 7 px: a dot one pixel wide is not something a hand can hit. What has faded out is not there to hit.
     gl_PointSize = max(7.0, clamp(uSize * uViewH * 2.0 / -mv.z, 1.5, 9.0));
+    if (length(mv.xyz) > uReach * 0.95) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vId = (uSlot << 20u) | uint(gl_VertexID);
   }
 `;
@@ -371,18 +421,31 @@ export const cloudVertex = /* glsl */ `
   uniform float uOpacity;
   uniform float uDust;
   uniform float uFull;
+  uniform float uPart; // the sheet's pixels to one of the picture's (engineBackdrop.ts)
   out vec4 vTint;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
     float px = sizeSeed.x * uScale / max(1.0, -mv.z);
     // Past a few dozen pixels a sprite stops reading as cloud and starts reading as a blob: let it go.
-    float fade = 1.0 - smoothstep(min(36.0, uMaxPx * 0.3), min(110.0, uMaxPx), px);
+    float fade = 1.0 - smoothstep(min(36.0 * uPart, uMaxPx * 0.3), min(110.0 * uPart, uMaxPx), px);
     gl_PointSize = clamp(px, 1.0, uMaxPx);
     // A sprite smaller than a pixel still lights a whole one: keep its light, not its brightness.
     float sub = px < 1.0 ? px * px : 1.0;
     // The light is shared with the systems' (uOpacity); dust dims whatever is there, at full strength.
     vTint = vec4(tint.rgb, tint.a * fade * sub * (uDust > 0.5 ? min(1.0, uOpacity / uFull) : uOpacity));
+    // Nothing left of it: not drawn, rather than paid for by the pixel.
+    if (vTint.a <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  }
+`;
+
+/** The sheet of clouds over what is behind: its light as it is, its alpha what the dust lets through. */
+export const cloudSheetFragment = /* glsl */ `
+  uniform sampler2D tSheet;
+  in vec2 vUv;
+  out vec4 outColor;
+  void main() {
+    outColor = texture(tSheet, vUv);
   }
 `;
 

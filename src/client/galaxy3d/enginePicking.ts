@@ -6,11 +6,12 @@
 import * as THREE from "three";
 import { TILE_STEP_LY, cellMin } from "../../shared/galaxyGrid";
 import { distanceToOpen } from "./clusters";
-import { placeMarker } from "./engineMarkers";
+import { isCrowd, placeMarker } from "./engineMarkers";
 import { groupAt } from "./engineGroups";
 import { fetchNames } from "./engineLabels";
 import { raise, turn } from "./engineControls";
 import { PIN_HEAD_R, PIN_HEAD_UP, pinScale } from "./pointers";
+import { pointAt } from "./engineReach";
 import type { HoverInfo, MarkerItem, TileEntry } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
@@ -29,9 +30,12 @@ function markerAt(
   for (const [name, l] of layers) {
     let best = -1;
     let bestD = Infinity;
+    const farthest = isCrowd(name, l.look) ? eng.reach.uReach.value : Infinity;
     for (let i = 0; i < l.items.length; i++) {
       const m = l.items[i]!;
-      v.set(m.x, m.y, -m.z).project(eng.camera);
+      v.set(m.x, m.y, -m.z);
+      if (v.distanceTo(eng.camera.position) > farthest) continue;
+      v.project(eng.camera);
       if (v.z > 1 || v.z < -1) continue;
       const sx = ((v.x + 1) / 2) * w;
       const sy = ((1 - v.y) / 2) * h;
@@ -164,6 +168,8 @@ export function onPointerMove(eng: GalaxyEngine, ev: PointerEvent): void {
     raise(eng, dy * eng.camera.position.distanceTo(eng.controls.target) * 0.003);
     return;
   }
+  // A finger has no place over the map between two touches: the circle stays in the middle for it.
+  if (ev.pointerType !== "touch") pointAt(eng, ev.offsetX, ev.offsetY);
   if (ev.buttons) return;
   // The loop takes it on its next frame; whether anything is drawn is up to the hover (hoverAt).
   eng.hoverQueued = { x: ev.offsetX, y: ev.offsetY };

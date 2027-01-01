@@ -8,6 +8,7 @@ import { TILE_STEP_LY, cellMin } from "../../shared/galaxyGrid";
 import { formatCount } from "./clusters";
 import { NAMES_MAX, NAMES_RETRY_MS, SYSTEM_DISTANCE } from "./engineGl";
 import { pinAt } from "./engineMarkers";
+import { inReach } from "./engineReach";
 import { edgeArrow, PIN_PX, pinScale } from "./pointers";
 import type { EngineLabel } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
@@ -106,6 +107,7 @@ export function chooseSystemLabels(eng: GalaxyEngine): void {
       const sx = (e[0]! * x + e[4]! * y + e[8]! * z + e[12]!) / cw;
       const sy = (e[1]! * x + e[5]! * y + e[9]! * z + e[13]!) / cw;
       if (sx < -0.95 || sx > 0.95 || sy < -0.9 || sy > 0.9) continue;
+      if (!inReach(eng, ((sx + 1) / 2) * eng.host.clientWidth, ((1 - sy) / 2) * eng.host.clientHeight, cw)) continue;
       const value = tile.values[i]!;
       if (value < eng.pointUniforms.uMinValue.value) continue;
       // With a filter on, only what has the thing is named.
@@ -246,7 +248,7 @@ export function emitLabels(eng: GalaxyEngine): void {
       if (v.z > 1 || v.z < -1) continue;
       const sx = ((v.x + 1) / 2) * w;
       const sy = ((1 - v.y) / 2) * h;
-      if (onScreen(sx, sy)) {
+      if (onScreen(sx, sy) && inReach(eng, sx, sy, 0)) {
         out.push({
           id: `s${s.ordinal}`,
           kind: "system",

@@ -44,6 +44,7 @@ import { SystemMore } from "./galaxy3d/SystemMore";
 import { createHoverStore, HoverTip } from "./galaxy3d/hoverTip";
 import { selectionPanel } from "./galaxy3d/selectionPanel";
 import { ViewMenu } from "./galaxy3d/ViewMenu";
+import { DEFAULT_LEVEL, MAP_LEVELS } from "./galaxy3d/engineReach";
 import { TargetsMenu } from "./galaxy3d/TargetsMenu";
 import { LayersMenu } from "./galaxy3d/LayersMenu";
 import { StatusBar } from "./galaxy3d/StatusBar";
@@ -80,6 +81,7 @@ const isBaseLayers = (v: unknown): v is typeof BASE_LAYERS =>
 const isColour = (v: unknown): v is Colour => v === 0 || v === 1 || v === 2 || v === 3;
 /** The Brightness slider's range. */
 const isExposure = (v: unknown): v is number => typeof v === "number" && v >= 0.2 && v <= 4;
+const isMapLevel = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < MAP_LEVELS.length;
 const isWaitMinM = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
 /** Layers › Clouds (0 – 3) and Picture (0 – 2): shares of the Milky Way layers' usual strength. */
 const isCloudGain = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 3;
@@ -125,6 +127,7 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
   // (useKeptState: the selection, the open drawer, the search, the plans, the Codex region).
   const [colour, setColour] = usePersistedState<Colour>("galaxy.view.colourBy", firstColour, isColour);
   const [exposure, setExposure] = usePersistedState("galaxy.view.exposure", 1.2, isExposure);
+  const [level, setLevel] = usePersistedState("galaxy.view.performance", DEFAULT_LEVEL, isMapLevel);
   const [layers, setLayers] = usePersistedState("galaxy.layer.base", BASE_LAYERS, isBaseLayers);
   const hoverStore = useMemo(createHoverStore, []);
   const [selection, setSelection] = useKeptState<Selection | null>("galaxy.selection", null);
@@ -360,6 +363,7 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
   useEngineSettings({
     engine,
     colour,
+    level,
     exposure,
     cloudGain,
     pictureGain,
@@ -506,6 +510,8 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
           setColour={setColour}
           exposure={exposure}
           setExposure={setExposure}
+          level={level}
+          setLevel={setLevel}
         />
       ) : null}
 

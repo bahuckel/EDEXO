@@ -2,7 +2,7 @@
 
 exports[`the format constant > covers every key the store serializes 1`] = `
 {
-  "format": 61,
+  "format": 62,
   "keys": [
     "aboard",
     "achievementDone",

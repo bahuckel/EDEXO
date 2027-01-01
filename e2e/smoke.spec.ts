@@ -2678,6 +2678,32 @@ test.describe("touch", () => {
   The 3D galaxy map: the whole index loads, region names are placed, and moving close to Sol swaps the overview for
   precise tiles there.
 */
+test("galaxy 3D: View > Performance draws less of the galaxy from step to step, and stays as it was set", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/?screen=galaxy");
+  type G = { stats: () => { phase: string; drawn: number; tilesWanted: number }; lookAt: (x: number, y: number, z: number, d: number) => void };
+  const stats = () => page.evaluate(() => (window as unknown as { __galaxy?: G }).__galaxy?.stats());
+  const near = () => page.evaluate(() => (window as unknown as { __galaxy: G }).__galaxy.lookAt(0, 0, 0, 1500));
+  await expect.poll(async () => (await stats())?.phase, { timeout: 60_000 }).toBe("ready");
+  await near();
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const slider = page.getByRole("slider", { name: "Performance" });
+  await expect(slider).toHaveAttribute("aria-valuetext", "High");
+  await slider.press("End");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Ultra");
+  await expect.poll(async () => (await stats())!.drawn, { timeout: 15_000 }).toBeGreaterThan(0);
+  await page.waitForTimeout(1_000);
+  const ultra = await stats();
+  await slider.press("Home");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Low");
+  await expect.poll(async () => (await stats())!.drawn, { timeout: 15_000 }).toBeLessThan(ultra!.drawn);
+  await page.reload();
+  await expect.poll(async () => (await stats())?.phase, { timeout: 60_000 }).toBe("ready");
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await expect(slider).toHaveAttribute("aria-valuetext", "Low");
+  expect(errors).toEqual([]);
+});
+
 test("galaxy 3D: loads every system, names the regions, fetches close-up tiles near Sol", async ({ page }) => {
   const errors = watchErrors(page);
   // Drawn in software (playwright.config.ts) the map thins itself out (galaxy3d/capabilities.ts). Told of a graphics card

@@ -14,10 +14,14 @@ import { projectGroups, updateGroups } from "./engineGroups";
 import { chooseSystemLabels, emitLabels } from "./engineLabels";
 import { hoverAt } from "./enginePicking";
 import { starView } from "./engineStars";
+import { drawClouds } from "./engineBackdrop";
+import { chooseDrawn } from "./engineReach";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
 /** How long the systems and the Milky Way take to fade in once they arrive. */
 const FADE_IN_MS = 900;
+/** From about here the whole disc is in the picture. */
+const FROM_OUTSIDE_LY = 70_000;
 
 /** The pass that tone-maps the systems' half-float buffer and adds it on top (constructor). */
 export function makeComposite(accum: THREE.WebGLRenderTarget): {
@@ -128,6 +132,12 @@ export function loop(eng: GalaxyEngine): void {
   if (due || markerMoved) eng.renderFrame();
 }
 
+/** A marker's size from `d` ly away: whole close in, under half from where the disc fills the picture, then less still. */
+export function markerScale(d: number): number {
+  const far = THREE.MathUtils.smoothstep(Math.log(d), Math.log(2_000), Math.log(30_000));
+  return (1 - 0.55 * far) * Math.min(1, Math.sqrt(110_000 / d));
+}
+
 /**
  * How bright one system is, from how far away the camera is. From afar thousands of systems land on
  * one pixel and a fixed brightness burns the Bubble and the core to white (G0, and the first G1
@@ -139,10 +149,12 @@ function autoExpose(eng: GalaxyEngine): void {
   const now = performance.now();
   const pointsIn = fadeIn(eng.pointsFrom, now);
   const backdropIn = fadeIn(eng.backdropFrom, now);
+  // From here on the galaxy only gets smaller: as many more systems on a pixel, each with as much less light.
+  const shrinks = Math.min(1, Math.pow(FROM_OUTSIDE_LY / d, 1.45));
   eng.pointUniforms.uIntensity.value =
-    Math.min(0.8, 0.035 * Math.pow(110_000 / d, 0.55) * eng.floorBoost) * pointsIn;
+    Math.min(0.8, 0.035 * Math.pow(110_000 / d, 0.55) * eng.floorBoost) * shrinks * pointsIn;
   starView(eng, d);
-  eng.markerScale.value = d > 30_000 ? 0.45 : d > 8_000 ? 0.7 : 1;
+  eng.markerScale.value = markerScale(d);
   if (eng.photo) {
     const m = eng.photo.material as THREE.MeshBasicMaterial;
     // Under the clouds it is a base, not the picture: faint, and gone close in like before.
@@ -153,10 +165,6 @@ function autoExpose(eng: GalaxyEngine): void {
       eng.pictureGain;
   }
   if (eng.clouds.length) {
-    // Pixels per light year at unit distance, so a sprite is as big on screen as it is in space.
-    const h = eng.renderer.getDrawingBufferSize(eng.tmpSize).y;
-    eng.cloudUniforms.uScale.value = h / (2 * Math.tan(((eng.camera.fov / 2) * Math.PI) / 180));
-    eng.cloudUniforms.uMaxPx.value = Math.min(eng.maxPointPx, Math.max(96, h * 0.35));
     // Close in the clouds thin out to a haze: the systems are what matters there.
     // Half strength under the systems' own light, as the flat picture was. Past 100 % the light grows and the
     // dust stays at full strength (cloudVertex caps it at uFull).
@@ -184,7 +192,10 @@ export function renderFrame(eng: GalaxyEngine): void {
   const t0 = performance.now();
   const r = eng.renderer;
   autoExpose(eng);
+  chooseDrawn(eng);
+  drawClouds(eng);
   r.setRenderTarget(null);
+  r.setClearColor(0x05040a, 1);
   r.clear();
   r.render(eng.backdrop, eng.camera);
   r.setRenderTarget(eng.accum);

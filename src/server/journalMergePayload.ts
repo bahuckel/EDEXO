@@ -164,8 +164,9 @@ export type SoldTally = { credits: number; items: number; sales: number; lastAt:
   60: `shipDamage.hangars` and `shipId` — the vehicles each ship carries, from their launches and purchases (a full
       re-read finds those of the ships not flown now).
   61: `engineering` forgets a ship traded in for a new one, and moves what is stored on a carrier when that jumps.
+  62: `shipDamage.vehicles` and `hangars`: an SRV or a Nomad is whole again once it was in the bay.
 */
-export const JOURNAL_MERGE_CACHE_FORMAT = 61;
+export const JOURNAL_MERGE_CACHE_FORMAT = 62;
 
 /**
  * The oldest format a start still opens, to show the app at once while the journals are read again beside it

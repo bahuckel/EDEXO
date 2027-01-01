@@ -19,6 +19,8 @@ import { setPointAttributes } from "./pointAttributes";
 import { makeCellMask } from "./engineGl";
 import { fillMatch, refreshFilter } from "./engineFilter";
 import { setStars } from "./engineStars";
+import { CLOSE_UP, drawRuns, look, overviewOrdinal, seen } from "./engineReach";
+import { arrange } from "./starOrder";
 import type { TileEntry } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
@@ -34,11 +36,15 @@ export async function load(eng: GalaxyEngine): Promise<void> {
       fetchBinary(eng, `/api/galaxy/cells`),
     ]);
     if (eng.disposed) return;
-    addOverview(eng, readOverview(pts));
+    const o = readOverview(pts);
+    const list = readCells(cells);
+    const order = await arrange(o, list.bounds);
+    if (eng.disposed) return;
+    eng.cells = list;
+    eng.order = order;
+    eng.mask = makeCellMask(list.bounds);
+    addOverview(eng, o);
     refreshFilter(eng);
-    eng.cells = readCells(cells);
-    eng.mask = makeCellMask(eng.cells.bounds);
-    bindMask(eng);
     eng.pointsFrom = performance.now();
     eng.stats.phase = "ready";
     updateLod(eng);
@@ -75,39 +81,37 @@ function pointMaterial(
 }
 
 function addOverview(eng: GalaxyEngine, o: OverviewPoints): void {
+  eng.stats.stride = o.stride;
   const geo = new THREE.BufferGeometry();
   setPointAttributes(geo, o);
   eng.overviewMatch = new Uint8Array(o.count);
-  fillMatch(eng, eng.overviewMatch, (k) => k * o.stride);
+  const ordinal = overviewOrdinal(eng);
+  fillMatch(eng, eng.overviewMatch, ordinal);
   // A plain BufferAttribute keeps this very array (as setPointAttributes does), so setFilter's
   // writes reach the GPU: with the copy, the first filter's marks stayed on screen for good (owner, 2026-10-04).
   geo.setAttribute("aMatch", new THREE.BufferAttribute(eng.overviewMatch, 1));
-  setStars(eng, geo, o.count, (k) => k * o.stride);
+  setStars(eng, geo, o.count, ordinal);
+  const b = eng.cells!.bounds;
   eng.overviewMaterial = pointMaterial(eng, overviewVertex, {
     uMin: { value: new THREE.Vector3(...o.min) },
     uStep: { value: new THREE.Vector3(...o.step) },
-    uMask: { value: null },
-    uMaskOn: { value: 0 },
+    uMask: { value: eng.mask },
+    uMaskOn: { value: 1 },
+    uSample: { value: 1 },
+    uApart: { value: 0 },
     uGridOrigin: { value: new THREE.Vector3(TILE_ORIGIN.x, TILE_ORIGIN.y, TILE_ORIGIN.z) },
     uCellSize: { value: TILE_SIZE_LY },
-    uCellMin: { value: new THREE.Vector3() },
-    uCellDims: { value: new THREE.Vector3(1, 1, 1) },
+    uCellMin: { value: new THREE.Vector3(b.min.cx, b.min.cy, b.min.cz) },
+    uCellDims: { value: new THREE.Vector3(b.dims.x, b.dims.y, b.dims.z) },
   });
+  // None of them by three: the runs chosen for this frame follow while all they take is still bound.
+  geo.setDrawRange(0, 0);
   eng.overview = new THREE.Points(geo, eng.overviewMaterial);
   eng.overview.frustumCulled = false; // quantised positions: three's bounding sphere would be wrong
+  eng.overview.onAfterRender = () => drawRuns(eng);
   eng.points.add(eng.overview);
   eng.stats.overviewPoints = o.count;
-  eng.stats.stride = o.stride;
   eng.overviewValues = o.values;
-}
-
-function bindMask(eng: GalaxyEngine): void {
-  if (!eng.overviewMaterial || !eng.mask || !eng.cells) return;
-  const u = eng.overviewMaterial.uniforms;
-  const b = eng.cells.bounds;
-  u.uMask!.value = eng.mask;
-  u.uCellMin!.value.set(b.min.cx, b.min.cy, b.min.cz);
-  u.uCellDims!.value.set(b.dims.x, b.dims.y, b.dims.z);
 }
 
 /** Which cells should be loaded now: the ones nearest the target, while the camera is close. */
@@ -125,6 +129,9 @@ export function updateLod(eng: GalaxyEngine): void {
     const gy = t.y;
     const gz = -t.z;
     const radius = Math.min(12_000, Math.max(1_600, dist * 1.4));
+    // Only what the camera's cone holds; on Ultra all round, ready for the next turn of the camera.
+    look(eng);
+    const everywhere = eng.level.reach === Infinity;
     const near: { key: string; cell: CellCoord; d: number; systems: number }[] = [];
     for (const c of eng.cells.cells) {
       const m = cellMin(c);
@@ -132,13 +139,15 @@ export function updateLod(eng: GalaxyEngine): void {
       const dy = m.y + TILE_SIZE_LY / 2 - gy;
       const dz = m.z + TILE_SIZE_LY / 2 - gz;
       const d = Math.sqrt(dx * dx + dy * dy * 4 + dz * dz);
-      if (d < radius + TILE_SIZE_LY) near.push({ key: cellKey(c), cell: c, d, systems: c.systems });
+      if (d >= radius + TILE_SIZE_LY) continue;
+      if (everywhere || seen(eng, dx + gx, dy + gy, -(dz + gz))) near.push({ key: cellKey(c), cell: c, d, systems: c.systems });
     }
     near.sort((a, b) => a.d - b.d);
     const pick: typeof near = [];
-    let budget = eng.pointBudget;
+    let budget = Math.min(eng.pointBudget, eng.level.closeUp);
+    const most = Math.min(eng.maxWanted, eng.level.cells);
     for (const n of near) {
-      if (pick.length >= eng.maxWanted || n.systems > budget) break;
+      if (pick.length >= most || n.systems > budget) break;
       budget -= n.systems;
       pick.push(n);
     }
@@ -259,6 +268,7 @@ function addTile(eng: GalaxyEngine, t: Tile): void {
       new THREE.Vector3(m.x, m.y, -(m.z + 65_536 * TILE_STEP_LY)),
       new THREE.Vector3(m.x + 65_536 * TILE_STEP_LY, m.y + 65_536 * TILE_STEP_LY, -m.z),
     ),
+    middle: [m.x + TILE_SIZE_LY / 2, m.y + TILE_SIZE_LY / 2, -(m.z + TILE_SIZE_LY / 2)],
   };
   eng.tiles.set(key, e);
   eng.slots.set(slot, e);
@@ -285,22 +295,21 @@ function applyTiles(eng: GalaxyEngine): void {
     pts += e.count;
     if (mask && b) {
       const t = maskTexel(b, e.cell);
-      if (t) (mask.image.data as Uint8Array)[t.v * b.dims.x + t.u] = 255;
+      if (t) (mask.image.data as Uint8Array)[t.v * b.dims.x + t.u] = CLOSE_UP;
     }
   }
-  if (mask) mask.needsUpdate = true;
-  if (eng.overviewMaterial) eng.overviewMaterial.uniforms.uMaskOn!.value = loaded ? 1 : 0;
   eng.stats.tilesLoaded = loaded;
   eng.stats.tilePoints = pts;
 }
 
 function evict(eng: GalaxyEngine): void {
-  if (eng.tiles.size <= eng.maxTiles) return;
+  const keep = Math.min(eng.maxTiles, eng.level.kept);
+  if (eng.tiles.size <= keep) return;
   const want = new Set(eng.wanted);
   const old = [...eng.tiles.values()]
     .filter((e) => !want.has(e.key))
     .sort((a, b) => a.lastUsed - b.lastUsed);
-  for (const e of old.slice(0, eng.tiles.size - eng.maxTiles)) {
+  for (const e of old.slice(0, eng.tiles.size - keep)) {
     eng.points.remove(e.points);
     eng.pickScene.remove(e.pick);
     e.points.geometry.dispose();

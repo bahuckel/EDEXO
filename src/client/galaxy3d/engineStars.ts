@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { STAR_LOOKS } from "@shared/starLook";
 import { cellKey, TILE_ORIGIN, TILE_SIZE_LY } from "../../shared/galaxyGrid";
 import { readStarClasses } from "./galaxyBinary";
+import { drawApart } from "./engineFilter";
+import { overviewOrdinal } from "./engineReach";
 import type { Colour } from "./mapConstants";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
@@ -106,7 +108,10 @@ async function loadStars(eng: GalaxyEngine): Promise<void> {
 /** Every drawn system's star; a tile that arrives later brings its own (addTile). */
 function markStars(eng: GalaxyEngine): void {
   const o = eng.overview;
-  if (o) setStars(eng, o.geometry, o.geometry.getAttribute("position").count, (k) => k * eng.stats.stride);
+  if (o) {
+    setStars(eng, o.geometry, o.geometry.getAttribute("position").count, overviewOrdinal(eng));
+    drawApart(eng);
+  }
   for (const t of eng.tiles.values()) setStars(eng, t.points.geometry, t.count, (i) => t.ordinals[i]!);
 }
 
@@ -122,9 +127,7 @@ export function setStars(
 ): void {
   const classes = eng.starClasses;
   if (!classes) return;
-  // The full overview is in the file's own order: the answer itself, not a copy of its 5.4 MB.
-  const whole = ordinalOf(1) === 1 && count === classes.length;
-  const own = whole ? classes : new Uint8Array(count);
-  if (!whole) for (let i = 0; i < count; i++) own[i] = classes[ordinalOf(i)] ?? 0;
+  const own = new Uint8Array(count);
+  for (let i = 0; i < count; i++) own[i] = classes[ordinalOf(i)] ?? 0;
   geo.setAttribute("aStar", new THREE.BufferAttribute(own, 1));
 }

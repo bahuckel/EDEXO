@@ -101,6 +101,8 @@ export const G3D_HELP: Record<G3dTabKey, string[]> = {
     "Follow my ship keeps the camera on you: each jump moves it with you, at the distance you were looking from.",
     "Colour by Star draws each system as its main star: blue and white ones hot and bright, yellow like the Sun, orange and red ones cool, brown dwarfs dim. Giants are bigger, a neutron star has its two jets, a black hole a ring of light round nothing, and grey is a star nobody has recorded.",
     "Colour by Evidence shows how sure each record is — mapped with a DSS, codex logged, or signals only. Species count and Value show how rich a system is.",
+    "Performance sets how much of the galaxy the map draws, and what is drawn can be clicked. Low draws the systems in a circle round your pointer, Medium a bigger circle, High the whole picture to about three times the distance of what you look at, Ultra the entire Milky Way. Nothing beside or behind the camera is drawn on any of them. Seen from far out every level shows the whole galaxy, the lower ones with fewer of its stars.",
+    "Your own systems, routes, pins, search hits and what a filter finds are always drawn in full. Turn it down if the map is slow or your graphics card gets loud.",
     "With the mouse: left drag pans, right drag tilts and turns, the wheel zooms. Click a ring to open a group, a dot to open a system.",
   ],
   layers: [

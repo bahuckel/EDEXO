@@ -24,6 +24,7 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import type { RegionOutlines } from "../../shared/regionBorders";
 import type { CellList } from "./galaxyBinary";
 import type { Colour } from "./mapConstants";
+import type { StarOrder } from "./starOrder";
 import { CLOUDS_OVER_PLANE, CORE, makeRenderTarget, TOP_HEIGHT } from "./engineGl";
 import * as engineBackdrop from "./engineBackdrop";
 import * as engineControls from "./engineControls";
@@ -33,6 +34,7 @@ import * as engineFilter from "./engineFilter";
 import * as engineFrame from "./engineFrame";
 import * as engineMarkers from "./engineMarkers";
 import * as enginePicking from "./enginePicking";
+import * as engineReach from "./engineReach";
 import * as engineStars from "./engineStars";
 import { NeonLayer, type NeonLine } from "./neonLines";
 import { makeChosenMark, makeShipMark, type Mark } from "./pointers";
@@ -55,7 +57,7 @@ import type {
 
   The method groups live in engine*.ts since the 1.4.4 class refactor: engineData (the overview and the close-up
   tiles), engineFilter (the value floor and the Filter drawer), engineBackdrop (clouds, picture, outlines),
-  engineStars (Colour by: Star), engineMarkers (rings, marker layers, lines), engineControls (views, glides, Elite
+  engineStars (Colour by: Star), engineReach (Performance: what of it all is drawn), engineMarkers (rings, marker layers, lines), engineControls (views, glides, Elite
   keys), engineGroups (the rings of the grid), enginePicking (the mouse), engineLabels (names), engineFrame (the frame
   loop) and engineDebug (test handles, the benchmark, dispose). Each takes the engine; the class keeps the state and a one-line method of each
   public name, so no caller changed. The fields those modules read are not `private` for that reason.
@@ -111,7 +113,19 @@ export class GalaxyEngine {
     uFilter: { value: 0 },
     uMatchBoost: { value: 1 },
     ...engineStars.starUniforms(),
+    ...engineReach.reachUniforms(),
   };
+  /** View > Performance (engineReach.ts), its uniforms, what the camera sees through them, and the pointer (-1 to 1). */
+  level = engineReach.MAP_LEVELS[engineReach.DEFAULT_LEVEL]!;
+  readonly reach = { uReach: this.pointUniforms.uReach, uCircle: this.pointUniforms.uCircle };
+  readonly sight = new THREE.Frustum();
+  pointer = { x: 0, y: 0 };
+  /** The overview's order on the card, and per frame how many of each cell are wanted and the runs drawn. */
+  order: StarOrder | null = null;
+  want: Float32Array | null = null;
+  runs: { first: Int32Array; count: Int32Array; n: number } | null = null;
+  /** What passes the filter or the value floor, each of them, where that is a few (engineFilter.ts). */
+  apart: THREE.Points | null = null;
   /** What the View menu asked for; uMode is what is drawn (engineStars.ts). */
   colourMode: Colour = 0;
   /** Each system's main star by bio-index ordinal, once "Colour by: Star" has asked for them. */
@@ -126,6 +140,7 @@ export class GalaxyEngine {
     uViewH: { value: 800 },
     uMinValue: this.pointUniforms.uMinValue,
     uFilter: this.pointUniforms.uFilter,
+    ...this.reach,
   };
   /**
    * The Filter drawer (owner, 2026-10-04): bits over bio-index ordinals, the systems that have what was
@@ -159,12 +174,14 @@ export class GalaxyEngine {
   photo: THREE.Mesh | null = null;
   /** The Milky Way as clouds in 3D (setClouds): the light, then the dust over it. */
   clouds: THREE.Points[] = [];
+  readonly cloudSheet = engineBackdrop.makeCloudSheet();
   readonly cloudUniforms = {
     uScale: { value: 1 },
     uMaxPx: { value: 256 },
     uOpacity: { value: 1 },
     /** The light's opacity from afar: the dust dims at full strength whatever share the light has. */
     uFull: { value: CLOUDS_OVER_PLANE },
+    uPart: { value: 1 },
   };
   borders: THREE.LineSegments | null = null;
   /**
@@ -257,6 +274,7 @@ export class GalaxyEngine {
     tilePoints: 0,
     frames: 0,
     lastFrameMs: 0,
+    drawn: 0,
     distanceLy: 0,
     tiltDeg: 0,
     level: 0,
@@ -266,9 +284,9 @@ export class GalaxyEngine {
   readonly api: string;
   /** Close-up switches on inside this camera distance. */
   readonly fineDistance: number;
+  /** Most close-up cells and systems whatever the level: software rendering pays per point (G1: 921 k near Sol, 131 ms). */
   readonly maxTiles: number;
   readonly maxWanted: number;
-  /** Most close-up systems drawn at once: software rendering pays per point (G1: 921 k near Sol, 131 ms). */
   readonly pointBudget: number;
 
   constructor(
@@ -381,7 +399,6 @@ export class GalaxyEngine {
     if (which === "photo") {
       this.photoOn = on;
       if (this.photo) this.photo.visible = on;
-      for (const c of this.clouds) c.visible = on;
     }
     if (which === "borders") {
       this.bordersOn = on;
@@ -411,6 +428,11 @@ export class GalaxyEngine {
    */
   setFilter(bits: Uint8Array | null, hide: boolean, matched: number): void {
     engineFilter.setFilter(this, bits, hide, matched);
+  }
+
+  /** View > Performance: 0 (Low) to 3 (Ultra). */
+  setPerformance(level: number): void {
+    engineReach.setPerformance(this, level);
   }
 
   setColourMode(mode: Colour): void {
@@ -588,6 +610,7 @@ export class GalaxyEngine {
   };
   onContextRestored = (): void => {
     this.sizedFor = ""; // a new context: its buffers are made afresh
+    this.cloudSheet.drawnFor = "";
     this.resize();
     this.invalidate();
   };
@@ -640,7 +663,7 @@ export class GalaxyEngine {
   */
   private publishedSig = "";
   publish(): void {
-    const { frames: _f, lastFrameMs: _ms, ...shown } = this.stats;
+    const { frames: _f, lastFrameMs: _ms, drawn: _d, ...shown } = this.stats;
     const sig = JSON.stringify(shown);
     if (sig === this.publishedSig) return;
     this.publishedSig = sig;

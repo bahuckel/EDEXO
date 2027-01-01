@@ -4,10 +4,72 @@
 */
 import * as THREE from "three";
 import type { RegionOutlines } from "../../shared/regionBorders";
-import { cloudFragment, cloudVertex } from "./shaders";
+import { cloudFragment, cloudSheetFragment, cloudVertex, compositeVertex } from "./shaders";
 import { accentColour, makePicturePlane, pictureCopy } from "./engineGl";
 import { removeOverlay } from "./engineOverlays";
 import type { GalaxyEngine } from "./GalaxyEngine";
+
+/**
+ * The clouds are drawn on a sheet of their own, smaller than the picture on most levels of View > Performance, and laid
+ * over it in one go. They are wide and soft, so nobody sees the size, and they cost more than all the systems did. The
+ * sheet stays as it is until the camera moves or the clouds change: a pointer over the map draws none of them.
+ */
+export interface CloudSheet {
+  scene: THREE.Scene;
+  target: THREE.WebGLRenderTarget;
+  over: THREE.Mesh;
+  /** What the sheet shows: the camera, the strength and the size it was drawn for. */
+  drawnFor: string;
+}
+
+export function makeCloudSheet(): CloudSheet {
+  const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, magFilter: THREE.LinearFilter });
+  const over = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: compositeVertex,
+      fragmentShader: cloudSheetFragment,
+      uniforms: { tSheet: { value: target.texture } },
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.SrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  over.frustumCulled = false;
+  over.renderOrder = -1; // after the picture's plane, before the outlines
+  return { scene: new THREE.Scene(), target, over, drawnFor: "" };
+}
+
+/** Draws the sheet anew if it would come out different. */
+export function drawClouds(eng: GalaxyEngine): void {
+  const s = eng.cloudSheet;
+  const u = eng.cloudUniforms;
+  s.over.visible = eng.clouds.length > 0 && eng.photoOn && u.uOpacity.value > 0;
+  if (!s.over.visible) return;
+  const r = eng.renderer;
+  const size = r.getDrawingBufferSize(eng.tmpSize);
+  const w = Math.max(1, Math.round(size.x * eng.level.clouds));
+  const h = Math.max(1, Math.round(size.y * eng.level.clouds));
+  eng.camera.updateMatrixWorld();
+  const key = [w, h, u.uOpacity.value, ...eng.camera.matrixWorld.elements, ...eng.camera.projectionMatrix.elements].join();
+  if (key === s.drawnFor) return;
+  s.drawnFor = key;
+  s.target.setSize(w, h);
+  u.uPart.value = h / size.y;
+  // Pixels per light year at unit distance, so a sprite is as big on screen as it is in space.
+  u.uScale.value = h / (2 * Math.tan(((eng.camera.fov / 2) * Math.PI) / 180));
+  u.uMaxPx.value = Math.min(eng.maxPointPx, Math.max(96 * u.uPart.value, h * 0.35));
+  r.setRenderTarget(s.target);
+  r.setClearColor(0x000000, 1);
+  r.clear();
+  r.render(s.scene, eng.camera);
+}
 
 /** GalaxyEngine.setClouds: the Milky Way's light and dust sprites, placed by the picture's rectangle. */
 export function setClouds(
@@ -16,8 +78,11 @@ export function setClouds(
   rect: { x0: number; x1: number; zBottom: number; zTop: number; width: number; height: number },
   stride: number,
 ): void {
-  for (const c of eng.clouds) removeOverlay(eng.backdrop, c);
+  const sheet = eng.cloudSheet;
+  for (const c of eng.clouds) removeOverlay(sheet.scene, c);
   eng.clouds = [];
+  sheet.drawnFor = "";
+  eng.backdrop.add(sheet.over);
   const n = Math.floor(sprites.length / stride);
   // Where the light ends and the dust begins: dust sprites carry an opacity under 1 and a fixed colour.
   let split = n;
@@ -59,16 +124,20 @@ export function setClouds(
       vertexShader: cloudVertex,
       fragmentShader: cloudFragment,
       uniforms: { ...eng.cloudUniforms, uDust: { value: dust ? 1 : 0 } },
-      blending: dust ? THREE.NormalBlending : THREE.AdditiveBlending,
+      // The light adds up; the dust dims it, and in the sheet's alpha what is behind the sheet.
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: dust ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: dust ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor,
       transparent: true,
       depthTest: false,
       depthWrite: false,
     });
     const pts = new THREE.Points(geo, mat);
     pts.frustumCulled = false;
-    pts.renderOrder = dust ? -1 : -2;
-    pts.visible = eng.photoOn;
-    eng.backdrop.add(pts);
+    pts.renderOrder = dust ? 1 : 0;
+    sheet.scene.add(pts);
     eng.clouds.push(pts);
   };
   build(0, split, false);

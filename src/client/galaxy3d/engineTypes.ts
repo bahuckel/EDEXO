@@ -22,6 +22,8 @@ export interface EngineStats {
   tiltDeg: number;
   level: ClusterLevel;
   groups: number;
+  /** Systems of the overview drawn in the last frame. */
+  drawn: number;
   /** The main stars "Colour by: Star" draws: not asked for, on their way, here, or not in this index. */
   stars: "off" | "loading" | "ready" | "missing";
 }
@@ -136,8 +138,9 @@ export interface TileEntry {
   match: Uint8Array;
   groups320: Cluster[];
   groups80: Cluster[];
-  /** The tile's room in three's space (z flipped), for the picking pass to skip tiles off the cursor. */
+  /** The tile's room in three's space (z flipped), for the picking pass to skip tiles off the cursor; and its middle. */
   box: THREE.Box3;
+  middle: [number, number, number];
 }
 
 export interface ShownGroup extends Cluster {

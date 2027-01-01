@@ -7,6 +7,7 @@ import { Tooltip } from "../ui/Tooltip";
 import { G3D_HELP, MenuHead, MenuRow, MenuToggle } from "./G3dMenu";
 import { useInTab } from "../tabs/TabHost";
 import type { Colour } from "./mapConstants";
+import { MAP_LEVELS } from "./engineReach";
 
 const colours: [Colour, string][] = [
   [3, "Star"],
@@ -28,6 +29,8 @@ export function ViewMenu({
   setColour,
   exposure,
   setExposure,
+  level,
+  setLevel,
 }: {
   view: (k: "top" | "tilted" | "core" | "sol") => void;
   route: GalaxyRouteDTO | null;
@@ -41,6 +44,8 @@ export function ViewMenu({
   setColour: (c: Colour) => void;
   exposure: number;
   setExposure: (v: number) => void;
+  level: number;
+  setLevel: (v: number) => void;
 }) {
   const inTab = useInTab() != null;
   return (
@@ -119,6 +124,23 @@ export function ViewMenu({
           aria-label="Brightness"
           onChange={(ev) => setExposure(Number(ev.target.value))}
         />
+      </MenuRow>
+      <MenuRow
+        label="Performance"
+        hint="How much of the galaxy is drawn and can be clicked. Low: a circle round your pointer. Medium: a bigger one. High: the whole picture, about three times as far as what you look at. Ultra: the entire Milky Way."
+      >
+        <input
+          type="range"
+          className="g3d-row__range"
+          min={0}
+          max={MAP_LEVELS.length - 1}
+          step={1}
+          value={level}
+          aria-label="Performance"
+          aria-valuetext={MAP_LEVELS[level]!.name}
+          onChange={(ev) => setLevel(Number(ev.target.value))}
+        />
+        <span className="g3d-slider-val">{MAP_LEVELS[level]!.name}</span>
       </MenuRow>
       <MenuRow
         label="Classic map"

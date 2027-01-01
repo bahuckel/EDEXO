@@ -151,6 +151,7 @@ export function useFilterAnswer({
 export function useEngineSettings({
   engine,
   colour,
+  level,
   exposure,
   cloudGain,
   pictureGain,
@@ -162,6 +163,7 @@ export function useEngineSettings({
 }: {
   engine: EngineRef;
   colour: Colour;
+  level: number;
   exposure: number;
   cloudGain: number;
   pictureGain: number;
@@ -171,6 +173,7 @@ export function useEngineSettings({
   selection: Selection | null;
   panelOpen: RefObject<boolean>;
 }): void {
+  useEffect(() => engine.current?.setPerformance(level), [level, engine]);
   useEffect(() => engine.current?.setColourMode(colour), [colour, engine]);
   useEffect(() => engine.current?.setExposure(exposure), [exposure, engine]);
   useEffect(() => engine.current?.setMilkyWay(cloudGain, pictureGain), [cloudGain, pictureGain, engine]);

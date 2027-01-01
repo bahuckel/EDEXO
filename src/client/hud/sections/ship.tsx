@@ -237,9 +237,9 @@ function InVehicle({ s, v }: { s: ShipDamageState; v: ShipVehicle }) {
         <VehicleRow key={x.key} v={x} />
       ))}
       <p className="hud-note hud-explain">
-        {v.hull != null
+        {v.hull != null && v.hull < 1
           ? `Its hull as of its last hit, ${ago(v.hullAt)}.`
-          : v.hullAt
+          : v.hull == null && v.hullAt
             ? `Repaired since its last hit, ${ago(v.hullAt)}; the journal does not say how far.`
             : "No hit taken since it launched."}
       </p>
