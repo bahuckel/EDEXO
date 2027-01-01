@@ -1,6 +1,7 @@
 /*
-  The galaxy map's opening data kept on disk (1.4.4 §5a). The overview points (galaxyPoints.ts, 52 MB at stride 1)
-  and the cell list (galaxyTiles.ts, 0.3 MB) depend only on the bio index file and the species prices, yet every
+  The galaxy map's opening data kept on disk (1.4.4 §5a). The overview points (galaxyPoints.ts, 52 MB at stride 1),
+  the cell list (galaxyTiles.ts, 0.3 MB) and the main stars (galaxyStarClasses.ts, 5.4 MB) depend only on the bio index
+  file, the species prices and, for the stars, the traits file beside the index, yet every
   cold map open built them again: the 248 MB index read and indexed, a pass for the points, another for the tile
   index behind the cells — 0.67 s + 0.48 s on the built server before the map could draw, and again after every
   idle release (galaxyMemory.ts). Read back from here they take tens of milliseconds and no index.
@@ -18,12 +19,13 @@ import { resolveUserSettingsJsonPath } from "./paths.js";
 import { bioIndexPath } from "./bioIndex.js";
 import { galaxyPriceSignature } from "./galaxyValueSearch.js";
 import { CELLS_MAGIC, encodeCells, tileIndexAsync, peekTileIndex } from "./galaxyTiles.js";
+import { systemTraitsPath } from "./galaxyTraits.js";
 
 /** Bumped when the points or cells layout changes, so files of the old layout are never served. */
 const LAYOUT = 1;
 
-/** `points-<stride>` or `cells`. */
-export type MapCacheKind = `points-${number}` | "cells";
+/** `points-<stride>`, `cells` or `stars`. */
+export type MapCacheKind = `points-${number}` | "cells" | "stars";
 
 /** The folder of the galaxy's derived files kept on disk (this module's, and boxelIndexCache.ts's). */
 export function mapCacheDir(): string {
@@ -31,18 +33,22 @@ export function mapCacheDir(): string {
 }
 const cacheDir = mapCacheDir;
 
+const stamp = (file: string) => {
+  const { size, mtimeMs } = statSync(file);
+  return `${file}|${size}|${mtimeMs}`;
+};
+
 /** What a cached file must have been built from; null without an index file (nothing to build either). */
-export function mapCacheKey(): string | null {
-  const file = bioIndexPath();
-  let size: number;
-  let mtime: number;
+export function mapCacheKey(kind?: MapCacheKind): string | null {
+  let from: string;
   try {
-    ({ size, mtimeMs: mtime } = statSync(file));
+    from = stamp(bioIndexPath());
+    if (kind === "stars") from += `|${stamp(systemTraitsPath())}`;
   } catch {
     return null;
   }
   return createHash("sha1")
-    .update(`${LAYOUT}|${file}|${size}|${mtime}|${galaxyPriceSignature()}`)
+    .update(`${LAYOUT}|${from}|${galaxyPriceSignature()}`)
     .digest("hex")
     .slice(0, 16);
 }
@@ -65,7 +71,7 @@ export async function readMapCache(kind: MapCacheKind, key: string, magic: strin
  * replaced it mid-build must not get the old build filed under the new file's name.
  */
 export async function writeMapCache(kind: MapCacheKind, key: string, buf: Buffer): Promise<void> {
-  if (mapCacheKey() !== key) return;
+  if (mapCacheKey(kind) !== key) return;
   const dir = cacheDir();
   const to = fileOf(kind, key);
   const tmp = `${to}.tmp-${process.pid}`;

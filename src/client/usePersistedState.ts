@@ -20,6 +20,17 @@ export function rememberState(key: string, value: unknown): void {
   }
 }
 
+/** What the hook remembered under `key`, or null (nothing yet, or something that does not pass `valid`). */
+export function rememberedState<T>(key: string, valid: (v: unknown) => v is T): T | null {
+  try {
+    const raw = localStorage.getItem(PREFIX + key);
+    const parsed: unknown = raw == null ? null : JSON.parse(raw);
+    return valid(parsed) ? parsed : null;
+  } catch {
+    return null; // private window, blocked storage, bad JSON
+  }
+}
+
 export function usePersistedState<T>(
   key: string,
   initial: T | (() => T),
@@ -28,15 +39,8 @@ export function usePersistedState<T>(
   onLoad?: (v: T) => T,
 ): [T, Dispatch<SetStateAction<T>>] {
   const [value, setValue] = useState<T>(() => {
-    try {
-      const raw = localStorage.getItem(PREFIX + key);
-      if (raw != null) {
-        const parsed: unknown = JSON.parse(raw);
-        if (valid(parsed)) return onLoad ? onLoad(parsed) : parsed;
-      }
-    } catch {
-      /* private window, blocked storage, bad JSON: the default */
-    }
+    const kept = rememberedState(key, valid);
+    if (kept !== null) return onLoad ? onLoad(kept) : kept;
     return typeof initial === "function" ? (initial as () => T)() : initial;
   });
   useEffect(() => {

@@ -4,7 +4,8 @@
  *
  * Frame: (1) the backdrop — the Milky Way picture and region borders — straight to the screen; (2) every
  * system summed additively into a half-float buffer; (3) that buffer tone-mapped and added on top;
- * (4) the group rings and the hover / selection markers, crisp, on top of everything.
+ * (4) the routes as neon lines, drawn into a picture of their own first (neonLines.ts), the group rings, the pins and
+ * the hover / selection markers, crisp, on top of everything.
  *
  * Data: the overview (every system, ~1.5 ly precision, or every 16th in light mode) is loaded once.
  * Close in, the 1,280 ly cells around the camera's target are fetched as tiles (0.02 ly) and the
@@ -22,6 +23,7 @@ import * as THREE from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import type { RegionOutlines } from "../../shared/regionBorders";
 import type { CellList } from "./galaxyBinary";
+import type { Colour } from "./mapConstants";
 import { CLOUDS_OVER_PLANE, CORE, makeRenderTarget, TOP_HEIGHT } from "./engineGl";
 import * as engineBackdrop from "./engineBackdrop";
 import * as engineControls from "./engineControls";
@@ -31,12 +33,16 @@ import * as engineFilter from "./engineFilter";
 import * as engineFrame from "./engineFrame";
 import * as engineMarkers from "./engineMarkers";
 import * as enginePicking from "./enginePicking";
+import * as engineStars from "./engineStars";
+import { NeonLayer, type NeonLine } from "./neonLines";
+import { makeChosenMark } from "./pointers";
 import type {
   EngineOptions,
   EngineStats,
   HoverInfo,
   MarkerItem,
   MarkerLayer,
+  MarkerLook,
   Selection,
   ShownGroup,
   TileEntry,
@@ -49,9 +55,9 @@ import type {
 
   The method groups live in engine*.ts since the 1.4.4 class refactor: engineData (the overview and the close-up
   tiles), engineFilter (the value floor and the Filter drawer), engineBackdrop (clouds, picture, outlines),
-  engineMarkers (rings, marker layers, lines), engineControls (views, glides, Elite keys), engineGroups (the rings of
-  the grid), enginePicking (the mouse), engineLabels (names), engineFrame (the frame loop) and engineDebug (test
-  handles, the benchmark, dispose). Each takes the engine; the class keeps the state and a one-line method of each
+  engineStars (Colour by: Star), engineMarkers (rings, marker layers, lines), engineControls (views, glides, Elite
+  keys), engineGroups (the rings of the grid), enginePicking (the mouse), engineLabels (names), engineFrame (the frame
+  loop) and engineDebug (test handles, the benchmark, dispose). Each takes the engine; the class keeps the state and a one-line method of each
   public name, so no caller changed. The fields those modules read are not `private` for that reason.
 */
 export type {
@@ -104,7 +110,12 @@ export class GalaxyEngine {
     uMinSize: { value: 1.5 },
     uFilter: { value: 0 },
     uMatchBoost: { value: 1 },
+    ...engineStars.starUniforms(),
   };
+  /** What the View menu asked for; uMode is what is drawn (engineStars.ts). */
+  colourMode: Colour = 0;
+  /** Each system's main star by bio-index ordinal, once "Colour by: Star" has asked for them. */
+  starClasses: Uint8Array | null = null;
   /**
    * With a value floor the survivors are few, and at the brightness meant for millions they vanish
    * (≥100 M: 260 systems, invisible from afar). They get this much more light, and a bigger dot.
@@ -131,6 +142,8 @@ export class GalaxyEngine {
   overview: THREE.Points | null = null;
   overviewMaterial: THREE.ShaderMaterial | null = null;
   cells: CellList | null = null;
+  /** How many systems each cell holds, by its key (engineStars.ts). */
+  cellSystems: Map<string, number> | null = null;
   sectorNames: string[] | null = null;
   sectorNamesAsked = false;
   mask: THREE.DataTexture | null = null;
@@ -184,10 +197,14 @@ export class GalaxyEngine {
   settleAt = 1;
   lodDirty = true;
   readonly hoverMarker: THREE.Points;
-  private readonly selectMarker: THREE.Points;
+  /** The mark round the chosen system (pointers.ts), and its name once the page knows it. */
+  readonly chosenMark: ReturnType<typeof makeChosenMark>;
+  selectedName: string | null = null;
   hovered: HoverInfo | null = null;
   readonly markerLayers = new Map<string, MarkerLayer>();
-  routeLine: THREE.Line | null = null;
+  /** The routes, plans and paths, drawn as light (neonLines.ts), over the layers of dots and under a route's own stops. */
+  readonly neon = new NeonLayer(3.5);
+  routeLine: NeonLine | null = null;
   readonly shipMarker: THREE.Points;
   planeClickMode = false;
   selected: Selection | null = null;
@@ -242,6 +259,7 @@ export class GalaxyEngine {
     tiltDeg: 0,
     level: 0,
     groups: 0,
+    stars: "off",
   };
   readonly api: string;
   /** Close-up switches on inside this camera distance. */
@@ -271,6 +289,7 @@ export class GalaxyEngine {
       const range = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array | null;
       if (range && range[1]) this.maxPointPx = Math.min(512, range[1]);
     }
+    this.pointUniforms.uMaxStar.value = Math.min(this.maxPointPx, light ? 24 : 96);
     host.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.display = "block";
 
@@ -291,9 +310,9 @@ export class GalaxyEngine {
     this.composite = engineFrame.makeComposite(this.accum);
 
     this.hoverMarker = engineMarkers.makeMarker(this, 22, 0);
-    this.selectMarker = engineMarkers.makeMarker(this, 30, 1);
+    this.chosenMark = makeChosenMark(this.ringUniforms.uPixelRatio);
     this.shipMarker = engineMarkers.makeMarker(this, 26, 1);
-    this.overlay.add(this.hoverMarker, this.selectMarker, this.shipMarker);
+    this.overlay.add(this.hoverMarker, this.chosenMark, this.shipMarker, this.neon.layer);
 
     const el = this.renderer.domElement;
     el.addEventListener("pointerdown", this.onPointerDown);
@@ -392,10 +411,8 @@ export class GalaxyEngine {
     engineFilter.setFilter(this, bits, hide, matched);
   }
 
-  setColourMode(mode: 0 | 1 | 2): void {
-    this.pointUniforms.uMode.value = mode;
-    this.settleAt = performance.now(); // colouring by value ranks the rings by value
-    this.invalidate();
+  setColourMode(mode: Colour): void {
+    engineStars.setColourMode(this, mode);
   }
 
   /** Layers › Clouds (0 – 3) and Picture (0 – 2): shares of the Milky Way layers' usual strength (owner, 2026-11-23). */
@@ -435,8 +452,8 @@ export class GalaxyEngine {
   // ---------------------------------------------------------------------------------- marker layers
 
   /** Replace a layer's markers (G3: the commander's systems, codex dots). Empty removes it. */
-  setMarkers(layer: string, items: MarkerItem[], priority = 1): void {
-    engineMarkers.setMarkers(this, layer, items, priority);
+  setMarkers(layer: string, items: MarkerItem[], priority = 1, look: MarkerLook = "dot"): void {
+    engineMarkers.setMarkers(this, layer, items, priority, look);
   }
 
   hasMarkerLayer(layer: string): boolean {
@@ -446,6 +463,7 @@ export class GalaxyEngine {
   setMarkerLayerVisible(layer: string, on: boolean): void {
     const l = this.markerLayers.get(layer);
     if (l) l.points.visible = on;
+    if (l?.look === "pin") engineMarkers.placeChosen(this, this.selected);
     this.invalidate();
   }
 
@@ -459,7 +477,7 @@ export class GalaxyEngine {
   shipPos: { x: number; y: number; z: number } | null = null;
   routeSig = "";
 
-  planLine: THREE.Line | null = null;
+  planLine: NeonLine | null = null;
   planStops: { x: number; y: number; z: number; label: string }[] = [];
   badges: { x: number; y: number; z: number; text: string }[] = [];
 
@@ -469,6 +487,7 @@ export class GalaxyEngine {
    */
   setBadges(items: { x: number; y: number; z: number; text: string }[]): void {
     this.badges = items;
+    engineMarkers.placeChosen(this, this.selected);
     this.invalidate();
   }
 
@@ -482,14 +501,21 @@ export class GalaxyEngine {
     engineMarkers.setPlan(this, stops, from, loop);
   }
 
-  pathLines = new Map<string, THREE.Line>();
+  pathLines = new Map<string, NeonLine>();
 
   /**
-   * A named polyline in game coordinates (the expedition plan, plan 2.5): drawn like the plan line, in its
+   * A named route in game coordinates (the expedition plan, the neutron route): drawn like the plan line, in its
    * own colour, beside it rather than instead of it. Fewer than two points removes it.
    */
   setPathLine(name: string, pts: { x: number; y: number; z: number }[], colour: number): void {
     engineMarkers.setPathLine(this, name, pts, colour);
+  }
+
+  outlines = new Map<string, THREE.Line>();
+
+  /** A named thin line in game coordinates, for a shape rather than a way (a boxel's cube). */
+  setOutline(name: string, pts: { x: number; y: number; z: number }[], colour: number): void {
+    engineMarkers.setOutline(this, name, pts, colour);
   }
 
   circleSets = new Map<string, THREE.LineSegments>();
@@ -521,9 +547,21 @@ export class GalaxyEngine {
 
   select(sel: Selection | null): void {
     this.selected = sel;
-    engineMarkers.placeMarker(this.selectMarker, sel);
+    this.selectedName = null;
+    engineMarkers.placeChosen(this, sel);
     this.opts.onSelect?.(sel);
     this.invalidate();
+  }
+
+  /** The chosen system's name, written under its mark and on the arrow at the edge when it is out of view. */
+  setSelectedName(name: string | null): void {
+    this.selectedName = name;
+    this.invalidate();
+  }
+
+  /** Glide to the chosen system, as near as the camera is now. */
+  showSelected(): void {
+    if (this.selected) this.flyTo(this.selected, this.camera.position.distanceTo(this.controls.target));
   }
 
   // -------------------------------------------------------------------------------------- picking

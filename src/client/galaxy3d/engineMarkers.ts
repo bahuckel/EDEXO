@@ -6,8 +6,13 @@
 import * as THREE from "three";
 import { ringFragment, ringVertex } from "./shaders";
 import { gamePolyline, markerPoints, planeCircles, removeOverlay } from "./engineOverlays";
-import type { MarkerItem } from "./engineTypes";
+import { liftArrow } from "./pointers";
+import type { MarkerItem, MarkerLook, Selection } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
+
+/** This session's jumps, and the planned chain of Targets. */
+const ROUTE_COLOUR = 0x12cfff;
+const PLAN_LINE_COLOUR = 0xd24dff;
 
 export function ringMaterial(eng: GalaxyEngine, base = 0): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -46,8 +51,25 @@ export function placeMarker(m: THREE.Points, g: { x: number; y: number; z: numbe
   return true;
 }
 
+/** The chosen system's mark put on it, or taken away. */
+export function placeChosen(eng: GalaxyEngine, sel: Selection | null): void {
+  placeMarker(eng.chosenMark, sel);
+  if (sel) liftArrow(eng.chosenMark, pinAt(eng, sel) || eng.badges.some((b) => sameSystem(b, sel)));
+}
+
+/** Two places of one system: the index's are rounded to 0.02 ly, a bookmark's are the journal's. */
+const sameSystem = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
+  Math.abs(a.x - b.x) < 0.1 && Math.abs(a.y - b.y) < 0.1 && Math.abs(a.z - b.z) < 0.1;
+
+/** Whether a pin stands on this place. */
+export function pinAt(eng: GalaxyEngine, g: { x: number; y: number; z: number }): boolean {
+  for (const l of eng.markerLayers.values())
+    if (l.look === "pin" && l.points.visible && l.items.some((m) => sameSystem(m, g))) return true;
+  return false;
+}
+
 /** GalaxyEngine.setMarkers: a marker layer's points replaced, or removed when empty. */
-export function setMarkers(eng: GalaxyEngine, layer: string, items: MarkerItem[], priority = 1): void {
+export function setMarkers(eng: GalaxyEngine, layer: string, items: MarkerItem[], priority = 1, look: MarkerLook = "dot"): void {
   const old = eng.markerLayers.get(layer);
   const wasVisible = old ? old.points.visible : true;
   if (old) {
@@ -57,16 +79,19 @@ export function setMarkers(eng: GalaxyEngine, layer: string, items: MarkerItem[]
   if (items.length) {
     const n = items.length;
     const uniforms = { uPixelRatio: eng.ringUniforms.uPixelRatio, uMarkerScale: eng.markerScale };
-    const points = markerPoints(items, uniforms, priority, wasVisible);
+    const points = markerPoints(items, uniforms, priority, wasVisible, look);
     eng.overlay.add(points);
     eng.markerLayers.set(layer, {
       items,
+      look,
       points,
       sx: new Float32Array(n),
       sy: new Float32Array(n),
       priority,
     });
   }
+  // A pin put on the chosen system, or taken off it.
+  if (look === "pin" || old?.look === "pin") placeChosen(eng, eng.selected);
   eng.invalidate();
 }
 
@@ -80,14 +105,8 @@ export function setRoute(
   const sig = JSON.stringify([route, ship]);
   if (sig === eng.routeSig) return;
   eng.routeSig = sig;
-  if (eng.routeLine) {
-    removeOverlay(eng.overlay, eng.routeLine);
-    eng.routeLine = null;
-  }
-  if (route.length > 1) {
-    eng.routeLine = gamePolyline(route, 0x5fe6ff, 0.8);
-    eng.overlay.add(eng.routeLine);
-  }
+  if (eng.routeLine) eng.neon.remove(eng.routeLine);
+  eng.routeLine = route.length > 1 ? eng.neon.add(route, ROUTE_COLOUR) : null;
   eng.shipPos = ship;
   placeMarker(eng.shipMarker, ship);
   eng.invalidate();
@@ -100,20 +119,14 @@ export function setPlan(
   from: { x: number; y: number; z: number } | null,
   loop: boolean,
 ): void {
-  if (eng.planLine) {
-    removeOverlay(eng.overlay, eng.planLine);
-    eng.planLine = null;
-  }
+  if (eng.planLine) eng.neon.remove(eng.planLine);
   eng.planStops = stops;
   const pts = from && stops.length ? [from, ...stops, ...(loop ? [from] : [])] : stops;
-  if (pts.length > 1) {
-    eng.planLine = gamePolyline(pts, 0xc9a2ff, 0.9, 4);
-    eng.overlay.add(eng.planLine);
-  }
+  eng.planLine = pts.length > 1 ? eng.neon.add(pts, PLAN_LINE_COLOUR) : null;
   eng.invalidate();
 }
 
-/** GalaxyEngine.setPathLine: a named polyline replaced, or removed under two points. */
+/** GalaxyEngine.setPathLine: a named route replaced, or removed under two points. */
 export function setPathLine(
   eng: GalaxyEngine,
   name: string,
@@ -122,13 +135,29 @@ export function setPathLine(
 ): void {
   const old = eng.pathLines.get(name);
   if (old) {
-    removeOverlay(eng.overlay, old);
+    eng.neon.remove(old);
     eng.pathLines.delete(name);
+  }
+  if (pts.length > 1) eng.pathLines.set(name, eng.neon.add(pts, colour));
+  eng.invalidate();
+}
+
+/** GalaxyEngine.setOutline: a named thin line (a boxel's edges) replaced, or removed under two points. */
+export function setOutline(
+  eng: GalaxyEngine,
+  name: string,
+  pts: { x: number; y: number; z: number }[],
+  colour: number,
+): void {
+  const old = eng.outlines.get(name);
+  if (old) {
+    removeOverlay(eng.overlay, old);
+    eng.outlines.delete(name);
   }
   if (pts.length > 1) {
     const line = gamePolyline(pts, colour, 0.9, 4);
     eng.overlay.add(line);
-    eng.pathLines.set(name, line);
+    eng.outlines.set(name, line);
   }
   eng.invalidate();
 }

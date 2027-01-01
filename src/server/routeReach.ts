@@ -21,6 +21,7 @@ export const ROUTE_REACH: Readonly<Record<string, RouteReach>> = {
   // routes/galaxyDataRoutes.ts
   "GET /api/galaxy/points": "lan",
   "GET /api/galaxy/traits": "lan",
+  "GET /api/galaxy/star-classes": "lan",
   "GET /api/galaxy/filter": "lan",
   // routes/galaxyIndexRoutes.ts
   "GET /api/galaxy/index": "lan",

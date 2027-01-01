@@ -32,6 +32,7 @@ import { forgetKept, useKeptState } from "./useKeptState";
 import { MapTabs } from "./galaxy3d/G3dMenu";
 import {
   drawerFromUrl,
+  firstColour,
   PICTURE_DETAIL_PX,
   PLAN_MARGIN,
   type Colour,
@@ -48,7 +49,7 @@ import { LayersMenu } from "./galaxy3d/LayersMenu";
 import { StatusBar } from "./galaxy3d/StatusBar";
 import { FindBox } from "./galaxy3d/FindBox";
 import { useGalaxyEngine } from "./galaxyMap/useGalaxyEngine";
-import { useExtraLayers, useOwnBadges, useRoutePoll, useStationsChanged } from "./galaxyMap/useMapFeeds";
+import { useBookmarksChanged, useExtraLayers, useOwnBadges, useRoutePoll, useStationsChanged } from "./galaxyMap/useMapFeeds";
 import {
   useDrawerMarkers,
   useExpeditionOverlays,
@@ -60,6 +61,7 @@ import {
   useFilterAnswer,
   useRouteMarkers,
   useSearchLayer,
+  useSelectedName,
   useYouLayer,
 } from "./galaxyMap/useMapLayers";
 import { useCodexMode } from "./galaxyMap/useCodexMode";
@@ -74,7 +76,7 @@ import { GalaxyDrawers } from "./galaxyMap/GalaxyDrawers";
 const BASE_LAYERS = { photo: true, borders: true, labels: true, groups: true, you: true };
 const isBaseLayers = (v: unknown): v is typeof BASE_LAYERS =>
   !!v && typeof v === "object" && Object.keys(BASE_LAYERS).every((k) => typeof (v as Record<string, unknown>)[k] === "boolean");
-const isColour = (v: unknown): v is Colour => v === 0 || v === 1 || v === 2;
+const isColour = (v: unknown): v is Colour => v === 0 || v === 1 || v === 2 || v === 3;
 /** The Brightness slider's range. */
 const isExposure = (v: unknown): v is number => typeof v === "number" && v >= 0.2 && v <= 4;
 const isWaitMinM = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
@@ -119,7 +121,7 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
   // "activated or deactivated layers and other options in the galaxy map should be remembered on close"). Drawers and
   // the plan list start closed in a new window; the map drawn again in the same one finds them as it left them
   // (useKeptState: the selection, the open drawer, the search, the plans, the Codex region).
-  const [colour, setColour] = usePersistedState<Colour>("galaxy.view.colour", 0, isColour);
+  const [colour, setColour] = usePersistedState<Colour>("galaxy.view.colourBy", firstColour, isColour);
   const [exposure, setExposure] = usePersistedState("galaxy.view.exposure", 1.2, isExposure);
   const [layers, setLayers] = usePersistedState("galaxy.layer.base", BASE_LAYERS, isBaseLayers);
   const hoverStore = useMemo(createHoverStore, []);
@@ -212,7 +214,8 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
   const [poiOn, setPoiOn] = usePersistedState("galaxy.layer.poi", false, isBool);
   const [nspOn, setNspOn] = usePersistedState("galaxy.layer.nsp", false, isBool);
   const [carriersOn, setCarriersOn] = usePersistedState("galaxy.layer.carriers", false, isBool);
-  const [bookmarksOn, setBookmarksOn] = usePersistedState("galaxy.layer.bookmarks", false, isBool);
+  // Pins on your own bookmarks: shown unless switched off.
+  const [bookmarksOn, setBookmarksOn] = usePersistedState("galaxy.layer.bookmarkPins", true, isBool);
   const [gggOn, setGggOn] = usePersistedState("galaxy.layer.ggg", false, isBool);
   const [heliumOn, setHeliumOn] = usePersistedState("galaxy.layer.helium", false, isBool);
   const [stationsOn, setStationsOn] = usePersistedState("galaxy.layer.stations", false, isBool);
@@ -339,6 +342,7 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
   }, [elite, stats?.phase]);
 
   useStationsChanged({ engine, setExtraData });
+  useBookmarksChanged({ engine, inFront, setExtraData });
   useExtraLayers({ extraOn, extraData, setExtraData, layerAsked, track, engine, stats });
   useOwnBadges({ engine, stats, inFront });
   useExpeditionOverlays({ engine, expField, drawer, setDrawer, stats, expByKey, expPlan, route });
@@ -356,7 +360,6 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
     pictureDetail,
     layers,
     codexOn,
-    labelLayer,
     selection,
     panelOpen,
   });
@@ -429,6 +432,7 @@ function GalaxyMap({ onIndexReplaced }: { onIndexReplaced: () => void }) {
     boxel: boxel.data,
   };
   const picked = usePickedSystem(selection, lookups);
+  useSelectedName({ engine, selection, name: picked?.name ?? null, stats });
 
   // The drawers load in the background once the map has drawn (lazyDrawers.tsx), so opening one is instant.
   useEffect(() => {

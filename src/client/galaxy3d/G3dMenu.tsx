@@ -99,13 +99,14 @@ export const G3D_HELP: Record<G3dTabKey, string[]> = {
   view: [
     "Top looks straight down on the galaxy, Tilt across it at an angle. Core flies to Sagittarius A*, Sol home, Me to your ship.",
     "Follow my ship keeps the camera on you: each jump moves it with you, at the distance you were looking from.",
+    "Colour by Star draws each system as its main star: blue and white ones hot and bright, yellow like the Sun, orange and red ones cool, brown dwarfs dim. Giants are bigger, a neutron star has its two jets, a black hole a ring of light round nothing, and grey is a star nobody has recorded.",
     "Colour by Evidence shows how sure each record is — mapped with a DSS, codex logged, or signals only. Species count and Value show how rich a system is.",
     "With the mouse: left drag pans, right drag tilts and turns, the wheel zooms. Click a ring to open a group, a dot to open a system.",
   ],
   layers: [
     "What is drawn over the 5.4 million systems. Your systems: amber where signals still wait for you, green where you mapped or sampled, grey where you only passed through.",
     "Region borders and names, the groups that stand for many systems when zoomed out, and the game's picture of the Milky Way behind them, lifted into 3D clouds.",
-    "Points of interest, notable phenomena, fleet carriers, your bookmarks and green gas giants come from lists already on this PC; a layer that needs a download says so.",
+    "Points of interest, notable phenomena, fleet carriers, your bookmarks (a pin on each) and green gas giants come from lists already on this PC; a layer that needs a download says so.",
   ],
   filter: [
     "Tick what you are after — a star class, a planet type, a genus or a species — and the systems that have it light up while the rest dim. Several ticks in one group mean any of them; across groups, all of them.",

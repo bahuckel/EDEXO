@@ -5,12 +5,13 @@
  *
  * Game space → three space: (x, y, z) → (x, y, -z). The game's +z (toward the core) is three's -z.
  */
+import { STAR_LOOKS, starCode } from "@shared/starLook";
 
 const pointCommon = /* glsl */ `
   uniform float uSize;       // light years a point stands for, before clamping
   uniform float uViewH;      // drawing-buffer height, px
   uniform float uIntensity;
-  uniform float uMode;       // 0 evidence, 1 species count, 2 value
+  uniform float uMode;       // 0 evidence, 1 species count, 2 value, 3 main star
   uniform float uMinValue;   // G5: systems worth less (100 k CR units) are not drawn
   uniform float uMinSize;    // G5: with a floor, the few left are drawn bigger (px)
   uniform float uFilter;     // the Filter drawer (2026-10-04): 0 off, 1 dim the rest, 2 hide the rest
@@ -19,7 +20,16 @@ const pointCommon = /* glsl */ `
   in float aSpecies;
   in float aValue;           // 100 k CR units
   in float aMatch;           // 1 when the system passes the filter
+  in float aStar;            // its main star (shared/starLook.ts); 0 until the star classes arrive
+  uniform vec3 uStarColour[${STAR_LOOKS.length}];
+  uniform vec2 uStarSize[${STAR_LOOKS.length}]; // size and light, a star like the Sun = 1
+  uniform float uMaxStar;    // the largest star drawn, px
+  uniform float uFocus;      // how far the camera's target is, ly
+  uniform float uStarPx;     // a star like the Sun there, px
+  uniform float uDepth;      // how fast stars fade behind it: 2 as light does, 0 not at all
   out vec3 vColor;
+  flat out float vStar;      // its class, or -1 when it is drawn as a plain dot
+  flat out float vPx;        // its size, px
 
   vec3 colourFor(float t, float sp) {
     if (uMode > 1.5) {
@@ -38,17 +48,46 @@ const pointCommon = /* glsl */ `
     return mix(vec3(0.2, 0.3, 0.75), vec3(1.0, 0.93, 0.8), k);
   }
 
+  /** Not drawn: outside the picture. */
+  void skip() {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    vColor = vec3(0.0);
+    vStar = -1.0;
+    vPx = 0.0;
+  }
+
   void emit(vec3 g) {
     if (aValue < uMinValue || (uFilter > 1.5 && aMatch < 0.5)) {
-      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      gl_PointSize = 0.0;
-      vColor = vec3(0.0);
+      skip();
       return;
     }
     vec4 mv = modelViewMatrix * vec4(g.x, g.y, -g.z, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = clamp(uSize * uViewH * 2.0 / -mv.z, uMinSize, 9.0);
-    vColor = colourFor(aTiers, aSpecies) * uIntensity;
+    vStar = -1.0;
+    if (uMode > 2.5) {
+      bool giant = aStar > 31.5;
+      int cls = int(aStar + 0.5) - (giant ? 32 : 0);
+      // Systems the source gave neither a name nor a place all stand at 0, 0, 0: together they would be one white disc.
+      if (cls == 0 && dot(g, g) < 1.0) {
+        skip();
+        return;
+      }
+      vec2 look = uStarSize[cls];
+      // A giant somewhere in the system: by the letter alone a red giant would be drawn as a red dwarf.
+      if (giant) look = max(look, vec2(1.9, 1.4));
+      // In perspective, as stars stand in the sky: one nearer than the camera's target bigger, one behind it smaller
+      // and fainter, so a crowd of distant ones is a haze behind the near ones and not a wall.
+      float rel = uFocus / -mv.z;
+      // Where all are as small as they get, the big ones stay a little bigger: they are what gives the crowd its sparkle.
+      gl_PointSize = clamp(uStarPx * look.x * pow(rel, 0.7), uMinSize * max(1.0, look.x), uMaxStar);
+      float light = clamp(pow(rel, uDepth), 0.05, 1.6);
+      vColor = uStarColour[cls] * (look.y * light * uIntensity);
+      vStar = float(cls);
+    } else {
+      gl_PointSize = clamp(uSize * uViewH * 2.0 / -mv.z, uMinSize, 9.0);
+      vColor = colourFor(aTiers, aSpecies) * uIntensity;
+    }
     if (uFilter > 0.5) {
       // The ones that have it brighter and never smaller than 3.5 px; the rest a faint haze.
       if (aMatch > 0.5) {
@@ -58,6 +97,7 @@ const pointCommon = /* glsl */ `
         vColor *= 0.06;
       }
     }
+    vPx = gl_PointSize;
   }
 `;
 
@@ -79,9 +119,7 @@ export const overviewVertex = /* glsl */ `
       if (all(greaterThanEqual(c, vec3(0.0))) && all(lessThan(c, uCellDims))) {
         float m = texelFetch(uMask, ivec2(int(c.x), int(c.y * uCellDims.z + c.z)), 0).r;
         if (m > 0.5) {
-          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-          gl_PointSize = 0.0;
-          vColor = vec3(0.0);
+          skip();
           return;
         }
       }
@@ -100,14 +138,49 @@ export const tileVertex = /* glsl */ `
   }
 `;
 
+/**
+ * A system: a soft dot, or with "Colour by: Star" a star. A small one is a dot of the star's colour; with room for it a
+ * core that burns white and a glow in the star's colour. The hottest get the rays a lens gives them, a neutron star its
+ * two jets, a black hole a ring of light round nothing.
+ */
 export const pointFragment = /* glsl */ `
   in vec3 vColor;
+  flat in float vStar;
+  flat in float vPx;
   out vec4 outColor;
   void main() {
     vec2 c = gl_PointCoord - 0.5;
     float r = length(c);
     if (r > 0.5) discard;
-    outColor = vec4(vColor * smoothstep(0.5, 0.3, r), 1.0);
+    float soft = smoothstep(0.5, 0.3, r);
+    if (vStar < -0.5 || vPx < 4.0) {
+      outColor = vec4(vColor * soft, 1.0);
+      return;
+    }
+    vec2 p = c * vPx;                         // px from the middle
+    float at = length(p);
+    float rim = (1.0 - 2.0 * r) * (1.0 - 2.0 * r);
+    float wide = max(1.1, vPx * 0.06);
+    float core = exp(-at * at / (wide * wide));
+    float glow = rim * 0.75 / (1.0 + 20.0 * r * r);
+    float show = smoothstep(12.0, 24.0, vPx); // rays and jets only with room for them
+    if (vStar == ${starCode("H")}.0) {
+      float hole = vPx * 0.15;
+      float off = (at - hole) / max(0.8, vPx * 0.035);
+      core = exp(-off * off);
+      glow *= smoothstep(hole * 0.6, hole, at);
+    } else if (vStar == ${starCode("N")}.0) {
+      vec2 j = vec2(p.x * 0.94 - p.y * 0.34, p.x * 0.34 + p.y * 0.94);
+      float beam = j.x / (0.6 + abs(j.y) * 0.12);
+      glow += exp(-beam * beam) * rim * 1.1 * show;
+    } else if (vStar == ${starCode("O")}.0 || vStar == ${starCode("B")}.0 || vStar == ${starCode("W")}.0) {
+      vec2 q = p * p * 1.4;
+      glow += (exp(-q.x) + exp(-q.y)) * rim * rim * 0.45 * show;
+    }
+    // The core's light goes towards white, as a bright light's does; the glow keeps the star's colour.
+    float peak = max(vColor.r, max(vColor.g, vColor.b));
+    vec3 star = mix(vColor, vec3(peak), 0.55) * core * 2.8 + vColor * glow;
+    outColor = vec4(mix(vColor * soft, star, smoothstep(4.0, 8.0, vPx)), 1.0);
   }
 `;
 
@@ -119,15 +192,23 @@ export const compositeVertex = /* glsl */ `
   }
 `;
 
-/** 1 − e^(−exposure × density): dense areas saturate smoothly, faint ones stay visible. */
+/**
+ * 1 − e^(−exposure × density): dense areas saturate smoothly, faint ones stay visible. For the stars from afar a curve
+ * that takes far longer to fill and keeps the colour, or the core and the Bubble are one white patch.
+ */
 export const compositeFragment = /* glsl */ `
   uniform sampler2D tAccum;
   uniform float uExposure;
+  uniform float uLong;       // how much of the long curve, 0 to 1
   in vec2 vUv;
   out vec4 outColor;
   void main() {
-    vec3 a = texture(tAccum, vUv).rgb;
-    outColor = vec4(vec3(1.0) - exp(-a * uExposure), 1.0);
+    vec3 a = texture(tAccum, vUv).rgb * uExposure;
+    vec3 quick = vec3(1.0) - exp(-a);
+    float most = max(max(a.r, a.g), max(a.b, 1e-6));
+    float full = 1.0 - pow(1.0 + 1.5 * most, -0.6);
+    vec3 slow = mix(a / most, vec3(1.0), 0.45 * full * full) * full;
+    outColor = vec4(mix(quick, slow, uLong), 1.0);
   }
 `;
 

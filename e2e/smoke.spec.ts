@@ -1740,13 +1740,13 @@ test("engineering: the Laboratory's crafting view joins materials to recipe card
   G2: the groups and the systems answer the mouse. A ring names its group and flies into it; a system
   under the cursor gets a card, and a click opens its panel with the name from the index.
 */
-test("galaxy 3D: a group ring zooms in, a clicked system opens its panel", async ({ page }) => {
+test("galaxy 3D: a group ring zooms in, a clicked system opens its panel and is marked, a bookmark stands as a pin", async ({ page, request }) => {
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1400, height: 820 });
   await page.goto("/?screen=galaxy");
   type T = { x: number; y: number; ordinal?: number } | null;
   type G = {
-    stats: () => { phase: string; level: number; groups: number; distanceLy: number; tilesLoaded: number };
+    stats: () => { phase: string; level: number; groups: number; distanceLy: number; tilesLoaded: number; stars: string };
     targets: () => { group: T; system: T };
     lookAt: (x: number, y: number, z: number, d: number) => void;
   };
@@ -1776,6 +1776,29 @@ test("galaxy 3D: a group ring zooms in, a clicked system opens its panel", async
   await expect(panel.locator("h2")).not.toBeEmpty({ timeout: 10_000 });
   await expect(panel).toContainText("ly from Sol");
   await panel.screenshot({ path: `${OUT}/galaxy-3d-panel.png` });
+
+  // Its name stands at its mark; out of view an arrow at the map's edge says it, and brings the camera back.
+  const name = (await panel.locator("h2").textContent())!.trim();
+  await expect(page.locator(".g3d-label--chosen:visible")).toHaveText(name);
+  await page.evaluate(() => (window as unknown as { __galaxy: G }).__galaxy.lookAt(-4000, -910, 19808, 700));
+  const edge = page.locator(".g3d-label--edge:visible");
+  await expect(edge).toContainText(name);
+  await edge.click();
+  await expect(page.locator(".g3d-label--chosen:visible")).toHaveText(name, { timeout: 15_000 });
+  await expect(edge).toHaveCount(0);
+
+  // A bookmark set meanwhile stands on the map at once, and goes with it. Colonia's own place.
+  const pin = page.locator(".g3d-label--bookmark:visible", { hasText: "A pin of mine" });
+  const made = (await (
+    await request.post("/api/bookmarks", { data: { system: "A pin of mine", pos: { x: -9530.5, y: -910.3, z: 19808.1 }, tags: [] } })
+  ).json()) as { bookmark: { id: string } };
+  await page.evaluate(() => (window as unknown as { __galaxy: G }).__galaxy.lookAt(-9530, -910, 19808, 300));
+  await expect(pin).toBeVisible({ timeout: 15_000 });
+  await request.delete(`/api/bookmarks/${made.bookmark.id}`);
+  await expect(pin).toHaveCount(0, { timeout: 15_000 });
+
+  if (existsSync(path.join("data", "galaxy", "system-traits.bin.gz")))
+    expect((await page.evaluate(() => (window as unknown as { __galaxy: G }).__galaxy.stats())).stars).toBe("ready");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   expect(errors).toEqual([]);

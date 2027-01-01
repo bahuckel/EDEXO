@@ -7,7 +7,23 @@ import type { GalaxySearchApplied } from "../GalaxySearchPanel";
 import type { Graphics } from "./capabilities";
 import type { EngineStats } from "./engineTypes";
 import type { Colour } from "./mapConstants";
+import { starCss } from "@shared/starLook";
 import { Disclosure } from "../ui/glyphs";
+
+/** The legend's stars, hottest first; a class and what it is called. */
+const STAR_LEGEND: [string, string][] = [
+  ["O", "O"],
+  ["B", "B"],
+  ["A", "A"],
+  ["F", "F"],
+  ["G", "G"],
+  ["K", "K"],
+  ["M", "M"],
+  ["T", "brown dwarf"],
+  ["D", "white dwarf"],
+  ["N", "neutron star"],
+  ["H", "black hole"],
+];
 
 export function StatusBar({
   graphics,
@@ -77,10 +93,19 @@ export function StatusBar({
           <i className="g3d-dot g3d-dot--todo" /> nothing logged <i className="g3d-dot g3d-dot--partial" />{" "}
           some <i className="g3d-dot g3d-dot--done" /> all
         </span>
-      ) : colour === 0 ? (
+      ) : colour === 3 && stats?.stars !== "missing" ? (
+        <span className="g3d-legend">
+          {STAR_LEGEND.map(([key, name]) => (
+            <span key={key} className="g3d-legend__star">
+              <i className={`g3d-dot${key === "H" ? " g3d-dot--hole" : ""}`} style={{ color: starCss(key) }} /> {name}
+            </span>
+          ))}
+        </span>
+      ) : colour === 0 || colour === 3 ? (
         <span className="g3d-legend">
           <i className="g3d-dot g3d-dot--dss" /> mapped (DSS) <i className="g3d-dot g3d-dot--codex" /> codex
           logged <i className="g3d-dot g3d-dot--signal" /> signals only
+          {colour === 3 ? <span className="dim"> (no star data for this galaxy file)</span> : null}
         </span>
       ) : colour === 2 ? (
         <span className="g3d-legend">

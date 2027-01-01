@@ -4,7 +4,7 @@
   Search drawer's hits (1.4.4 refactor: GalaxyMap3D.tsx's effects, moved as they were and called in the same order).
 */
 import { useCallback, useEffect, useMemo, useState, type RefObject } from "react";
-import type { MarkerItem, Selection } from "../galaxy3d/GalaxyEngine";
+import type { EngineStats, MarkerItem, Selection } from "../galaxy3d/GalaxyEngine";
 import { usePlotted } from "../galaxy3d/plottedSystems";
 import type { GalaxySearchApplied } from "../GalaxySearchPanel";
 import type { NavRouteSystemDTO } from "../GalaxyNavRoutePanel";
@@ -157,7 +157,6 @@ export function useEngineSettings({
   pictureDetail,
   layers,
   codexOn,
-  labelLayer,
   selection,
   panelOpen,
 }: {
@@ -169,7 +168,6 @@ export function useEngineSettings({
   pictureDetail: number;
   layers: BaseLayers;
   codexOn: boolean;
-  labelLayer: RefObject<HTMLDivElement | null>;
   selection: Selection | null;
   panelOpen: RefObject<boolean>;
 }): void {
@@ -185,13 +183,27 @@ export function useEngineSettings({
     e.setLayer("labels", layers.labels);
     // The Codex mode has dots of its own; rings over them were clutter (G3).
     e.setLayer("groups", layers.groups && !codexOn);
-    if (labelLayer.current) labelLayer.current.style.display = layers.labels ? "" : "none";
-  }, [layers, codexOn, engine, labelLayer]);
+  }, [layers, codexOn, engine]);
 
   useEffect(() => {
     panelOpen.current = !!selection;
     engine.current?.invalidate();
   }, [selection, engine, panelOpen]);
+}
+
+/** The chosen system's name on its mark. A pick clears the one the engine has, so every pick tells it anew. */
+export function useSelectedName({
+  engine,
+  selection,
+  name,
+  stats,
+}: {
+  engine: EngineRef;
+  selection: Selection | null;
+  name: string | null;
+  stats: EngineStats | null;
+}): void {
+  useEffect(() => engine.current?.setSelectedName(name), [engine, selection, name, stats?.phase]);
 }
 
 /** The plotted route's unvisited systems, every plotted route's, and the NavRoute finder's (its state is here). */

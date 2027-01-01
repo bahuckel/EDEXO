@@ -134,6 +134,7 @@ export function dispose(eng: GalaxyEngine): void {
   eng.photoSmall?.dispose();
   eng.points.traverse(dispose);
   eng.pickScene.traverse(dispose);
+  eng.neon.dispose();
   eng.overlay.traverse(dispose);
   eng.composite.scene.traverse(dispose);
   eng.mask?.dispose();
@@ -149,6 +150,8 @@ export function dispose(eng: GalaxyEngine): void {
   eng.overviewValues = null;
   eng.overviewMatch = null;
   eng.filterBits = null;
+  eng.starClasses = null;
+  eng.cellSystems = null;
   eng.sectorNames = null;
   eng.names.clear();
   eng.markerLayers.clear();

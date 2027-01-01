@@ -22,9 +22,11 @@ export interface EngineStats {
   tiltDeg: number;
   level: ClusterLevel;
   groups: number;
+  /** The main stars "Colour by: Star" draws: not asked for, on their way, here, or not in this index. */
+  stars: "off" | "loading" | "ready" | "missing";
 }
 
-export type LabelKind = "region" | "sector" | "count" | "system" | "plan" | "badge";
+export type LabelKind = "region" | "sector" | "count" | "system" | "plan" | "badge" | "bookmark" | "chosen" | "edge" | "mark";
 export interface EngineLabel {
   id: string;
   kind: LabelKind;
@@ -32,6 +34,10 @@ export interface EngineLabel {
   x: number;
   y: number;
   priority: number;
+  /** An "edge" label's arrow: which way, clockwise degrees from up. */
+  turn?: number;
+  /** Room kept free of less important names, px: something drawn on the map stands there, and no text is written. */
+  box?: { w: number; h: number };
 }
 
 export type HoverInfo =
@@ -69,10 +75,16 @@ export interface MarkerItem {
   z: number;
   color: [number, number, number];
   size: number;
+  /** Written beside it close in (the bookmarks' names). */
+  label?: string;
 }
+
+/** A layer's markers: dots, or pins standing on their systems (`size` is a pin's height). */
+export type MarkerLook = "dot" | "pin";
 
 export interface MarkerLayer {
   items: MarkerItem[];
+  look: MarkerLook;
   points: THREE.Points;
   /** Screen positions, refreshed when the mouse asks. */
   sx: Float32Array;
@@ -89,6 +101,8 @@ export interface EngineOptions {
   onLabels?: (labels: EngineLabel[]) => void;
   onHover?: (h: HoverInfo | null) => void;
   onSelect?: (s: Selection | null) => void;
+  /** The part of the map no menu or panel covers, CSS px: where the arrow to a chosen system out of view may stand. */
+  room?: () => { left: number; top: number; right: number; bottom: number };
   /** Clicked empty space while plane-click mode is on (the Codex mode picks a region with it). */
   onPlaneClick?: (g: { x: number; z: number }) => void;
   /** The server reads another index than the map was drawn from (downloaded meanwhile): its ordinals name other systems. */

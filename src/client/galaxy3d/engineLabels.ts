@@ -7,6 +7,8 @@ import * as THREE from "three";
 import { TILE_STEP_LY, cellMin } from "../../shared/galaxyGrid";
 import { formatCount } from "./clusters";
 import { NAMES_MAX, NAMES_RETRY_MS, SYSTEM_DISTANCE } from "./engineGl";
+import { pinAt } from "./engineMarkers";
+import { edgeArrow, PIN_PX, pinScale } from "./pointers";
 import type { EngineLabel } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
@@ -119,6 +121,50 @@ export function chooseSystemLabels(eng: GalaxyEngine): void {
   void fetchNames(eng, eng.systemLabels.map((c) => c.ordinal));
 }
 
+/** Inside this distance the bookmarks' names stand under their pins. */
+const BOOKMARK_NAMES_LY = 12_000;
+
+/** The chosen system's name under its mark; out of view, an arrow at the map's edge that points to it. */
+function chosenLabel(eng: GalaxyEngine, w: number, h: number, out: EngineLabel[]): void {
+  const s = eng.selected;
+  if (!s) return;
+  const v = new THREE.Vector3(s.x, s.y, -s.z).applyMatrix4(eng.camera.matrixWorldInverse);
+  const behind = v.z > -eng.camera.near;
+  // Behind the camera the picture shows it the wrong way round: the way to it is sideways and up as it lies.
+  const way = behind ? { x: w / 2 + v.x * 1e3, y: h / 2 - v.y * 1e3 } : null;
+  v.applyMatrix4(eng.camera.projectionMatrix);
+  const at = way ?? { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
+  const room = eng.opts.room?.() ?? { left: 0, top: 0, right: w, bottom: h };
+  const text = eng.selectedName ?? "";
+  const edge = edgeArrow({ ...at, behind }, room, { width: w, height: h });
+  if (edge) out.push({ id: "edge", kind: "edge", text: text || "Selected", x: edge.x, y: edge.y, turn: edge.turn, priority: 4e9 });
+  else {
+    if (text) out.push({ id: "chosen", kind: "chosen", text, x: at.x, y: at.y + 32, priority: 3e9 });
+    // The mark and its arrow: no system's or bookmark's name over them, a badge or a stop's number may be.
+    out.push({ id: "mark", kind: "mark", text: "", x: at.x, y: at.y - 12, box: { w: 46, h: 56 }, priority: 1.6e9 });
+  }
+}
+
+function bookmarkNames(eng: GalaxyEngine, w: number, h: number, out: EngineLabel[]): void {
+  const v = new THREE.Vector3();
+  for (const [name, l] of eng.markerLayers) {
+    if (l.look !== "pin" || !l.points.visible) continue;
+    for (const m of l.items) {
+      if (!m.label || m.label === eng.selectedName) continue;
+      v.set(m.x, m.y, -m.z).project(eng.camera);
+      if (v.z > 1 || v.z < -1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) continue;
+      out.push({
+        id: `${name}:${m.id}`,
+        kind: "bookmark",
+        text: m.label,
+        x: ((v.x + 1) / 2) * w,
+        y: ((1 - v.y) / 2) * h + 14,
+        priority: 1.5e9,
+      });
+    }
+  }
+}
+
 export function emitLabels(eng: GalaxyEngine): void {
   if (!eng.opts.onLabels) return;
   const w = eng.host.clientWidth;
@@ -126,6 +172,7 @@ export function emitLabels(eng: GalaxyEngine): void {
   const v = new THREE.Vector3();
   const out: EngineLabel[] = [];
   const onScreen = (sx: number, sy: number) => sx > -50 && sx < w + 50 && sy > -20 && sy < h + 20;
+  chosenLabel(eng, w, h, out);
   // The plan's stop numbers: always, and before anything else (the Names toggle hides the rest).
   eng.planStops.forEach((p, i) => {
     v.set(p.x, p.y, -p.z).project(eng.camera);
@@ -142,10 +189,11 @@ export function emitLabels(eng: GalaxyEngine): void {
     const sy = ((1 - v.y) / 2) * h;
     /*
       The anchor is the bubble's centre, a bubble's half height plus its tail above the dot: placement keeps its box
-      where it is drawn (review 1.2.16), and CSS centres it there.
+      where it is drawn (review 1.2.16), and CSS centres it there. Over a bookmark's pin it stands on the pin.
     */
+    const up = 17 + (pinAt(eng, b) ? PIN_PX * pinScale(eng.markerScale.value) : 0);
     if (onScreen(sx, sy))
-      out.push({ id: `b${i}`, kind: "badge", text: b.text, x: sx, y: sy - 17, priority: 1.9e9 - i });
+      out.push({ id: `b${i}`, kind: "badge", text: b.text, x: sx, y: sy - up, priority: 1.9e9 - i });
   });
   if (!eng.labelsOn) {
     eng.opts.onLabels(out);
@@ -173,6 +221,7 @@ export function emitLabels(eng: GalaxyEngine): void {
         });
     }
   }
+  if (dist <= BOOKMARK_NAMES_LY) bookmarkNames(eng, w, h, out);
   // Groups: sector names (with counts) at the sector grid, counts at the finer grids.
   const byCount = [...eng.shownGroups]
     .filter((g) => onScreen(g.sx, g.sy))
@@ -192,7 +241,7 @@ export function emitLabels(eng: GalaxyEngine): void {
   if (dist <= SYSTEM_DISTANCE) {
     for (const s of eng.systemLabels) {
       const name = eng.names.get(s.ordinal);
-      if (!name) continue;
+      if (!name || name === eng.selectedName) continue; // the chosen one has its name under its mark
       v.set(s.x, s.y, -s.z).project(eng.camera);
       if (v.z > 1 || v.z < -1) continue;
       const sx = ((v.x + 1) / 2) * w;

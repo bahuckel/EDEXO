@@ -6,19 +6,30 @@
 import type { G3dTabKey } from "./G3dMenu";
 import type { GalaxyMineDTO } from "@shared/types";
 import type { CodexMapSystemDTO } from "@shared/dto/codexMap.js";
-import type { EngineLabel } from "./engineTypes";
+import type { EngineLabel, LabelKind } from "./engineTypes";
 import { formatValue } from "./clusters";
+import { rememberedState } from "../usePersistedState";
 
 export const LABEL_H = 18;
 /** Label divs kept between frames; a screen shows well under this many names at once. */
 export const LABEL_POOL_MAX = 150;
-export const labelWidth = (l: EngineLabel) =>
-  (l.kind === "region" ? 14 : 10) + l.text.length * (l.kind === "region" ? 7.6 : 6.6);
+/** Per kind, a label's width beside its text and per letter, px; what is not listed is a plain one. */
+const LABEL_WIDTHS: Partial<Record<LabelKind, [number, number]>> = { region: [14, 7.6], chosen: [18, 7.6], edge: [44, 7.2] };
+export const labelWidth = (l: EngineLabel) => {
+  const [pad, letter] = LABEL_WIDTHS[l.kind] ?? [10, 6.6];
+  return pad + l.text.length * letter;
+};
 export const crShort = (n: number | null) => (n == null ? "—" : formatValue(n / 100_000));
 export const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-export type Colour = 0 | 1 | 2;
+/** View › Colour by: 0 evidence, 1 species count, 2 value, 3 the main star (the shaders' uMode). */
+export type Colour = 0 | 1 | 2 | 3;
+/**
+ * By star, or what was picked in "galaxy.view.colour", which knew evidence (0), species count and value. That one was
+ * written with its default as soon as the map opened, so its 0 says nothing about a choice.
+ */
+export const firstColour = (): Colour => rememberedState("galaxy.view.colour", (v): v is 1 | 2 => v === 1 || v === 2) ?? 3;
 export type Drawer = "none" | G3dTabKey;
 /** `&drawer=finder` opens the map on a drawer (Colonize's "Find colony sites" link); only the ones a link may name. */
 export function drawerFromUrl(): Drawer {

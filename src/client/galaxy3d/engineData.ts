@@ -18,6 +18,7 @@ import { clustersFromTile, levelForDistance } from "./clusters";
 import { setPointAttributes } from "./pointAttributes";
 import { makeCellMask } from "./engineGl";
 import { fillMatch, refreshFilter } from "./engineFilter";
+import { setStars } from "./engineStars";
 import type { TileEntry } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
@@ -81,6 +82,7 @@ function addOverview(eng: GalaxyEngine, o: OverviewPoints): void {
   // A plain BufferAttribute keeps this very array (as setPointAttributes does), so setFilter's
   // writes reach the GPU: with the copy, the first filter's marks stayed on screen for good (owner, 2026-10-04).
   geo.setAttribute("aMatch", new THREE.BufferAttribute(eng.overviewMatch, 1));
+  setStars(eng, geo, o.count, (k) => k * o.stride);
   eng.overviewMaterial = pointMaterial(eng, overviewVertex, {
     uMin: { value: new THREE.Vector3(...o.min) },
     uStep: { value: new THREE.Vector3(...o.step) },
@@ -208,6 +210,7 @@ function addTile(eng: GalaxyEngine, t: Tile): void {
   const match = new Uint8Array(t.count);
   fillMatch(eng, match, (i) => t.ordinals[i]!);
   geo.setAttribute("aMatch", new THREE.BufferAttribute(match, 1)); // the same array, not a copy (see addOverview)
+  setStars(eng, geo, t.count, (i) => t.ordinals[i]!);
   const m = cellMin(t.cell);
   const cellMinLy = { value: new THREE.Vector3(m.x, m.y, m.z) };
   const mat = pointMaterial(eng, tileVertex, { uCellMinLy: cellMinLy, uTileStep: { value: TILE_STEP_LY } });

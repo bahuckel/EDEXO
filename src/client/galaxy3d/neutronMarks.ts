@@ -27,7 +27,7 @@ export function keepNeutronMarks(marks: NeutronMark[]): void {
 }
 
 /** The route line's colour; the neutron stars' dots in it, refuel stops amber, your own stops white. */
-export const NEUTRON_LINE_COLOUR = 0x9a7bff;
+export const NEUTRON_LINE_COLOUR = 0x7a4dff;
 const NEUTRON: [number, number, number] = [0.6, 0.48, 1];
 const REFUEL: [number, number, number] = [1, 0.76, 0.24];
 const STOP: [number, number, number] = [1, 1, 1];

@@ -13,6 +13,7 @@ import { updateLod } from "./engineData";
 import { projectGroups, updateGroups } from "./engineGroups";
 import { chooseSystemLabels, emitLabels } from "./engineLabels";
 import { hoverAt } from "./enginePicking";
+import { starView } from "./engineStars";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
 /** How long the systems and the Milky Way take to fade in once they arrive. */
@@ -28,7 +29,7 @@ export function makeComposite(accum: THREE.WebGLRenderTarget): {
     glslVersion: THREE.GLSL3,
     vertexShader: compositeVertex,
     fragmentShader: compositeFragment,
-    uniforms: { tAccum: { value: accum.texture }, uExposure: { value: 1.2 } },
+    uniforms: { tAccum: { value: accum.texture }, uExposure: { value: 1.2 }, uLong: { value: 0 } },
     blending: THREE.AdditiveBlending,
     depthTest: false,
     depthWrite: false,
@@ -140,6 +141,7 @@ function autoExpose(eng: GalaxyEngine): void {
   const backdropIn = fadeIn(eng.backdropFrom, now);
   eng.pointUniforms.uIntensity.value =
     Math.min(0.8, 0.035 * Math.pow(110_000 / d, 0.55) * eng.floorBoost) * pointsIn;
+  starView(eng, d);
   eng.markerScale.value = d > 30_000 ? 0.45 : d > 8_000 ? 0.7 : 1;
   if (eng.photo) {
     const m = eng.photo.material as THREE.MeshBasicMaterial;
@@ -194,6 +196,7 @@ export function renderFrame(eng: GalaxyEngine): void {
   r.render(eng.composite.scene, eng.composite.camera);
   updateEasterEgg(eng);
   if (eng.crosshair?.visible) placeCrosshair(eng.crosshair, eng.controls.target, eng.camera);
+  eng.neon.render(r, eng.camera, 0.55 + 0.45 * eng.markerScale.value);
   r.render(eng.overlay, eng.camera);
   eng.stats.frames++;
   eng.stats.lastFrameMs = Math.round((performance.now() - t0) * 10) / 10;

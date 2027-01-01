@@ -9,6 +9,7 @@ import { useInTab } from "../tabs/TabHost";
 import type { Colour } from "./mapConstants";
 
 const colours: [Colour, string][] = [
+  [3, "Star"],
   [0, "Evidence"],
   [1, "Species count"],
   [2, "Value"],
@@ -92,7 +93,7 @@ export function ViewMenu({
       />
       <MenuRow
         label="Colour by"
-        hint="Evidence: how sure the record is (mapped, codex logged, signals only). Species count and Value: how rich the system is."
+        hint="Star: the class of each system's main star. Evidence: how sure the record is (mapped, codex logged, signals only). Species count and Value: how rich the system is."
       >
         <select
           className="g3d-select g3d-row__val"

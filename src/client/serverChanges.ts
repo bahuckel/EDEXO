@@ -7,7 +7,8 @@
  * endpoint then. Any page can use it: the galaxy map in a window of its own has no state socket, which is why its
  * route and ship used to be polled.
  *
- * Topics: "galaxy-route", "galaxy-own", "neutron-live", "neutron-status", "commander-position", "ui-mirror".
+ * Topics: "galaxy-route", "galaxy-own", "neutron-live", "neutron-status", "commander-position", "ui-mirror",
+ * "bookmarks".
  *
  * Whenever the socket opens, every listener is called once: after a dropped connection a change may have gone by
  * while it was down, and on the first open one may have gone by between the page's own first read and its watch

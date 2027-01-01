@@ -115,7 +115,7 @@ export function useBoxelPreview({
       (drawn?.systems ?? []).map((s) => ({ id: String(s.n), x: s.x, y: s.y, z: s.z, color: BOXEL_COLOURS[s.state], size: SIZE[s.state] })),
       3,
     );
-    e.setPathLine("boxel", drawn?.origin ? cubeEdges(drawn.origin, drawn.cubeLy) : [], 0x8f7bd6);
+    e.setOutline("boxel", drawn?.origin ? cubeEdges(drawn.origin, drawn.cubeLy) : [], 0x8f7bd6);
     // Later answers (its look-up came in) leave the camera to you.
     if (!drawn?.origin || flownTo === drawn.prefix) return;
     flownTo = drawn.prefix;

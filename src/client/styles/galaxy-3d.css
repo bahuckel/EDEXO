@@ -514,6 +514,19 @@
 .g3d-dot--signal {
   background: rgb(140, 115, 242);
 }
+/* Colour by: Star: a dot that glows in its class's colour; a black hole's is a ring. */
+.g3d-legend__star {
+  white-space: nowrap;
+  margin-right: 7px;
+}
+.g3d-legend__star .g3d-dot {
+  background: currentColor;
+  box-shadow: 0 0 5px currentColor;
+}
+.g3d-legend__star .g3d-dot--hole {
+  background: #05040a;
+  border: 2px solid currentColor;
+}
 .g3d-hint {
   margin-left: auto;
   color: var(--text-faint);
@@ -580,6 +593,43 @@
   background: rgba(5, 4, 10, 0.5);
   text-transform: none;
   letter-spacing: 0.01em;
+}
+
+/* A bookmark's name under its pin. */
+.g3d-label--bookmark {
+  translate: -50% -50%;
+  padding: 0 5px;
+  color: #ffd78a;
+  background: rgba(5, 4, 10, 0.62);
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+/* The chosen system: its name under its mark, or at the map's edge with an arrow to it. */
+.g3d-label--chosen,
+.g3d-label--edge {
+  translate: -50% -50%;
+  padding: 1px 9px;
+  color: #fff;
+  background: rgba(10, 8, 12, 0.86);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 10px var(--accent-a45);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+.g3d-label--edge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.g3d-label--edge::before {
+  content: "";
+  border-style: solid;
+  border-width: 0 6px 12px;
+  border-color: transparent transparent var(--accent-bright);
+  rotate: var(--turn, 0deg);
 }
 
 .g3d-tip {

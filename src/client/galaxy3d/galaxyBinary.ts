@@ -38,6 +38,12 @@ export function readOverview(ab: ArrayBuffer): OverviewPoints {
   };
 }
 
+/** Each system's main star by bio-index ordinal, a byte each (shared/starLook.ts; layout in galaxyStarClasses.ts). */
+export function readStarClasses(ab: ArrayBuffer): Uint8Array {
+  magic(ab, "EDXSTR01");
+  return new Uint8Array(ab, 12, new DataView(ab).getUint32(8, true));
+}
+
 export interface CellList {
   bounds: CellBounds;
   cells: (CellCoord & { systems: number; x: number; y: number; z: number; topValue: number })[];

@@ -3,13 +3,21 @@
   the extra layers, and the commander's own carrier and colonies (1.4.4 refactor: GalaxyMap3D.tsx's effects, moved as
   they were and called in the same order).
 */
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { EngineStats } from "../galaxy3d/GalaxyEngine";
 import type { Graphics } from "../galaxy3d/capabilities";
+import { PIN_PX } from "../galaxy3d/pointers";
 import { clearStationsAtCache } from "../galaxy3d/StationsAt";
 import { STATIONS_CHANGED_EVENT } from "../StationsPanel";
 import { SYSTEM_CHANGED_EVENT } from "../useLiveSnapshot";
-import { GALAXY_LAYERS, UNCONFIRMED_COLOUR, type GalaxyLayerDTO, type GalaxyLayerKind } from "@shared/galaxyLayers.js";
+import {
+  GALAXY_LAYERS,
+  layerPointText,
+  UNCONFIRMED_COLOUR,
+  type GalaxyLayerDTO,
+  type GalaxyLayerKind,
+  type GalaxyLayerPoint,
+} from "@shared/galaxyLayers.js";
 import type { GalaxyRouteDTO } from "@shared/types";
 import { onServerChange } from "../serverChanges";
 import { jsonOrNull } from "../http";
@@ -122,6 +130,46 @@ export function useStationsChanged({
   }, [engine, setExtraData]);
 }
 
+/** A bookmark set, changed or taken away, in any window: its pin comes or goes at once. */
+export function useBookmarksChanged({
+  engine,
+  inFront,
+  setExtraData,
+}: {
+  engine: EngineRef;
+  inFront: boolean;
+  setExtraData: Setter<ExtraData>;
+}): void {
+  const shown = useRef("");
+  useEffect(() => {
+    if (!inFront) return;
+    let asked = 0;
+    const read = () => {
+      const mine = ++asked;
+      void fetch("/api/galaxy/layers?kind=bookmarks")
+        .then(jsonOrNull<GalaxyLayerDTO>)
+        .then((d) => {
+          const e = engine.current;
+          const now = JSON.stringify(d);
+          // Two changes close together: only the newest answer counts.
+          if (mine !== asked || !e || !d || now === shown.current) return;
+          shown.current = now;
+          // A point is known by its place in the list: the chosen pin is found again by where it stands.
+          const s = e.selected;
+          if (s?.kind === "marker" && s.layer === "x-bookmarks") {
+            const same = (p: GalaxyLayerPoint | undefined) => !!p && p[0] === s.x && p[1] === s.y && p[2] === s.z;
+            const i = same(d.points[Number(s.id)]) ? Number(s.id) : d.points.findIndex(same);
+            if (String(i) !== s.id) e.select(i < 0 ? null : { ...s, id: String(i) });
+          }
+          e.setMarkers("x-bookmarks", []);
+          setExtraData((prev) => ({ ...prev, bookmarks: d }));
+        })
+        .catch(() => undefined);
+    };
+    return onServerChange("bookmarks", read);
+  }, [engine, inFront, setExtraData]);
+}
+
 /** The extra layers: each fetched when first switched on, then shown or hidden on the engine. */
 export function useExtraLayers({
   extraOn,
@@ -178,15 +226,23 @@ export function useExtraLayers({
       const name = `x-${l.kind}`;
       if (!e.hasMarkerLayer(name)) {
         const guess = new Set(d.unconfirmed ?? []);
-        e.setMarkers(
-          name,
-          d.points.map((p, i) =>
-            guess.has(i)
-              ? { id: String(i), x: p[0], y: p[1], z: p[2], color: UNCONFIRMED_COLOUR, size: l.size - 2 }
-              : { id: String(i), x: p[0], y: p[1], z: p[2], color: l.colour, size: l.size },
-          ),
-          l.kind === "bookmarks" ? 3 : 1,
-        );
+        const at = (p: GalaxyLayerPoint, i: number) => ({ id: String(i), x: p[0], y: p[1], z: p[2] });
+        if (l.kind === "bookmarks")
+          e.setMarkers(
+            name,
+            d.points.map((p, i) => ({ ...at(p, i), color: l.colour, size: PIN_PX, label: layerPointText(d, p).system })),
+            3,
+            "pin",
+          );
+        else
+          e.setMarkers(
+            name,
+            d.points.map((p, i) => ({
+              ...at(p, i),
+              color: guess.has(i) ? UNCONFIRMED_COLOUR : l.colour,
+              size: guess.has(i) ? l.size - 2 : l.size,
+            })),
+          );
       }
       e.setMarkerLayerVisible(name, extraOn[l.kind]);
     }

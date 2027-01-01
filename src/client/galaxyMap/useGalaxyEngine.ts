@@ -8,6 +8,7 @@ import { GalaxyEngine, type EngineStats, type Selection } from "../galaxy3d/Gala
 import type { Graphics } from "../galaxy3d/capabilities";
 import { placeLabels } from "../galaxy3d/labelPlacement";
 import { LABEL_H, LABEL_POOL_MAX, labelWidth, type MineRow } from "../galaxy3d/mapConstants";
+import type { LabelKind } from "../galaxy3d/engineTypes";
 import type { HoverStore } from "../galaxy3d/hoverTip";
 import {
   galaxyPictureSprites,
@@ -30,6 +31,21 @@ import type { EngineRef, Setter, Track } from "./mapTypes";
   (a tester, 2026-10-29: "zoomed in in an area … comes back … he has to zoom in again").
 */
 let keptCamera: { target: number[]; position: number[] } | null = null;
+
+/** Labels the page centres on their anchor by their width as drawn, instead of the width reckoned for placing them. */
+const CENTRED = new Set<LabelKind>(["badge", "chosen", "bookmark", "edge"]);
+
+/** The map's part that the top bar, an open drawer, the side panel and the status bar leave free, with room for a label. */
+function mapRoom(el: HTMLElement, panel: boolean): { left: number; top: number; right: number; bottom: number } {
+  const screen = el.parentElement;
+  const drawer = screen?.querySelector<HTMLElement>(".g3d-drawer");
+  const top = Number.parseFloat(screen?.style.getPropertyValue("--g3d-top") ?? "") || 64;
+  const left = drawer ? drawer.offsetLeft + drawer.offsetWidth : 0;
+  const right = el.clientWidth - (panel ? 380 : 0);
+  // A narrow window, where the panels leave nothing: the whole width.
+  const narrow = right - left < 260;
+  return { left: (narrow ? 0 : left) + 110, right: (narrow ? el.clientWidth : right) - 110, top: top + 16, bottom: el.clientHeight - 76 };
+}
 
 /** Makes the engine on `host` once the graphics tier is known, and lets it go on unmount. */
 export function useGalaxyEngine({
@@ -87,19 +103,21 @@ export function useGalaxyEngine({
         // report, 2026-09-30: "if you miss a dot everything resets").
         if (name) setCodexRegion((cur) => (cur && regionJoinKey(cur) === regionJoinKey(name) ? cur : name));
       },
+      room: () => mapRoom(el, panelOpen.current),
       // Names: placed without overlaps, written straight into the DOM (every rendered frame).
       onLabels: (labels) => {
         const layer = labelLayer.current;
         if (!layer) return;
         const placed = placeLabels(
-          labels.map((l) => ({ ...l, w: labelWidth(l), h: LABEL_H })),
+          labels.map((l) => ({ ...l, w: l.box?.w ?? labelWidth(l), h: l.box?.h ?? LABEL_H })),
           { width: el.clientWidth - (panelOpen.current ? 380 : 0), height: el.clientHeight },
         );
         const byId = new Map(labels.map((l) => [l.id, l]));
         const seen = new Set<string>();
         for (const p of placed) {
-          seen.add(p.id);
           const l = byId.get(p.id)!;
+          if (l.box) continue;
+          seen.add(p.id);
           let div = pool.get(p.id);
           if (!div) {
             div = document.createElement("div");
@@ -109,9 +127,15 @@ export function useGalaxyEngine({
           if (div.textContent !== l.text) div.textContent = l.text;
           const cls = `g3d-label g3d-label--${l.kind}`;
           if (div.className !== cls) div.className = cls;
-          // A badge is centred on its anchor by its own width (CSS), so its tail points at the dot below it.
-          const left = l.kind === "badge" ? l.x : p.left;
-          const top = l.kind === "badge" ? l.y : p.top;
+          // These are centred on their anchor by their own width (CSS): a badge's tail points at the dot below it.
+          const own = CENTRED.has(l.kind);
+          const left = own ? l.x : p.left;
+          const top = own ? l.y : p.top;
+          if (l.kind === "edge") {
+            div.style.setProperty("--turn", `${l.turn ?? 0}deg`);
+            div.onclick ??= () => e.showSelected();
+            div.title = "Fly to it";
+          }
           div.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
           div.style.display = "";
         }

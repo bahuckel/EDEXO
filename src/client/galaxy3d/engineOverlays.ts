@@ -5,7 +5,8 @@
 */
 import * as THREE from "three";
 import { markerFragment, markerVertex } from "./shaders";
-import type { MarkerItem } from "./engineTypes";
+import { pinMaterial } from "./pointers";
+import type { MarkerItem, MarkerLook } from "./engineTypes";
 
 type GamePoint = { x: number; y: number; z: number };
 
@@ -58,6 +59,7 @@ export function markerPoints(
   uniforms: { uPixelRatio: THREE.IUniform; uMarkerScale: THREE.IUniform },
   priority: number,
   visible: boolean,
+  look: MarkerLook = "dot",
 ): THREE.Points {
   const n = items.length;
   const pos = new Float32Array(n * 3);
@@ -76,18 +78,21 @@ export function markerPoints(
   geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
   const points = new THREE.Points(
     geo,
-    new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: markerVertex,
-      fragmentShader: markerFragment,
-      uniforms,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-    }),
+    look === "pin"
+      ? pinMaterial(uniforms)
+      : new THREE.ShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          vertexShader: markerVertex,
+          fragmentShader: markerFragment,
+          uniforms,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+        }),
   );
   points.frustumCulled = false;
   points.visible = visible;
-  points.renderOrder = priority;
+  // Pins stand over every dot and route, whoever answers the mouse first.
+  points.renderOrder = look === "pin" ? 8 : priority;
   return points;
 }

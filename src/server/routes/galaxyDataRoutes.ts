@@ -8,6 +8,7 @@ import { getCachedSpeciesDatabase } from "../speciesDb.js";
 import { galaxyPointsAsync } from "../galaxyPoints.js";
 import { loadBioIndexAsync } from "../bioIndex.js";
 import { galaxyFilterMask, loadSystemTraits, systemTraitCounts, systemTraitsStale } from "../galaxyTraits.js";
+import { galaxyStarClassesAsync } from "../galaxyStarClasses.js";
 import { BODY_TRAIT_GROUP, BODY_TRAITS, STAR_CLASSES } from "../../shared/galaxyTraits.js";
 import { noIndex, sendBinary } from "./galaxyHttp.js";
 
@@ -29,6 +30,13 @@ export function registerGalaxyDataRoutes(app: express.Express): void {
     const buf = await galaxyPointsAsync(stride);
     if (!buf) return void noIndex(res);
     sendBinary(res, buf);
+  });
+
+  /** Each system's main star, a byte each (layout in galaxyStarClasses.ts). 404 without star data fitting this index. */
+  app.get("/api/galaxy/star-classes", async (_req, res) => {
+    const stars = await galaxyStarClassesAsync();
+    if (!stars) return void res.status(404).json({ ok: false, error: "No star data for this galaxy index." });
+    sendBinary(res, stars);
   });
 
   /**

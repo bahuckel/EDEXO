@@ -65,7 +65,7 @@ const button = (name: string) => [...host.querySelectorAll("button")].find((b) =
 const system = { name: NAME, addr: null, x: 10, y: 0, z: 0 };
 const marker = (layer: string, id: string): Selection => ({ kind: "marker", layer, id, x: 10, y: 0, z: 0 });
 const none: BoxelPreviewState = { prefix: null, data: null, error: false, show: vi.fn(), hide: vi.fn() };
-const engine = { current: { select: vi.fn(), flyTo: vi.fn(), setMarkers: vi.fn(), setPathLine: vi.fn() } } as never;
+const engine = { current: { select: vi.fn(), flyTo: vi.fn(), setMarkers: vi.fn(), setOutline: vi.fn() } } as never;
 
 describe("what the panel says of any system", () => {
   it("its distance and jumps, your visit and bookmark, and what it holds", async () => {
@@ -171,7 +171,7 @@ describe("the boxel preview", () => {
 
   it("draws the systems and their cube, looks the boxel up once, and goes with the panel", async () => {
     vi.useFakeTimers();
-    const e = { setMarkers: vi.fn(), setPathLine: vi.fn(), flyTo: vi.fn() };
+    const e = { setMarkers: vi.fn(), setOutline: vi.fn(), flyTo: vi.fn() };
     let state!: BoxelPreviewState;
     const Probe = ({ sel }: { sel: Selection | null }) => {
       state = useBoxelPreview({ engine: { current: e } as never, stats: null, selection: sel });
@@ -183,7 +183,7 @@ describe("the boxel preview", () => {
     expect(state.data?.lookup.state).toBe("queued");
     expect(asked.filter((a) => a.startsWith("POST /api/expedition/lookup"))).toHaveLength(1);
     expect(e.setMarkers.mock.lastCall![1]).toHaveLength(2);
-    expect(e.setPathLine.mock.lastCall![1]).toHaveLength(16);
+    expect(e.setOutline.mock.lastCall![1]).toHaveLength(16);
     expect(e.flyTo).toHaveBeenCalledTimes(1);
     // The look-up came in: more systems, the camera stays.
     answers["/api/boxel/preview"] = preview({ known: 2, lookup: { state: "done", source: "edexo-api" } });
@@ -198,6 +198,6 @@ describe("the boxel preview", () => {
     await show(<Probe sel={null} />);
     expect(state).toMatchObject({ prefix: null, data: null });
     expect(e.setMarkers.mock.lastCall![1]).toEqual([]);
-    expect(e.setPathLine.mock.lastCall![1]).toEqual([]);
+    expect(e.setOutline.mock.lastCall![1]).toEqual([]);
   });
 });

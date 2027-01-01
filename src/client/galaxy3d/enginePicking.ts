@@ -10,6 +10,7 @@ import { placeMarker } from "./engineMarkers";
 import { groupAt } from "./engineGroups";
 import { fetchNames } from "./engineLabels";
 import { raise, turn } from "./engineControls";
+import { PIN_HEAD_R, PIN_HEAD_UP, pinScale } from "./pointers";
 import type { HoverInfo, MarkerItem, TileEntry } from "./engineTypes";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
@@ -18,7 +19,7 @@ function markerAt(
   eng: GalaxyEngine,
   x: number,
   y: number,
-): { layer: string; item: MarkerItem; sx: number; sy: number } | null {
+): { layer: string; item: MarkerItem; sx: number; sy: number; d: number } | null {
   const w = eng.host.clientWidth;
   const h = eng.host.clientHeight;
   const v = new THREE.Vector3();
@@ -36,14 +37,22 @@ function markerAt(
       const sy = ((1 - v.y) / 2) * h;
       l.sx[i] = sx;
       l.sy[i] = sy;
-      const d = Math.hypot(sx - x, sy - y);
       // At least 8 px from the centre: a small dot is still something a hand has to hit.
-      if (d <= Math.max(8, m.size / 2 + 4) && d < bestD) {
+      let d = Math.hypot(sx - x, sy - y);
+      let reach = Math.max(8, m.size / 2 + 4);
+      if (l.look === "pin") {
+        // Its tip, or its head over it.
+        const tall = m.size * pinScale(eng.markerScale.value);
+        const head = Math.hypot(sx - x, sy - tall * PIN_HEAD_UP - y);
+        reach = Math.max(8, tall * PIN_HEAD_R + 3);
+        d = Math.min(d, head);
+      }
+      if (d <= reach && d < bestD) {
         best = i;
         bestD = d;
       }
     }
-    if (best >= 0) return { layer: name, item: l.items[best]!, sx: l.sx[best]!, sy: l.sy[best]! };
+    if (best >= 0) return { layer: name, item: l.items[best]!, sx: l.sx[best]!, sy: l.sy[best]!, d: bestD };
   }
   return null;
 }
@@ -175,7 +184,7 @@ function nearerOf(eng: GalaxyEngine, x: number, y: number) {
   const mk = markerAt(eng, x, y);
   const g = groupAt(eng, x, y);
   if (mk && g)
-    return Math.hypot(mk.sx - x, mk.sy - y) <= Math.hypot(g.sx - x, g.sy - y)
+    return mk.d <= Math.hypot(g.sx - x, g.sy - y)
       ? { mk, g: null }
       : { mk: null, g };
   return { mk, g };
