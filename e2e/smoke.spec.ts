@@ -13,6 +13,9 @@ import type { AppSnapshot } from "../src/shared/types";
 const OUT = "build-artifacts/webui-preview";
 mkdirSync(OUT, { recursive: true });
 
+/** The Discord invite, the same under the launcher and under every page of the app. */
+const DISCORD = "https://discord.gg/qeNHMGNkre";
+
 function watchErrors(page: import("@playwright/test").Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -105,6 +108,7 @@ test("app: the Privacy Policy and Terms open from the footer, served by the app 
     await expect(tab.locator("link[rel=stylesheet]")).toHaveCount(1);
     await tab.close();
   }
+  await expect(page.getByRole("link", { name: "Join EDEXO Discord" })).toHaveAttribute("href", DISCORD);
   // The owner's Ko-fi, last in the row.
   await expect(page.locator(".app-legal-footer-links a").last()).toHaveText("Buy me a coffee");
   await expect(page.locator(".app-legal-footer-links a").last()).toHaveAttribute("href", "https://ko-fi.com/bahuckel");
@@ -115,6 +119,7 @@ test("launcher: renders with the live strip", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/launcher.html");
   await expect(page.getByText("Open Compare", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Join EDEXO Discord" })).toHaveAttribute("href", DISCORD);
   await expect(page.getByRole("link", { name: "Buy me a coffee" })).toHaveAttribute("href", "https://ko-fi.com/bahuckel");
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${OUT}/launcher.png`, fullPage: true });
@@ -2401,7 +2406,7 @@ test("streamer view: the app with nothing to click", async ({ page }) => {
   expect(await page.evaluate(() => getComputedStyle(document.querySelector(".app-shell")!).pointerEvents)).toBe("none");
   // Nothing a viewer needs: the legal footer and the Live / FDev dots.
   await expect(page.locator(".app-legal-footer")).toBeHidden();
-  await expect(page.locator(".app-legal-footer-coffee")).toHaveCount(0); // asks nothing of a stream
+  await expect(page.locator('.app-legal-footer-coffee, a[href*="discord"]')).toHaveCount(0); // asks nothing of a stream
   await expect(page.locator(".appbar-status").first()).toBeHidden();
   await page.screenshot({ path: `${OUT}/streamer-view.png` });
   expect(errors).toEqual([]);

@@ -39,9 +39,13 @@ export const AppLegalFooter = memo(function AppLegalFooter() {
         <a href="https://bahuckel.com/projects/edexo-compare" target="_blank" rel="noopener noreferrer">
           bahuckel.com/projects/edexo-compare
         </a>
-        {/* The owner's Ko-fi (2026-10-21): last, and never in the streamer view, which asks nothing of a stream. */}
+        {/* Never in the streamer view, which asks nothing of a stream. The invite is in launcher.html too. Ko-fi stays last. */}
         {STREAMER_MODE ? null : (
           <>
+            <span className="app-legal-footer-sep dim">·</span>
+            <a href="https://discord.gg/qeNHMGNkre" target="_blank" rel="noopener noreferrer">
+              Join EDEXO Discord
+            </a>
             <span className="app-legal-footer-sep dim">·</span>
             <a className="app-legal-footer-coffee" href="https://ko-fi.com/bahuckel" target="_blank" rel="noopener noreferrer">
               Buy me a coffee

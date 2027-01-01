@@ -973,8 +973,11 @@ option:focus-visible::checkmark {
   user-select: all;
 }
 .foot-coffee-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
   margin: 22px 0 0;
-  text-align: center;
   font-size: 0.6rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
