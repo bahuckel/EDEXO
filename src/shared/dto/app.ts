@@ -293,7 +293,7 @@ export interface HudPrefsDTO {
   distanceReader?: boolean;
   /**
    * Read the numbers on the game's HUD through EDEXO's DLL in the game (default off): pitch, roll, heading, coordinates,
-   * height, gravity and the target's distance (server/hudRead.ts). It goes before the two above where it reads.
+   * height, gravity and the target's distance (server/hudRead.ts). On only with the cockpit HUD, the two above only without.
    */
   dllReader?: boolean;
   /**

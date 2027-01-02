@@ -7,8 +7,8 @@ import { GameStateStore } from "../src/server/gameState.js";
 import { radarFix } from "../src/server/hudPlace.js";
 import { createHudRead, type HudRead, type HudReadDeps } from "../src/server/hudRead.js";
 import type { HudReadAsk, HudReadSays } from "../src/server/hudReadWorker.js";
-import { applyLiveFix, freshHudPitch, setHudPitch } from "../src/server/liveFix.js";
-import { markScanRouteViewed, resetScanRouteViewForTests, scanRouteShip, setHudDistance } from "../src/server/shipInSystem.js";
+import { applyLiveFix, freshHudPitch } from "../src/server/liveFix.js";
+import { markScanRouteViewed, resetScanRouteViewForTests, scanRouteShip } from "../src/server/shipInSystem.js";
 import type { HudReading } from "../src/shared/hudPictureReader.js";
 import { sanitizeHudPrefs } from "../src/shared/hudPrefsSanitize.js";
 
@@ -123,20 +123,18 @@ describe("when the HUD is read", () => {
 });
 
 describe("where the numbers go", () => {
-  it("gives the pitch to what follows the nose, before the screen reader's, and each to the marker's page", () => {
+  it("gives the pitch to what follows the nose, and each to the marker's page", () => {
     const { h, t, store, nearPlanet, hud } = setUp();
     nearPlanet();
     h.look();
-    setHudPitch(store, { pitchDeg: -3, rollDeg: 0 }, Date.now());
     hud(nose(-12.3, 91));
     expect(freshHudPitch(store, Date.now())).toMatchObject({ pitchDeg: -12.3, rollDeg: 2, headingDeg: 91 });
     expect(t.sent).toEqual([{ pitchDeg: -12.3, rollDeg: 2, headingDeg: 91, pxPerDeg: 20, screenH: 1224, centre: { fx: 0.5, fy: 0.51 } }]);
     hud(NOTHING);
     expect(t.sent.at(-1)).toBeNull();
-    // Gone quiet: the screen's own stands in while fresh.
+    // Gone quiet: an old one no longer stands for the nose.
     vi.advanceTimersByTime(4000);
-    setHudPitch(store, { pitchDeg: -4, rollDeg: 0 }, Date.now());
-    expect(freshHudPitch(store, Date.now())).toMatchObject({ pitchDeg: -4 });
+    expect(freshHudPitch(store, Date.now())).toBeNull();
   });
 
   it("moves the radar with the coordinates and the heading", () => {
@@ -156,12 +154,13 @@ describe("where the numbers go", () => {
     store.statusDestination = { systemAddress: 77, bodyId: 3, name: "Here 3" };
     h.look();
     const target = (distLs: number | null) => t.say({ kind: "target", distLs, ageMs: 0, ms: 5 });
-    setHudDistance(store, 900, Date.now());
     target(1200);
     expect(scanRouteShip(store, null, Date.now()).fix).toMatchObject({ refId: 3, distLs: 1200, from: "hud" });
     target(12000);
     target(null);
     expect(scanRouteShip(store, null, Date.now()).fix?.distLs).toBe(1200);
+    vi.advanceTimersByTime(4100);
+    expect(scanRouteShip(store, null, Date.now()).fix).toBeNull();
   });
 
   it("takes nothing from a picture that was left over from before", () => {
@@ -188,17 +187,15 @@ describe("where the numbers go", () => {
 });
 
 describe("what the launcher is told", () => {
-  it("has the three side by side, each number only while it is read", () => {
-    const { h, t, store, nearPlanet, hud } = setUp();
+  it("has the two side by side, each number only while it is read", () => {
+    const { h, t, nearPlanet, hud } = setUp();
     nearPlanet();
     h.now();
     t.say({ kind: "state", state: "on" });
-    setHudPitch(store, { pitchDeg: -11, rollDeg: 1, headingDeg: 94 }, Date.now());
     hud({ ...nose(-12.3, 95.2), latitude: 10.0009, longitude: 20, altitudeM: 850, gravityG: 0.21 });
     const r = h.now();
     expect(r).toMatchObject({ state: "on", perSecond: 1, readMs: 20 });
     expect(r.dll).toEqual({ pitchDeg: -12.3, rollDeg: 2, headingDeg: 95.2, latitude: 10.0009, longitude: 20, altitudeM: 850, gravityG: 0.21, distanceLs: null });
-    expect(r.screen).toMatchObject({ pitchDeg: -11, headingDeg: 94, latitude: null });
     expect(r.game).toMatchObject({ pitchDeg: null, headingDeg: 90, latitude: 10, altitudeM: 900 });
     vi.advanceTimersByTime(1600);
     expect(h.now()).toMatchObject({ perSecond: 0, readMs: null, dll: { pitchDeg: null, latitude: null } });

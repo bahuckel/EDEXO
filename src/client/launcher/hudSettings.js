@@ -11,7 +11,7 @@ import { GAME_THEME, GAME_THEME_LABEL } from "../../shared/appThemes";
 import { askGameColour } from "../gameColour";
 import { HUD_MERGED, HUD_PATH_BY_SECTION, HUD_SECTION_BY_PATH, HUD_SECTION_ORDER, activeSections, hudMergeOn, hudPaths, hudPhoneSections, inHudQueue, pickOverlay, refreshPhoneSections, showSections } from "./hudOverlays.js";
 import { drawCardList } from "./cardList.js";
-import { followHudReader } from "./hudReadNow.js";
+import { followHudReader, withReadersInUse } from "./hudReadNow.js";
 
 /*
   A caught error leaves a counted warning (review 2026-11-10 E6: the empty catches clustered here). Once per place,
@@ -155,7 +155,7 @@ export function syncHudPrefs() {
   */
   try {
     if (window.edexoElectron && typeof window.edexoElectron.pushHudPrefs === "function") {
-      window.edexoElectron.pushHudPrefs(hudPrefsNow());
+      window.edexoElectron.pushHudPrefs(withReadersInUse(hudPrefsNow()));
     }
   } catch (e) {
     caught("push HUD prefs", e); /* the mirror below still gets there */
@@ -163,7 +163,7 @@ export function syncHudPrefs() {
   if (syncHudPrefsTimer) clearTimeout(syncHudPrefsTimer);
   syncHudPrefsTimer = setTimeout(function () {
     syncHudPrefsTimer = null;
-    var prefs = hudPrefsNow();
+    var prefs = withReadersInUse(hudPrefsNow());
     fetch(apiUrl("/api/settings/hud-prefs"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },

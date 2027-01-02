@@ -970,31 +970,32 @@
                 <div class="hud-set-row">
                   <label title="Experimental, off by default. A dot in a circle on the screen for each plant your composition scanner named, where it is from the ship's nose; point at one and it opens into a hexagon with its name, distance and how it was placed. Over the whole game screen, clicks go through. Not yet accurate enough to rely on: the dot can sit a few degrees off the plant."><input type="checkbox" id="hudAim" /> Screen marker over the game (composition scans)</label>
                 </div>
-                <div class="hud-set-row">
-                  <label title="Experimental, off by default. Needs EDEXO's DLL in the game (In the cockpit tab). While the game draws its HUD, the DLL hands EDEXO the part of the picture with the HUD on it, without the world behind it, and EDEXO reads the numbers there: pitch, roll and heading to a tenth of a degree, coordinates, height, gravity, and the distance to your target. Up to ten times a second, in any HUD colour, in fullscreen too, and with other windows over the game. The radar then moves and turns with the HUD's numbers between two writes of the game's own file, the screen marker follows the nose, and the Scan route moves your ship. It reads only what is on the screen, and only while one of these needs it, or while you look at the numbers below. Where both are on, this goes before the two screen readers below."><input type="checkbox" id="hudDllReader" /> Read the game's HUD through EDEXO's DLL</label>
+                <div class="hud-set-row ov-cockpit-only">
+                  <label title="Experimental, off by default. While the game draws its HUD, the DLL hands EDEXO the part of the picture with the HUD on it, without the world behind it, and EDEXO reads the numbers there: pitch, roll and heading to a tenth of a degree, coordinates, height, gravity, and the distance to your target. Up to ten times a second, in any HUD colour, in fullscreen too, and with other windows over the game. The radar then moves and turns with the HUD's numbers between two writes of the game's own file, the screen marker follows the nose, and the Scan route moves your ship. It reads only what is on the screen, and only while one of these needs it, or while you look at the numbers below. It works while the cockpit HUD is on. For the HUD over the game there are two readers of their own, in its tab."><input type="checkbox" id="hudDllReader" /> Read the game's HUD through EDEXO's DLL</label>
                 </div>
-                <div class="hud-read" id="hudReadBox" hidden>
+                <div class="hud-read ov-cockpit-only" id="hudReadBox" hidden>
                   <p class="hud-hint" id="hudReadState" role="status"></p>
                   <table class="hud-read-table" id="hudReadTable" hidden>
                     <thead>
-                      <tr><th scope="col"></th><th scope="col">DLL</th><th scope="col" title="What the two screen readers below read, while they are on and at work.">Screen</th><th scope="col" title="The game's own file, written every second or more.">Status.json</th></tr>
+                      <tr><th scope="col"></th><th scope="col" title="What EDEXO reads off the HUD.">HUD</th><th scope="col" title="The game's own file, written every second or more.">Status.json</th></tr>
                     </thead>
                     <tbody id="hudReadRows"></tbody>
                   </table>
                 </div>
-                <div class="hud-set-row">
+                <div class="hud-set-row ov-win-only">
                   <label title="Experimental, off by default. With the screen marker on: reads the ship's pitch and heading off the HUD (the pitch boxes beside its centre, the heading tape at its top) four times a second while you are in the ship near a planet, so the marker follows the nose live. Gear up and landing gear down are both read. Needs the game in borderless (not fullscreen); it learns a recoloured HUD's colour (EDHM's too) from the screen. A frame it cannot read keeps the last good reading; with none, the marker keeps its own estimate."><input type="checkbox" id="hudPitchReader" /> Read the pitch off the HUD (screen marker)</label>
                 </div>
-                <div class="hud-set-row">
+                <div class="hud-set-row ov-win-only">
                   <label title="Experimental, off by default. While the Scan route tab shows, in supercruise with a body of this system targeted, reads the distance to it off the HUD (the line under the target's name, &quot;1,957Ls&quot;, &quot;13.1Mm&quot;) four times a second, so the Scan route moves your ship along the line from the last body to the target. At any other time it does not look at the screen. Works without the screen marker. Needs the game in borderless (not fullscreen); a recoloured HUD is set under HUD colours below. A frame it cannot read keeps the ship where it was."><input type="checkbox" id="hudDistanceReader" /> Read the target's distance off the HUD (Scan route)</label>
                 </div>
-                <div class="hud-set-row">
+                <div class="hud-set-row ov-win-only">
                   <label for="hudColour" title="Experimental. The HUD colours the pitch reader expects. Elite default: the game's own orange HUD, or one EDHM recolours (the reader finds the pitch boxes by their outline and learns their colours from the screen). Custom GUIColour: you recoloured the HUD in GraphicsConfigurationOverride.xml; the reader undoes that matrix (colours the game cuts off at full brightness, such as purple, cyan or white, cannot be read). The distance reader needs nothing here: it learns your HUD's colour from the screen, EDHM's themes included.">HUD colours (pitch reader)</label>
                   <select id="hudColour" aria-label="HUD colours the pitch reader expects">
                     <option value="default">Elite default</option>
                     <option value="xml">Custom GUIColour (GraphicsConfigurationOverride.xml)</option>
                   </select>
                 </div>
+                <p class="hud-hint ov-win-only">The two readers work while the cockpit HUD is off. With it on, the reader in its own tab does.</p>
                 <p class="hud-hint">Off by default and still being tested. The readers look at the game's picture on this PC only: nothing is kept or sent.</p>
               </details>
             </div>

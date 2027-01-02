@@ -12,6 +12,8 @@
 import { addPad, arrowButton } from "./hudCockpitPad.js";
 import { drawCardList, wholeOrder } from "./cardList.js";
 import { activeSections, hudPaths, sectionsLine, shownSections } from "./hudOverlays.js";
+import { setCockpitInUse } from "./hudReadNow.js";
+import { syncHudPrefs } from "./hudSettings.js";
 
 const LS_TAB = "edexoOverlayTab";
 /** The owner's spot (2026-12-14): top right, through the right one of the two big upright panels. */
@@ -322,6 +324,7 @@ function showPlaceHints(s) {
 /** @param {CockpitSettings} s */
 function render(s) {
   current = s;
+  if (setCockpitInUse(s.enabled)) syncHudPrefs();
   if (!s.slotMode) picked = 1;
   if (picked > s.slots.length) picked = s.slots.length;
   // in a scanner or on foot, where it shows there: that is what an arrow moves on from
@@ -664,6 +667,8 @@ export function start() {
     caught("read " + LS_TAB, e);
   }
   showTab(/** @type {"electron" | "d3d11"} */ (saved));
+  // the readers go by whether the cockpit HUD is on, whichever tab is open
+  if (saved !== "d3d11") void load();
   const btn = el("btnOverlayMenu");
   if (btn)
     btn.addEventListener("click", () => {

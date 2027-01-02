@@ -283,7 +283,7 @@ describe("Settings, Game", () => {
     for (const id of ["hudAim", "hudDllReader", "hudPitchReader", "hudDistanceReader", "hudColour"]) expect(el(id).closest('[data-group="experimental"]')).not.toBeNull();
   });
 
-  it("shows what is tested under both kinds of HUD: the reader through the DLL belongs to the cockpit's too", async () => {
+  it("shows what is tested under both kinds of HUD, each with its own readers", async () => {
     (await load("hudCockpitTab")).start!();
     for (const [tab, pane] of [["ovTabD3d", "ovPaneD3d"], ["ovTabElectron", "ovPaneElectron"]] as const) {
       el(tab).click();
@@ -292,7 +292,31 @@ describe("Settings, Game", () => {
       expect(el(pane).hidden).toBe(false);
       // Left out of a tab by these classes (launcher.css).
       expect(group.closest(".ov-win-only, .ov-cockpit-only")).toBeNull();
+      expect(el("hudAim").closest(".ov-win-only, .ov-cockpit-only")).toBeNull();
+      for (const id of ["hudDllReader", "hudReadState"]) expect(el(id).closest(".ov-cockpit-only")).not.toBeNull();
+      for (const id of ["hudPitchReader", "hudDistanceReader", "hudColour"]) expect(el(id).closest(".ov-win-only")).not.toBeNull();
     }
+  });
+
+  it("gives the app the readers of the HUD in use, from the start and whichever tab is open", async () => {
+    for (const ls of ["edexoHudPitchReader", "edexoHudDistanceReader", "edexoHudDllReader"]) localStorage.setItem(ls, "1");
+    const slot = { sections: [], hidden: false, surface: "1024x1534", x: 0, y: 0, width: 1, height: 1, depth: 0, turn: 0, tiltMode: "turn", tilt: 0, slant: 0, pitch: 0, yaw: 0, roll: 0, behind: false };
+    const cockpit = { enabled: true, shown: false, slotMode: false, edit: 0, slots: [slot] };
+    const pushed: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({}) }));
+    vi.stubGlobal("edexoElectron", {
+      getCockpitHud: async () => ({ ...cockpit }),
+      setCockpitHud: async (p: object) => ({ ok: true, settings: Object.assign(cockpit, p) }),
+      pushHudPrefs: (p: Record<string, unknown>) => pushed.push(p),
+    });
+    const readers = () => [pushed.at(-1)?.dllReader, pushed.at(-1)?.pitchReader, pushed.at(-1)?.distanceReader];
+    (await load("hudCockpitTab")).start!();
+    expect(el("ovPaneElectron").hidden).toBe(false);
+    await vi.waitFor(() => expect(readers()).toEqual([true, false, false]));
+    el<HTMLInputElement>("ckOn").click();
+    await vi.waitFor(() => expect(readers()).toEqual([false, true, true]));
+    // What is ticked stays ticked, for when that HUD is back.
+    expect(localStorage.getItem("edexoHudDllReader")).toBe("1");
   });
 });
 

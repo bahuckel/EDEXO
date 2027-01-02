@@ -470,11 +470,11 @@ slot there.
 
 Experimental, off by default: a **screen marker** over the game for each scanned plant, with
 an optional reader of the game's own HUD pitch and heading, and a reader of the target's distance for the Scan
-route. They read a capture of the screen. Or **through EDEXO's DLL**, for which the game has to run with it: it hands
-EDEXO the part of the picture with the HUD on it, and EDEXO reads pitch, roll, heading, coordinates, height, gravity and
-the distance to your target there, up to ten times a second, in any HUD colour. The radar then moves and turns between
-two writes of the game's own file. The launcher shows what each way reads beside each other. All of it stays on your PC:
-only what is on the screen is read, and nothing is kept or sent.
+route. Those two go with the HUD over the game and read a capture of the screen. With the cockpit HUD on, one reader does
+all of it **through EDEXO's DLL**: the DLL hands EDEXO the part of the picture with the HUD on it, and EDEXO reads pitch,
+roll, heading, coordinates, height, gravity and the distance to your target there, up to ten times a second, in any HUD
+colour. The radar then moves and turns between two writes of the game's own file, and the launcher shows the numbers it
+reads. All of it stays on your PC: only what is on the screen is read, and nothing is kept or sent.
 
 **Inside the cockpit** (Windows; the launcher's Overlay → **In the cockpit**): the same panels drawn by EDEXO's own
 `edexo_hud.dll` in the game, so they sit in the cockpit and move with it like the game's own panels, swung, slanted or

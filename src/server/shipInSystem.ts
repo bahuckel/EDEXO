@@ -21,7 +21,7 @@ interface HudDistance {
   bodyId: number;
   atMs: number;
 }
-const hudDistanceByStore = { dll: new WeakMap<GameStateStore, HudDistance>(), screen: new WeakMap<GameStateStore, HudDistance>() };
+const hudDistanceByStore = new WeakMap<GameStateStore, HudDistance>();
 /** A HUD reading older than this is not used: the reader posts four times a second while it reads. */
 export const HUD_DISTANCE_FRESH_MS = 4000;
 
@@ -29,18 +29,12 @@ export const HUD_DISTANCE_FRESH_MS = 4000;
  * A distance read off the HUD, for the body targeted now; nothing without a target (the reading cannot say which body it
  * was for otherwise).
  */
-export function setHudDistance(store: GameStateStore, distLs: number, nowMs = Date.now(), from: "dll" | "screen" = "screen"): boolean {
+export function setHudDistance(store: GameStateStore, distLs: number, nowMs = Date.now()): boolean {
   const dest = store.statusDestination;
   if (!dest || !(distLs >= 0) || !Number.isFinite(distLs)) return false;
-  hudDistanceByStore[from].set(store, { distLs, systemAddress: dest.systemAddress, bodyId: dest.bodyId, atMs: nowMs });
+  hudDistanceByStore.set(store, { distLs, systemAddress: dest.systemAddress, bodyId: dest.bodyId, atMs: nowMs });
   return true;
 }
-
-const freshDistance = (d: HudDistance | undefined, nowMs: number) => (d && nowMs - d.atMs <= HUD_DISTANCE_FRESH_MS ? d : null);
-
-/** The screen capture's own while fresh, to compare it with the DLL's. */
-export const screenHudDistance = (store: GameStateStore, nowMs = Date.now()): number | null =>
-  freshDistance(hudDistanceByStore.screen.get(store), nowMs)?.distLs ?? null;
 
 /**
  * The Scan route tab showing (owner, 2026-11-05: read the distance "only when the Scan route tab is in focus"): its
@@ -124,9 +118,9 @@ export function scanRouteShip(store: GameStateStore, netlog: NetlogPosition | nu
   const fix = netlog?.fix() ?? null;
   const fromNetlog = here(fix) ? { refId: fix.bodyId, distLs: fix.distLs, mode: fix.mode, atMs: fix.atMs, from: "netlog" as const } : null;
   // The HUD's reading, while fresh, in supercruise, for the target still targeted: it is the one the arrow needs.
-  const hud = freshDistance(hudDistanceByStore.dll.get(store), nowMs) ?? freshDistance(hudDistanceByStore.screen.get(store), nowMs);
+  const hud = hudDistanceByStore.get(store);
   const fromHud =
-    hud && targetId != null && hud.systemAddress === addr && hud.bodyId === targetId && store.shipFlight === "supercruise"
+    hud && nowMs - hud.atMs <= HUD_DISTANCE_FRESH_MS && targetId != null && hud.systemAddress === addr && hud.bodyId === targetId && store.shipFlight === "supercruise"
       ? { refId: targetId, distLs: hud.distLs, mode: "supercruise" as const, atMs: hud.atMs, from: "hud" as const }
       : null;
   /*

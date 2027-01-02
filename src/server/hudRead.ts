@@ -11,9 +11,9 @@ import { HUD_READ_PIPE } from "../shared/hudReadWire.js";
 import { steadyDistance, steadyPitch } from "../shared/steadyReadings.js";
 import type { GameStateStore } from "./gameState.js";
 import { setHudPlace } from "./hudPlace.js";
-import { screenHudPitch, setHudPitch } from "./liveFix.js";
+import { setHudPitch } from "./liveFix.js";
 import type { HudReadAsk, HudReadSays } from "./hudReadWorker.js";
-import { hudReadDistance, screenHudDistance, setHudDistance } from "./shipInSystem.js";
+import { hudReadDistance, setHudDistance } from "./shipInSystem.js";
 import { startWorker, workerFile } from "./workerFile.js";
 
 /** What is needed is looked at this often. */
@@ -128,7 +128,7 @@ export function createHudRead(d: HudReadDeps): HudRead {
       centre: r.pitch.centre,
     };
     const counts = pitch.take(frame, nowMs);
-    if (counts) setHudPitch(store, counts, nowMs, "dll");
+    if (counts) setHudPitch(store, counts, nowMs);
     d.toMarkers(frame);
     if (setHudPlace(store, { latDeg: r.latitude, lonDeg: r.longitude, altitudeM: r.altitudeM, headingDeg: r.heading?.headingDeg ?? null }, atMs)) d.radarMoved();
   };
@@ -150,7 +150,7 @@ export function createHudRead(d: HudReadDeps): HudRead {
     note({ distanceLs: m.distLs }, nowMs);
     const counts = steadyDistance(distance, { distLs: m.distLs }, nowMs);
     distance = { distLs: m.distLs, atMs: nowMs };
-    if (counts) setHudDistance(store, m.distLs, nowMs, "dll");
+    if (counts) setHudDistance(store, m.distLs, nowMs);
   };
 
   function look(nowMs = Date.now()): void {
@@ -206,19 +206,11 @@ export function createHudRead(d: HudReadDeps): HudRead {
       for (const [k, s] of Object.entries(seen) as [keyof HudNumbersDTO, { value: number; atMs: number }][])
         if (nowMs - s.atMs <= SHOWN_MS) dll[k] = s.value;
       const fix = store.exoOrganicLastFix;
-      const capture = screenHudPitch(store, nowMs);
       const late = reads.filter((r) => nowMs - r.atMs <= 1000);
       const ms = late.map((r) => r.ms).sort((a, b) => a - b);
       return {
         state: store.hudPrefs?.dllReader !== true ? "off" : failed ? "failed" : state,
         dll,
-        screen: {
-          ...NONE,
-          pitchDeg: capture?.pitchDeg ?? null,
-          rollDeg: capture?.rollDeg ?? null,
-          headingDeg: capture?.headingDeg ?? null,
-          distanceLs: screenHudDistance(store, nowMs),
-        },
         game: {
           ...NONE,
           headingDeg: fix?.headingDeg ?? null,

@@ -12,8 +12,8 @@ export interface HudNumbersDTO {
 }
 
 /**
- * GET /api/hud-read: the numbers on the game's HUD as EDEXO's DLL gives them now, beside the same from the screen
- * capture and from the game's Status.json.
+ * GET /api/hud-read: the numbers on the game's HUD as EDEXO's DLL gives them now, beside the same from the game's
+ * Status.json.
  */
 export interface HudReadDTO {
   /**
@@ -22,7 +22,6 @@ export interface HudReadDTO {
    */
   state: "off" | "waiting" | "busy" | "failed" | "on";
   dll: HudNumbersDTO;
-  screen: HudNumbersDTO;
   game: HudNumbersDTO;
   /** Pictures read in the last second, and how long reading one of them takes (milliseconds, the middle one). */
   perSecond: number;

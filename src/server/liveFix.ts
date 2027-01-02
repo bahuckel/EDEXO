@@ -23,24 +23,21 @@ interface HudPitch {
   atMs: number;
 }
 type HudPitchRead = { pitchDeg: number; rollDeg: number; headingDeg?: number | null };
-const hudPitchByStore = { dll: new WeakMap<GameStateStore, HudPitch>(), screen: new WeakMap<GameStateStore, HudPitch>() };
+const hudPitchByStore = new WeakMap<GameStateStore, HudPitch>();
 /** A HUD reading this old no longer stands for the nose. */
 export const HUD_PITCH_FRESH_MS = 3500;
 
 /** A reading from the HUD, or null: it could not be read. */
-export function setHudPitch(store: GameStateStore, r: HudPitchRead | null, nowMs = Date.now(), from: "dll" | "screen" = "screen"): void {
-  if (r) hudPitchByStore[from].set(store, { pitchDeg: r.pitchDeg, rollDeg: r.rollDeg, headingDeg: r.headingDeg ?? null, atMs: nowMs });
-  else hudPitchByStore[from].delete(store);
+export function setHudPitch(store: GameStateStore, r: HudPitchRead | null, nowMs = Date.now()): void {
+  if (r) hudPitchByStore.set(store, { pitchDeg: r.pitchDeg, rollDeg: r.rollDeg, headingDeg: r.headingDeg ?? null, atMs: nowMs });
+  else hudPitchByStore.delete(store);
 }
 
-const fresh = (r: HudPitch | undefined, nowMs: number) => (r && nowMs - r.atMs <= HUD_PITCH_FRESH_MS ? r : null);
-
-/** The HUD's reading while fresh, the DLL's first. */
-export const freshHudPitch = (store: GameStateStore, nowMs = Date.now()): HudPitch | null =>
-  fresh(hudPitchByStore.dll.get(store), nowMs) ?? screenHudPitch(store, nowMs);
-
-/** The screen capture's own while fresh, to compare the two. */
-export const screenHudPitch = (store: GameStateStore, nowMs = Date.now()): HudPitch | null => fresh(hudPitchByStore.screen.get(store), nowMs);
+/** The HUD's reading while fresh. */
+export function freshHudPitch(store: GameStateStore, nowMs = Date.now()): HudPitch | null {
+  const r = hudPitchByStore.get(store);
+  return r && nowMs - r.atMs <= HUD_PITCH_FRESH_MS ? r : null;
+}
 
 export function applyLiveFix(store: GameStateStore, fix: FootTravelFix | null, nowMs = Date.now()): void {
   let pitch = pitchByStore.get(store);

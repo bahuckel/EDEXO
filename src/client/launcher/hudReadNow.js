@@ -1,7 +1,8 @@
 // @ts-check
 /*
-  The numbers on the game's HUD as EDEXO reads them through its DLL, under that option in Overlay > Experimental: beside
-  what the screen readers and the game's own file say, so they can be compared. Asked for only while it can be seen.
+  The readers of the game's HUD in Overlay > Experimental. Which ones work goes by the HUD in use: with the cockpit HUD
+  on, the one through EDEXO's DLL; with the HUD over the game, for which nobody needs the DLL, the two that look at the
+  screen. Under the DLL's option, the numbers it reads beside the game's own file, asked for only while they can be seen.
 */
 import { apiUrl } from "./network.js";
 
@@ -41,6 +42,17 @@ export function hudReadLine(r) {
   return "Read " + r.perSecond + " times in the last second" + (r.readMs != null ? ", " + Math.round(r.readMs) + " ms each." : ".");
 }
 
+let cockpitOn = false;
+/** The cockpit HUD was switched on or off: whether that changes the readers in use. @param {boolean} on */
+export function setCockpitInUse(on) {
+  const changed = on !== cockpitOn;
+  cockpitOn = on;
+  if (changed) follow();
+  return changed;
+}
+/** The HUD's settings as the app gets them: the readers of the other HUD are off. @param {Record<string, unknown>} prefs */
+export const withReadersInUse = (prefs) => ({ ...prefs, ...(cockpitOn ? { pitchReader: false, distanceReader: false } : { dllReader: false }) });
+
 let follow = () => {};
 /** The option was set without a click: by a profile, a settings file. */
 export const followHudReader = () => follow();
@@ -59,13 +71,18 @@ export function start() {
     th.scope = "row";
     th.textContent = name;
     tr.append(th);
-    const three = [0, 1, 2].map(() => tr.appendChild(document.createElement("td")));
+    const two = [0, 1].map(() => tr.appendChild(document.createElement("td")));
     rows.append(tr);
-    return three;
+    return two;
   });
   let busy = false;
   const ask = async () => {
     box.hidden = !on.checked;
+    if (!cockpitOn) {
+      line.textContent = "Works with the cockpit HUD: switch it on above.";
+      table.hidden = true;
+      return;
+    }
     // Folded in, in another tab or minimised: nobody looks.
     if (busy || !on.checked || document.hidden || !box.getClientRects().length) return;
     busy = true;
@@ -77,7 +94,7 @@ export function start() {
       line.textContent = r.state === "off" ? "Starting." : hudReadLine(r);
       table.hidden = r.state !== "on";
       HUD_READ_ROWS.forEach(([, key, say], i) => {
-        [r.dll, r.screen, r.game].forEach((from, k) => {
+        [r.dll, r.game].forEach((from, k) => {
           const v = from[key];
           const cell = cells[i]?.[k];
           if (cell) cell.textContent = v == null ? "–" : say(v);
@@ -94,7 +111,7 @@ export function start() {
   let timer;
   follow = () => {
     clearInterval(timer);
-    if (on.checked) timer = setInterval(() => void ask(), ASK_MS);
+    if (on.checked && cockpitOn) timer = setInterval(() => void ask(), ASK_MS);
     void ask();
   };
   on.addEventListener("change", followHudReader);
