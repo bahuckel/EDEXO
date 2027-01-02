@@ -14,6 +14,7 @@
  *       originals — owner, 2026-10-04: 1024 px looked soft on a 4K screen)
  *   data/species/<genus>/<genus>_photos/_blur/<name>.webp      16 px — the card's placeholder while its photo
  *       loads, ~150 bytes, so the fade starts from the photo's own colours (UI ideas 2026-11-16 §4.5)
+ * The strip EDEXO puts under a screenshot (photoStrip.mjs) stays on the large one alone.
  *   public/edexo-icon-124.webp                                       — 62 px header mark at 2x
  *
  * The server falls back to the original whenever a derivative is missing, so photos a commander
@@ -25,6 +26,7 @@ import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { stripTop } from "./photoStrip.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const force = process.argv.includes("--force");
@@ -49,12 +51,16 @@ function isStale(src, out) {
   return statSync(src).mtimeMs > statSync(out).mtimeMs;
 }
 
-async function derive(src, out, width, quality = 74) {
+/** `plain`: the picture alone, without the strip under it. */
+async function derive(src, out, width, quality = 74, plain = false) {
   if (!isStale(src, out)) {
     skipped += 1;
     return;
   }
-  await sharp(src).resize({ width, withoutEnlargement: true }).webp({ quality, effort: 5 }).toFile(out);
+  const top = plain ? await stripTop(src) : null;
+  const picture = sharp(src);
+  if (top) picture.extract({ left: 0, top: 0, width: (await picture.metadata()).width, height: top });
+  await picture.resize({ width, withoutEnlargement: true }).webp({ quality, effort: 5 }).toFile(out);
   bytesIn += statSync(src).size;
   bytesOut += statSync(out).size;
   made += 1;
@@ -88,10 +94,10 @@ async function speciesPhotos() {
         const src = join(photosDir, file);
         if (!statSync(src).isFile()) continue;
         const stem = basename(file, extname(file));
-        await derive(src, join(thumbs, `${stem}.webp`), THUMB_WIDTH, 72);
-        await derive(src, join(cards, `${stem}.webp`), CARD_WIDTH, 76);
+        await derive(src, join(thumbs, `${stem}.webp`), THUMB_WIDTH, 72, true);
+        await derive(src, join(cards, `${stem}.webp`), CARD_WIDTH, 76, true);
         await derive(src, join(large, `${stem}.webp`), LARGE_WIDTH, 74);
-        await derive(src, join(blur, `${stem}.webp`), BLUR_WIDTH, 50);
+        await derive(src, join(blur, `${stem}.webp`), BLUR_WIDTH, 50, true);
       }
     }
   }
