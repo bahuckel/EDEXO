@@ -13,12 +13,24 @@ const html = () => new DOMParser().parseFromString(readFileSync(resolve("src/cli
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const load = async (name: string) => (await import(`../src/client/launcher/${name}.js`)) as Record<string, (...a: unknown[]) => void>;
 
+/** What the pages still wait for: they ask again every few seconds while the game runs, and would do so into a later test. */
+const timers: ReturnType<typeof setTimeout>[] = [];
+
 beforeEach(() => {
+  const start = globalThis.setTimeout;
+  vi.stubGlobal("setTimeout", (...a: Parameters<typeof setTimeout>) => {
+    const t = start(...a);
+    timers.push(t);
+    return t;
+  });
   vi.resetModules();
   localStorage.clear();
   document.body.replaceChildren(...[...html().body.children].filter((c) => c.tagName !== "SCRIPT").map((c) => document.importNode(c, true)));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  for (const t of timers.splice(0)) clearTimeout(t);
+  vi.unstubAllGlobals();
+});
 
 describe("the page", () => {
   it("has every element its scripts ask for by name, each once", () => {
