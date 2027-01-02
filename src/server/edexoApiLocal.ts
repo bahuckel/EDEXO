@@ -20,11 +20,11 @@ import {
 import { resetFronts, setDefaultFronts, setFrontsFromHealth, type FrontsSource } from "./edexoApiFronts.js";
 
 /** The health answer (its JSON, or true when it answered without one), or false when it did not answer. */
-export type HealthProbe = (url: string) => Promise<boolean | Record<string, unknown>>;
+export type HealthProbe = (url: string, timeoutMs: number) => Promise<boolean | Record<string, unknown>>;
 
-const defaultProbe: HealthProbe = async (url) => {
+const defaultProbe: HealthProbe = async (url, timeoutMs) => {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(3_000) });
+    const r = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!r.ok) return false;
     const j = (await r.json().catch(() => null)) as unknown;
     return j && typeof j === "object" ? (j as Record<string, unknown>) : true;
@@ -35,6 +35,10 @@ const defaultProbe: HealthProbe = async (url) => {
 
 /** How soon a service that is not answering is asked again. */
 const DOWN_RECHECK_MS = 2 * 60_000;
+const ASK_MS = 3_000;
+/** The public service asked once more before it counts as down: one slow answer is a busy moment, not an outage. */
+const AGAIN_AFTER_MS = 5_000;
+const ASK_AGAIN_MS = 15_000;
 
 interface WatchOpts {
   onChange?: (up: boolean) => void;
@@ -50,14 +54,21 @@ function watchHealth(
   setUp: (up: boolean) => void,
   words: { up: string; down: string },
   everyDefaultMs: number,
+  patient: boolean,
   opts: WatchOpts,
 ): { stop: () => void; check: () => Promise<boolean> } {
   const probe = opts.probe ?? defaultProbe;
   const log = opts.log ?? ((l: string) => console.log(l));
   // One question at a time: a check asked while one runs gets that one's answer.
   let running: Promise<boolean> | null = null;
+  let stopped = false;
   const ask = async (): Promise<boolean> => {
-    const got = await probe(`${base}/v1/health`);
+    let got = await probe(`${base}/v1/health`, ASK_MS);
+    if (got === false && patient && !stopped) {
+      await new Promise<void>((done) => setTimeout(done, AGAIN_AFTER_MS));
+      got = await probe(`${base}/v1/health`, ASK_AGAIN_MS);
+    }
+    if (stopped) return false;
     // Its fronts as it says them (an older service names none: the defaults); every front off counts as not up.
     let up = got !== false;
     if (got === true) setDefaultFronts(source);
@@ -75,7 +86,6 @@ function watchHealth(
   // used to stay on Spansh and EDSM for up to 30 minutes).
   const every = opts.everyMs ?? everyDefaultMs;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  let stopped = false;
   const next = () => {
     if (stopped) return;
     timer = setTimeout(() => void check().finally(next), isUp() ? every : Math.min(every, DOWN_RECHECK_MS));
@@ -109,6 +119,7 @@ export function watchOwnerLocalEdexoApi(opts: WatchOpts): { stop: () => void; ch
       down: "EDEXO-API: the local service stopped answering; back to the public service",
     },
     30_000,
+    false,
     opts,
   );
 }
@@ -126,6 +137,7 @@ export function watchPublicEdexoApi(opts: WatchOpts): { stop: () => void; check:
     },
     { up: "EDEXO-API: online", down: "EDEXO-API: not answering (or nothing ready); Spansh and EDSM answer meanwhile" },
     30 * 60_000,
+    true,
     opts,
   );
 }

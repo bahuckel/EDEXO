@@ -7,7 +7,10 @@
 import { findPieces, HUD_BOLD, HUD_THIN, inked, readLine, sure, uprightPatch, type HudFont, type HudPicture, type Piece, type Pieces } from "./hudPicture.js";
 
 export interface HudReading {
-  /** Degrees, nose up positive, and right side down positive: as shared/hudPitchReader.ts gives them. */
+  /**
+   * Degrees, nose up positive, and right side down positive: as shared/hudPitchReader.ts gives them, but for a ship
+   * that flies upside down, which is past 90 here.
+   */
   pitch: { pitchDeg: number; rollDeg: number; boxDeg: number; pxPerDeg: number | null; centre: { fx: number; fy: number } } | null;
   heading: { headingDeg: number; boxDeg: number } | null;
   latitude: number | null;
@@ -248,7 +251,7 @@ function readPitch(pic: HudPicture, pieces: Pieces, all: Frame[], level: number)
       pairs.push({ roll: to, cx: f.cx + Math.cos(to * RAD) * half, cy: f.cy + Math.sin(to * RAD) * half, half, boxes: [{ f, left: true }] });
     }
   for (const p of pairs) {
-    const ways: { roll: number; n: Shown; score: number; fine: Ladder | null; pitchDeg: number; late: number }[] = [];
+    const ways: { roll: number; n: Shown; score: number; fine: Ladder | null; pitchDeg: number; late: number; up: 1 | -1 }[] = [];
     for (const roll of [p.roll, turn(p.roll + 180)]) {
       const read = p.boxes.map((b) => numberIn(pic, pieces, b.f, roll, level)).filter((n): n is Shown => !!n && Math.abs(n.value) <= 90);
       const n = read.find((r) => r.sure) ?? read[0];
@@ -260,20 +263,24 @@ function readPitch(pic: HudPicture, pieces: Pieces, all: Frame[], level: number)
       const fine = ladder(pic, { cx: p.cx, cy: p.cy, slant: roll }, p.half);
       const middle = (n.text.startsWith("-") ? -1 : 1) * (Math.abs(n.value) + 0.5);
       if (!fine) {
-        if (agree) ways.push({ roll, n, score, fine, pitchDeg: middle, late: 0 });
+        if (agree) ways.push({ roll, n, score, fine, pitchDeg: middle, late: 0, up: 1 });
         continue;
       }
       // The long rungs are the multiples of 5; the box drops the fraction (-9 for -9.7), and is up to 2.5 late while the
-      // ship turns. Which 5 it is then, the numbers beside the rungs tell.
-      const near = Math.round((middle - fine.past) / 5) * 5 + fine.past;
-      for (const pitchDeg of [near, near + (near < middle ? 5 : -5)]) {
-        const late = Math.abs(pitchDeg - middle);
-        if (late < 3.5 && (n.sure || late < 0.9)) ways.push({ roll, n, score, fine, pitchDeg, late });
+      // ship turns. Which 5 it is then, the numbers beside the rungs tell. And so they do which way the ladder counts:
+      // the game keeps its figures the right way up, so with the ship upside down the higher numbers stand below.
+      for (const up of [1, -1] as const) {
+        const near = Math.round((middle - up * fine.past) / 5) * 5 + up * fine.past;
+        for (const pitchDeg of [near, near + (near < middle ? 5 : -5)]) {
+          const late = Math.abs(pitchDeg - middle);
+          if (late < 3.5 && (n.sure || late < 0.9)) ways.push({ roll, n, score, fine, pitchDeg, late, up });
+        }
       }
     }
     // An 8 reads as well upside down, and a 68 as an 89: the numbers on the ladder tell that too.
     if (ways.length > 1 || (ways[0]?.late ?? 0) > 1.6) {
-      const said = ways.map((w) => (w.fine ? rungsSaid(pic, { cx: p.cx, cy: p.cy, slant: w.roll }, p.half, w.fine.px, w.pitchDeg, level) : 0));
+      const read = new Map<string, string>();
+      const said = ways.map((w) => (w.fine ? rungsSaid(pic, { cx: p.cx, cy: p.cy, slant: w.roll }, p.half, w.fine.px * w.up, w.pitchDeg, level, read) : 0));
       const most = Math.max(...said);
       for (let i = ways.length - 1; i >= 0; i--) if (said[i]! < Math.max(1, most)) ways.splice(i, 1);
     }
@@ -281,7 +288,7 @@ function readPitch(pic: HudPicture, pieces: Pieces, all: Frame[], level: number)
     const w = ways[0]!;
     return {
       pitchDeg: tenth(w.pitchDeg),
-      rollDeg: tenth(w.roll),
+      rollDeg: tenth(w.up > 0 ? w.roll : turn(w.roll + 180)),
       boxDeg: w.n.value,
       pxPerDeg: w.fine?.px ?? null,
       centre: { fx: (p.cx + 0.5 + pic.x) / pic.screenW, fy: (p.cy + 0.5 + pic.y) / pic.screenH },
@@ -290,8 +297,11 @@ function readPitch(pic: HudPicture, pieces: Pieces, all: Frame[], level: number)
   return null;
 }
 
-/** How many of the numbers beside the ladder's long rungs next to the boxes read as they would at that pitch. */
-function rungsSaid(pic: HudPicture, at: { cx: number; cy: number; slant: number }, half: number, px: number, pitchDeg: number, level: number): number {
+/**
+ * How many of the numbers beside the ladder's long rungs next to the boxes read as they would at that pitch; `px` below 0:
+ * counting down. `read`: what was read before, by its place.
+ */
+function rungsSaid(pic: HudPicture, at: { cx: number; cy: number; slant: number }, half: number, px: number, pitchDeg: number, level: number, read: Map<string, string>): number {
   const cos = Math.cos(at.slant * RAD);
   const sin = Math.sin(at.slant * RAD);
   const figure = half * 0.05;
@@ -302,9 +312,15 @@ function rungsSaid(pic: HudPicture, at: { cx: number; cy: number; slant: number 
     if (Math.abs(b) < half * 0.12 || Math.abs(b) > half * 0.75 || Math.abs(v) > 90) continue;
     const text = String(v);
     for (const side of [-1, 1]) {
-      const a = side * (half * 0.873 + (text.length * figure) / 2);
-      const patch = uprightPatch(pic, { cx: at.cx + a * cos - b * sin, cy: at.cy + a * sin + b * cos, w: text.length * figure + half * 0.066, h: half * 0.104, slant: at.slant });
-      if (readLine(patch, HUD_THIN, level, "0123456789-")?.text === text) said++;
+      const place = `${at.slant} ${side} ${Math.round(b)} ${text.length}`;
+      let is = read.get(place);
+      if (is === undefined) {
+        const a = side * (half * 0.873 + (text.length * figure) / 2);
+        const patch = uprightPatch(pic, { cx: at.cx + a * cos - b * sin, cy: at.cy + a * sin + b * cos, w: text.length * figure + half * 0.066, h: half * 0.104, slant: at.slant });
+        is = readLine(patch, HUD_THIN, level, "0123456789-")?.text ?? "";
+        read.set(place, is);
+      }
+      if (is === text) said++;
     }
   }
   return said;

@@ -137,7 +137,8 @@ describe("the hunt scored with a look-up", () => {
     const records = new Map<string, BoxelLookupRecord>();
     setGalaxyHuntLookupService(fakeService(records));
     const before = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 70, target: BH, galaxy: true, codes: G, limit: 500 }, deps());
-    const top = before.boxels[0]!;
+    // One the shipped files know nothing of: a system 2,000 in them would prove it bigger.
+    const top = before.boxels.find((b) => !b.proven)!;
     // Numbers 0..9 all known, none a black hole: the serial estimate says about 10 systems, so little is left.
     records.set(systemPrefixOf(top.name!), record(systemPrefixOf(top.name!), Array.from({ length: 10 }, () => sys("K"))));
     const after = await expeditionField({ from: { x: 0, y: 0, z: 0 }, radiusLy: 0, jumpRangeLy: 72, target: BH, galaxy: true, codes: G, limit: 5000 }, deps());

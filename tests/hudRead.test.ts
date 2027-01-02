@@ -85,8 +85,11 @@ describe("when the HUD is read", () => {
     expect(t.asks.at(-1)).toEqual({ hudMs: 0, targetMs: 0 });
   });
 
-  it("reads everything while the launcher looks, and no longer", () => {
-    const { h, t } = setUp();
+  it("reads everything while the launcher looks, and no longer; the distance only with a target", () => {
+    const { h, t, store } = setUp();
+    h.now();
+    expect(t.asks.at(-1)).toEqual({ hudMs: 250, targetMs: 0 });
+    store.statusDestination = { systemAddress: 1, bodyId: 2, name: "Made Up 1 a" } as never;
     h.now();
     expect(t.asks.at(-1)).toEqual({ hudMs: 250, targetMs: 250 });
     vi.advanceTimersByTime(4000);

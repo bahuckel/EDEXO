@@ -45,6 +45,8 @@ const MOVED = 0.03;
 /** Pictures in a row without a distance before the whole area is looked through again, and before its colour is forgotten. */
 const LOST_AFTER = 2;
 const FORGET_COLOUR_AFTER = 8;
+/** From then on the whole area is looked through only this often: near a planet it is some 4 MB a picture, all of it lit. */
+const SEARCH_MS = 1000;
 
 /** The times of the last readings: the middle one. */
 function times(): { add(ms: number): number } {
@@ -81,7 +83,8 @@ export function startHudReading(pipe: string, say: (m: HudReadSays) => void): { 
   const often = (ms: number, slowest: number) => (ms ? Math.max(ms, Math.round(slowest / MOST_BUSY / 10) * 10) : 0);
   const askGame = () => {
     if (!game) return;
-    const b = askFor({ everyMs: often(want.hudMs, slow.hud), part: HUD_FIGURES }, { everyMs: often(want.targetMs, slow.target), part: targetPart() });
+    const targetMs = want.targetMs && misses >= FORGET_COLOUR_AFTER ? Math.max(want.targetMs, SEARCH_MS) : want.targetMs;
+    const b = askFor({ everyMs: often(want.hudMs, slow.hud), part: HUD_FIGURES }, { everyMs: often(targetMs, slow.target), part: targetPart() });
     const key = b.toString("latin1");
     if (key === sent) return;
     sent = key;
@@ -189,7 +192,10 @@ export function startHudReading(pipe: string, say: (m: HudReadSays) => void): { 
 
   return {
     ask(a) {
-      if (!a.targetMs) home = null;
+      if (!a.targetMs) {
+        home = null;
+        misses = 0;
+      }
       want = a;
       askGame();
     },

@@ -1,6 +1,6 @@
 /**
  * The reader of the game's HUD as EDEXO's DLL hands it over (shared/hudPictureReader.ts), on a HUD drawn for it with
- * made-up numbers. On recordings of the game itself it read 48 headings and 44 pitches checked by eye, all right.
+ * made-up numbers. On recordings of the game itself it read 67 headings and 65 pitches checked by eye, all right.
  */
 import { describe, expect, it } from "vitest";
 import { readHudPicture } from "../src/shared/hudPictureReader.js";
@@ -47,6 +47,26 @@ describe("the numbers on the game's HUD", () => {
     near(r.pitch?.pitchDeg, pose.pitchDeg);
     near(r.pitch?.rollDeg, pose.rollDeg, 0.5);
     near(r.heading?.headingDeg, pose.headingDeg);
+  });
+
+  it.each([
+    { pitchDeg: 58.7, pitchBox: "58", rollDeg: 179 },
+    { pitchDeg: 81.2, pitchBox: "81", rollDeg: -165 },
+    { pitchDeg: -74.4, pitchBox: "-74", rollDeg: 128 },
+    { pitchDeg: 2.6, pitchBox: "2", rollDeg: 180 },
+    // The box still says what was: the ladder's numbers tell.
+    { pitchDeg: 76.1, pitchBox: "73", rollDeg: -176 },
+    { pitchDeg: 76.1, pitchBox: "73", rollDeg: 4 },
+  ])("upside down the ladder counts the other way: $pitchDeg, rolled by $rollDeg", ({ rollDeg, ...pose }) => {
+    const r = readHudPicture(drawHud({ ...HUD, ...pose, rollDeg }));
+    near(r.pitch?.pitchDeg, pose.pitchDeg);
+    near(Math.abs((((r.pitch?.rollDeg ?? NaN) - rollDeg + 540) % 360) - 180), 0, 0.5);
+  });
+
+  it("with the HUD hanging lower, as it does when the ship climbs hard", () => {
+    const r = readHudPicture(drawHud(HUD, { sway: 0.12 }));
+    near(r.pitch?.pitchDeg, -12.3);
+    expect(r).toMatchObject({ latitude: -12.3456, longitude: 98.7651, altitudeM: 1230, gravityG: 0.21 });
   });
 
   it("on other screens, and with the HUD turned down in the game", () => {

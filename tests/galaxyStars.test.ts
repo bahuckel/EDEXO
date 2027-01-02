@@ -138,6 +138,7 @@ function engine(distance = 300) {
     composite: { material: { uniforms: { uLong: { value: 0 } } } },
     markerStars: { value: 0.5 },
     controls: { target: new THREE.Vector3(TILE_ORIGIN.x + mid, TILE_ORIGIN.y + mid, -(TILE_ORIGIN.z + mid)) },
+    camera: { position: new THREE.Vector3(TILE_ORIGIN.x + mid, TILE_ORIGIN.y + mid + distance, -(TILE_ORIGIN.z + mid)) },
     renderer: { getPixelRatio: () => 1 },
     distance,
     invalidate: vi.fn(),
@@ -213,7 +214,7 @@ describe("colouring the map by star", () => {
 
 describe("how big and bright the stars are", () => {
   const at = (distance: number, mode = 3, systems = 400_000) => {
-    const e = engine();
+    const e = engine(distance);
     e.cells.cells[0]!.systems = systems;
     e.pointUniforms.uMode.value = mode;
     starView(real(e), distance);
@@ -225,6 +226,27 @@ describe("how big and bright the stars are", () => {
     expect(at(300).px).toBeLessThan(at(300, 3, 40_000).px);
     expect(at(20_000).px).toBe(1.5);
     expect(at(20, 3, 10).px).toBe(34);
+  });
+
+  it("are dots too where the camera's target is in empty space: outside the galaxy, or over a crowd", () => {
+    const px = (d: number, up: number, side: number) => {
+      const e = engine();
+      e.cells.cells[0]!.systems = 400_000;
+      e.pointUniforms.uMode.value = 3;
+      const t = e.controls.target;
+      t.x += side;
+      t.y += up;
+      e.camera.position.set(t.x, t.y + d, t.z);
+      starView(real(e), d);
+      return e.pointUniforms.uStarPx.value;
+    };
+    expect(px(241_000, 0, 60_000)).toBe(1.5);
+    expect(px(8_000, 0, 60_000)).toBe(1.5);
+    // 2,000 ly over a full cell, looking down on it from 2,000 more: no bigger than with nothing there, and no disc.
+    expect(px(2_000, 2_000, 0)).toBeLessThan(px(2_000, 2_000, 60_000));
+    expect(px(2_000, 2_000, 60_000)).toBeLessThan(6);
+    // Close to a lonely system there is still room for a star.
+    expect(px(100, 0, 60_000)).toBe(34);
   });
 
   it("fade with the distance behind the camera's target close in, and count the same from outside the galaxy", () => {

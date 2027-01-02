@@ -56,6 +56,9 @@ constexpr ULONGLONG kStuckMs = 250;   // a scene the copy never came for
 constexpr int kMaxMissed = 4;         // so many frames in a row not smoothed: no shifting for a while (it would only shake)
 constexpr ULONGLONG kPauseMs = 5000, kLongestPauseMs = 640000;  // twice as long each time
 constexpr UINT kSlotConsts = 13;      // its constants' slot: one the game leaves empty
+constexpr float kLeanSlope = 1;       // how much nearer what is drawn after it comes: what a face's depth changes over a
+constexpr INT kLeanSteps = 4;         // pixel (the shift is half a one at most, each way), and a few of a float's steps
+constexpr UINT kLeanMost = 64;
 constexpr LONG kMaxFaults = 3;
 
 template <typename T>
@@ -89,6 +92,22 @@ D3D11_VIEWPORT r_view{};     // the game's
 bool r_viewWhole = false;    // over all of the scene
 UINT r_views = 0;
 bool r_aside = false;        // what Direct3D has now is ours
+
+/*
+  What the game draws after the smoothing (the HUD, and a second layer on what is there already: a plant's glow, glass) is
+  not moved aside, but the depth it is held against is that of the moved frame. A second layer would be cut away on every
+  face that leans the wrong way, other ones each frame. So such a draw comes a little nearer, by the slope of its face: the
+  game's rasterizer state with a bias added. Each of the game's with ours; both kept alive.
+*/
+struct Lean {
+  ID3D11RasterizerState* game = nullptr;  // null: Direct3D's default
+  ID3D11RasterizerState* ours = nullptr;  // null: could not be made
+};
+Lean r_leans[kLeanMost];
+UINT r_leanCount = 0;
+const Lean* r_leaning = nullptr;  // ours of this one is set on the context, as far as is known
+bool r_moved = false;             // the scene's depth is a moved frame's that is done
+bool r_onDepth = false;           // and it is bound
 
 uint64_t r_frames = 0, r_unfit = 0;
 LONG r_faults = 0;
@@ -171,6 +190,12 @@ void DropAll() {
   Rel(r_rs);
   Rel(r_bs);
   Rel(r_dss);
+  for (UINT i = 0; i < r_leanCount; ++i) {
+    Rel(r_leans[i].game);
+    Rel(r_leans[i].ours);
+  }
+  r_leanCount = 0;
+  r_leaning = nullptr;
   Rel(r_clock.frame);
   Rel(r_clock.from);
   Rel(r_clock.to);
@@ -396,6 +421,51 @@ void SetView(ID3D11DeviceContext* c, bool aside) {
   r_aside = aside;
 }
 
+// The game's rasterizer state with what it takes to fit on the moved frame's depth (nearer is larger there).
+const Lean* LeanFor(ID3D11DeviceContext* c, ID3D11RasterizerState* game) {
+  for (UINT i = 0; i < r_leanCount; ++i)
+    if (r_leans[i].game == game) return &r_leans[i];
+  if (r_leanCount == kLeanMost) return nullptr;
+  Lean& l = r_leans[r_leanCount++];
+  l.game = game;
+  D3D11_RASTERIZER_DESC d{};
+  if (game) {
+    game->AddRef();
+    game->GetDesc(&d);
+  } else {
+    d.FillMode = D3D11_FILL_SOLID;
+    d.CullMode = D3D11_CULL_BACK;
+    d.DepthClipEnable = TRUE;
+  }
+  d.DepthBias += kLeanSteps;
+  d.SlopeScaledDepthBias += kLeanSlope;
+  ID3D11Device* dev = nullptr;
+  c->GetDevice(&dev);
+  if (dev) dev->CreateRasterizerState(&d, &l.ours);
+  Rel(dev);
+  return &l;
+}
+
+// The game may have set another state since ours, or cleared all: then ours is not there any more.
+void LeanOn(ID3D11DeviceContext* c) {
+  ID3D11RasterizerState* now = nullptr;
+  c->RSGetState(&now);
+  if (!r_leaning || now != r_leaning->ours) {
+    r_leaning = LeanFor(c, now);
+    if (r_leaning && !r_leaning->ours) r_leaning = nullptr;
+    if (r_leaning) c->RSSetState(r_leaning->ours);
+  }
+  Rel(now);
+}
+
+void LeanOff(ID3D11DeviceContext* c) {
+  ID3D11RasterizerState* now = nullptr;
+  c->RSGetState(&now);
+  if (now == r_leaning->ours) c->RSSetState(r_leaning->game);
+  Rel(now);
+  r_leaning = nullptr;
+}
+
 bool ClockStart(ID3D11DeviceContext* c, ID3D11Device* dev) {
   Clock& k = r_clock;
   if (k.none) return false;
@@ -481,9 +551,10 @@ void Smooth(ID3D11DeviceContext* c, ID3D11Device* dev) {
 
 void PutAway(ID3D11DeviceContext* c) {
   if (r_aside) SetView(c, false);
+  if (r_leaning) LeanOff(c);
   DropAll();
   r_scene = {};
-  r_inScene = r_inFour = r_past = r_viewWhole = false;
+  r_inScene = r_inFour = r_past = r_viewWhole = r_moved = r_onDepth = false;
   r_views = 0;  // the game's viewport is not followed while it is off: known again once it sets one
   g_aaLive = false;
   MemoryBarrier();
@@ -506,6 +577,7 @@ void End(ID3D11DeviceContext* c) {
   r_inScene = r_inFour = r_past = false;
   if (r_aside) SetView(c, false);
   r_lastDraws = r_scene.draws;
+  r_moved = r_scene.shifted;
   if (!r_scene.shifted) {
     r_hasPast = false;
     return;
@@ -551,6 +623,7 @@ void Open(const D3D11_TEXTURE2D_DESC& size, ID3D11Resource* colour, ID3D11Resour
   if (r_scene.open && r_scene.shifted) Missed("the scene's end was not found");
   if (r_scene.open) r_lastDraws = r_scene.draws;
   const bool same = r_scene.w == size.Width && r_scene.h == size.Height;
+  r_moved = false;
   r_scene = {};
   r_scene.open = true;
   r_scene.colour = colour;
@@ -573,7 +646,7 @@ void Whole() {
 }
 
 void Targets(UINT n, ID3D11RenderTargetView* const* rtv, ID3D11DepthStencilView* dsv) {
-  r_inScene = r_inFour = r_past = false;
+  r_inScene = r_inFour = r_past = r_onDepth = false;
   ID3D11Resource *colour = nullptr, *depth = nullptr;
   D3D11_TEXTURE2D_DESC size{};
   if (IsScene(n, rtv, dsv, &size, &colour, &depth)) {
@@ -583,16 +656,18 @@ void Targets(UINT n, ID3D11RenderTargetView* const* rtv, ID3D11DepthStencilView*
       r_biggest = area;
       if (!r_scene.open || r_scene.colour != colour || r_scene.depth != depth || GetTickCount64() - r_scene.at > kStuckMs)
         Open(size, colour, depth);
-      r_inScene = r_inFour = true;
+      r_inScene = r_inFour = r_onDepth = true;
       Whole();
     }
     return;
   }
-  if (!r_scene.open) return;
+  if (!r_scene.open && !r_moved) return;
   if (dsv) {
     dsv->GetResource(&depth);
     depth->Release();
+    r_onDepth = depth == r_scene.depth;
   }
+  if (!r_scene.open) return;
   if (n && rtv && rtv[0]) {
     rtv[0]->GetResource(&colour);
     colour->Release();
@@ -659,6 +734,7 @@ void BeforeDraw(ID3D11DeviceContext* c, bool indexed, bool fullScreen) {
   }
   const bool aside = r_inScene && r_scene.shifted && r_viewWhole && !fullScreen;
   if (aside != r_aside) SetView(c, aside);
+  if (r_moved && r_onDepth && !fullScreen) LeanOn(c);
 }
 
 // Whether a loaded DLL exports a name that starts with one of ED-UP's two (as src/server/edupChain.ts tells it).
@@ -706,6 +782,7 @@ void Fault(ID3D11DeviceContext* c, const char* where) {
     g_overlayBusy = true;
     if (r_kept.full) PutBack(c, r_kept);
     if (r_aside) SetView(c, false);
+    if (r_leaning) LeanOff(c);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     r_kept = {};
   }
@@ -754,6 +831,7 @@ void AaTargets(ID3D11DeviceContext* c, UINT n, ID3D11RenderTargetView* const* rt
   __try {
     Targets(n, rtv, dsv);
     if (r_aside && !r_inScene) SetView(c, false);
+    if (r_leaning && !(r_moved && r_onDepth)) LeanOff(c);
   } __except (EXCEPTION_EXECUTE_HANDLER) {
     Fault(c, "at the targets");
   }
@@ -786,7 +864,7 @@ void AaBeforeCopy(ID3D11DeviceContext* c, ID3D11Resource* src) {
 void AaForgetDevice() {
   DropAll();
   r_scene = {};
-  r_inScene = r_inFour = r_past = r_viewWhole = r_aside = false;
+  r_inScene = r_inFour = r_past = r_viewWhole = r_aside = r_moved = r_onDepth = false;
   r_views = 0;
 }
 

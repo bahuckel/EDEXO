@@ -117,6 +117,8 @@ export function loop(eng: GalaxyEngine): void {
   }
   const hover = eng.hoverQueued;
   if (!eng.needsRender && !hover) return;
+  // On a fast screen every second frame of a full galaxy will do: a graphics card has the game to draw as well.
+  if (eng.stats.drawn > HEAVY && now - eng.paceAt < 9) return;
   const due = eng.needsRender;
   eng.needsRender = false;
   updateGroups(eng);
@@ -129,13 +131,41 @@ export function loop(eng: GalaxyEngine): void {
   }
   // A mouse moving over empty space, or along one system, changes nothing on screen: no frame for
   // it (plan 2.5). The hover card itself is the page's, told through onHover.
-  if (due || markerMoved) eng.renderFrame();
+  if (due || markerMoved) {
+    pace(eng, now);
+    eng.renderFrame();
+  }
+}
+/** So many systems in a frame are work for a graphics card. */
+const HEAVY = 400_000;
+
+/**
+ * While the camera moves: frames that come slower than some 50 a second thin the stars out, each left with the light of
+ * those it stands for, and quicker ones bring them back. Standing still the map is drawn whole again.
+ */
+export function pace(eng: GalaxyEngine, now: number): void {
+  const ms = now - eng.paceAt;
+  eng.paceAt = now;
+  // Nothing moves; or it is the first frame of a move, or the page was busy with something else.
+  if (!eng.settleAt || ms > 1_000) return;
+  eng.paceMs += (ms - eng.paceMs) * 0.25;
+  if (eng.paceMs > 21) eng.ease = Math.max(0.1, eng.ease * 0.85);
+  else if (eng.paceMs < 18) eng.ease = Math.min(1, eng.ease * 1.04);
 }
 
 /** A marker's size from `d` ly away: whole close in, under half from where the disc fills the picture, then less still. */
 export function markerScale(d: number): number {
   const far = THREE.MathUtils.smoothstep(Math.log(d), Math.log(2_000), Math.log(30_000));
   return (1 - 0.55 * far) * Math.min(1, Math.sqrt(110_000 / d));
+}
+
+/**
+ * What is left of the light from `d` ly away, of the systems' and of the Milky Way's under them. On the way out more and
+ * more of both lies on each pixel; each alone stays within bounds, together they burned the middle of the galaxy to white.
+ */
+export function farLight(d: number): { stars: number; backdrop: number } {
+  const out = THREE.MathUtils.smoothstep(Math.log(d), Math.log(5_000), Math.log(40_000));
+  return { stars: 1 - 0.5 * out, backdrop: 1 - 0.5 * out };
 }
 
 /**
@@ -151,8 +181,9 @@ function autoExpose(eng: GalaxyEngine): void {
   const backdropIn = fadeIn(eng.backdropFrom, now);
   // From here on the galaxy only gets smaller: as many more systems on a pixel, each with as much less light.
   const shrinks = Math.min(1, Math.pow(FROM_OUTSIDE_LY / d, 1.45));
+  const far = farLight(d);
   eng.pointUniforms.uIntensity.value =
-    Math.min(0.8, 0.035 * Math.pow(110_000 / d, 0.55) * eng.floorBoost) * shrinks * pointsIn;
+    Math.min(0.8, 0.035 * Math.pow(110_000 / d, 0.55) * eng.floorBoost) * shrinks * far.stars * pointsIn;
   starView(eng, d);
   eng.markerScale.value = markerScale(d);
   if (eng.photo) {
@@ -161,15 +192,17 @@ function autoExpose(eng: GalaxyEngine): void {
     m.opacity =
       (eng.clouds.length ? PLANE_UNDER_CLOUDS : 0.5) *
       Math.min(1, Math.max(0, (d - 4_000) / 30_000)) *
+      far.backdrop *
       backdropIn *
       eng.pictureGain;
   }
   if (eng.clouds.length) {
+    eng.cloudUniforms.uFull.value = CLOUDS_OVER_PLANE * far.backdrop;
     // Close in the clouds thin out to a haze: the systems are what matters there.
     // Half strength under the systems' own light, as the flat picture was. Past 100 % the light grows and the
     // dust stays at full strength (cloudVertex caps it at uFull).
     eng.cloudUniforms.uOpacity.value =
-      CLOUDS_OVER_PLANE * Math.min(1, Math.max(0.08, (d - 4_000) / 30_000)) * backdropIn * eng.cloudGain;
+      CLOUDS_OVER_PLANE * Math.min(1, Math.max(0.08, (d - 4_000) / 30_000)) * far.backdrop * backdropIn * eng.cloudGain;
   }
   // Still fading: the next frame is wanted too. Only while a fade runs: what never arrived (no galaxy index, a
   // picture that failed) must not keep the map drawing every frame (review R27).

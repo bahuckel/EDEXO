@@ -185,7 +185,8 @@ export function createHudRead(d: HudReadDeps): HudRead {
     const near = ours && store.exoOrganicLastFix?.altitudeM != null;
     const a: HudReadAsk = {
       hudMs: near && d.markers() > 0 ? MARKER_MS : near || watched ? USUAL_MS : 0,
-      targetMs: ours && (watched || hudReadDistance(store, nowMs)) ? USUAL_MS : 0,
+      // Nothing targeted, no distance on the HUD: its search goes through most of the picture.
+      targetMs: ours && ((watched && store.statusDestination) || hudReadDistance(store, nowMs)) ? USUAL_MS : 0,
     };
     const key = `${a.hudMs} ${a.targetMs}`;
     if (key === asked) return;

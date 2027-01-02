@@ -357,16 +357,20 @@ export function boxelEV(
      * owner 2026-12-05: "Same size estimate for exobiology - yes"), in place of the region's.
      */
     systems?: number | null;
+    /** It holds at least so many, whatever the tables say (boxelProof.ts). */
+    least?: number;
   },
 ): BoxelScore {
   const { cell, regional } = evCellFor(ctx.table, ctx.region, b.code);
   const base = ctx.table.byMass[b.code]!;
-  const spb =
+  const spb = Math.max(
+    ctx.least ?? 0,
     ctx.systems != null && ctx.systems > 0
       ? ctx.systems
       : regional && cell.sysPerBoxel && (cell.boxelsEstimated ?? 0) >= MIN_BOXELS_ESTIMATED
         ? cell.sysPerBoxel
-        : (base.sysPerBoxel ?? 0);
+        : (base.sysPerBoxel ?? 0),
+  );
   /*
     How often a system has biology, and how many bodies then, from the mass code over the whole galaxy; the
     region decides only which genera (2.8, his 153 boxels with 3+ systems visited): the regional P(bio) still
@@ -443,8 +447,9 @@ export function boxelEVForSpecies(
     recorded?: number;
     visited?: number;
     barren?: number;
-    /** The boxel's size by its looked-up numbers, as {@link boxelEV} takes it. */
+    /** The boxel's size by its known numbers, as {@link boxelEV} takes it. */
     systems?: number | null;
+    least?: number;
   },
 ): { bodies: number; passesGate: boolean } {
   const factor = boxelSpatialFactor(ctx.speciesId, b, ctx.catalogue);
@@ -482,12 +487,14 @@ export function candidateParts(
   known: ReadonlySet<string>,
   notSystems: ReadonlySet<number> = new Set(),
   rank?: (n: number) => number,
+  /** The highest number known by count alone (EDEXO-API's): `known` may not have its name. */
+  highestNumber = -1,
 ): { sure: string[]; sureCount: number; maybe: string[]; maybeCount: number; highestKnown: number | null } {
   const empty = { sure: [], sureCount: 0, maybe: [], maybeCount: 0, highestKnown: null };
   if (!b.name) return empty;
   const prefix = systemPrefixOf(b.name);
   const low = prefix.toLowerCase();
-  let highest = -1;
+  let highest = highestNumber;
   for (const k of known) {
     if (!k.startsWith(low)) continue;
     const rest = k.slice(low.length);

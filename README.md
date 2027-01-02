@@ -391,8 +391,10 @@ there named it (✓).
   all of them real), each with its place and distance. Plot a route to one and EDEXO asks EDSM and Spansh whether
   someone has logged it already. **High helium** lists the boxels whose gas giants hold the most helium, measured in a
   gas giant or expected from a main star's temperature, and says which. **Name** narrows any search to a boxel's letters
-  ("GG-G", or "GG-" for any third letter), a sector or both, and **Not fully explored only** leaves finished boxels out;
-  a boxel's card says what is left in the systems it knows ("8 of 12 bodies").
+  ("AA-A", or "AA-" for any third letter), a sector or both, and **Not fully explored only** leaves finished boxels out;
+  a boxel's card says what is left in the systems it knows ("8 of 12 bodies"). **Known to exist only** leaves out the
+  boxels nobody has found a system in (the map's grid has boxels in empty space too, most of all near the edge), and
+  lets you say how many systems a boxel must hold, by the highest number known in it.
   **Known bodies** (while EDEXO-API offers it) lists the bodies other commanders have scanned that, by the newest
   scan's word, nobody has walked on yet, valued by EDEXO's own predictor at five times for the first footfall and
   ranked per jump; a body no scan said anything about is marked unknown. A genus filter keeps the bodies where it is
@@ -457,11 +459,12 @@ toward the middle of the screen; in capitals (a tick in Look, on by default), an
 0–100 % background, hidden when the game is not in front. The launcher is enough for all of it: Compare can stay closed.
 
 **HUD profiles**: a set of HUDs under a name (look, size, cards, places, cockpit panels) for each ship, the Nomad, the
-SRVs and fighters; EDEXO changes to it when you get in. Also, each off until you pick a profile for it: **on foot**, for
-any suit or one suit alone, and the two **scanners** (FSS and DSS), after which your HUDs are back as they were. On foot
-the game has no cockpit panels, so there the cockpit HUD lies flat on the screen, behind the suit's own HUD. With the
-cockpit HUD on, EDEXO makes the first one for you: **On foot**, with the exobiology radar at the right edge; change it
-like any other, or switch it off. In a scanner there are only the game's Comms and Info panels, so a cockpit HUD that
+SRVs and fighters; EDEXO changes to it when you get in. The list at the top of the Overlay window picks the one you see
+and change there; close the window and your HUDs are your ship's again. Also, each off until you pick a profile for it:
+**on foot**, for any suit or one suit alone, and the two **scanners** (FSS and DSS), after which the ship's are back. On
+foot the game has no cockpit panels, so there the cockpit HUD lies flat on the screen, behind the suit's own HUD. With
+the cockpit HUD on, EDEXO makes the first one for you: **On foot**, with the exobiology radar at the right edge; change
+it like any other, or switch it off. In a scanner there are only the game's Comms and Info panels, so a cockpit HUD that
 hangs on another panel shows under Comms there, until you move it. A profile you make while in a scanner starts with one
 slot there.
 

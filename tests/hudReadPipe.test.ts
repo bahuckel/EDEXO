@@ -118,6 +118,24 @@ describe("the thread that reads the HUD", () => {
     await vi.waitFor(() => expect(t.says.at(-1)).toMatchObject({ kind: "target", distLs: null }));
   });
 
+  it("looks for a distance that does not show less and less often, and at once again when it is asked for anew", async () => {
+    const t = reading({ hudMs: 0, targetMs: 250 });
+    await vi.waitFor(() => expect(t.states()).toEqual(["waiting"]));
+    const g = await game(t.pipe);
+    await vi.waitFor(() => expect(g.asks.at(-1)).toMatchObject({ targetMs: 250 }));
+    const c = pack(new Uint8Array(200 * 100 * 3), 3);
+    const nothing = Buffer.concat([header(AS_IT_IS, { x: 0, y: 0, w: 200, h: 100, screenW: 2176, screenH: 1224 }, c.length), c]);
+    for (let i = 1; i <= 8; i++) {
+      expect(g.asks.at(-1)!.targetMs).toBe(250);
+      g.s.write(nothing);
+      await vi.waitFor(() => expect(t.says.filter((m) => m.kind === "target")).toHaveLength(i));
+    }
+    await vi.waitFor(() => expect(g.asks.at(-1)!.targetMs).toBe(1000));
+    t.r.ask({ hudMs: 0, targetMs: 0 });
+    t.r.ask({ hudMs: 0, targetMs: 250 });
+    await vi.waitFor(() => expect(g.asks.at(-1)!.targetMs).toBe(250));
+  });
+
   it("reads only the newest of several pictures that came meanwhile", async () => {
     const t = reading({ hudMs: 100, targetMs: 0 });
     await vi.waitFor(() => expect(t.states()).toEqual(["waiting"]));

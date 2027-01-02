@@ -123,7 +123,14 @@ export class GalaxyEngine {
   /** The overview's order on the card, and per frame how many of each cell are wanted and the runs drawn. */
   order: StarOrder | null = null;
   want: Float32Array | null = null;
-  runs: { first: Int32Array; count: Int32Array; n: number } | null = null;
+  /** And how many of each already look whole (engineReach.ts inFewCalls). */
+  enough: Float32Array | null = null;
+  runs: { first: Int32Array; count: Int32Array; n: number; evenly: number } | null = null;
+  /** The part of its stars the map draws while it moves, less where frames come too slowly (engineFrame.ts pace). */
+  ease = 1;
+  /** The time from frame to frame while it moves, ms, and when the last one was drawn. */
+  paceMs = 0;
+  paceAt = 0;
   /** What passes the filter or the value floor, each of them, where that is a few (engineFilter.ts). */
   apart: THREE.Points | null = null;
   /** What the View menu asked for; uMode is what is drawn (engineStars.ts). */
@@ -275,6 +282,7 @@ export class GalaxyEngine {
     frames: 0,
     lastFrameMs: 0,
     drawn: 0,
+    calls: 0,
     distanceLy: 0,
     tiltDeg: 0,
     level: 0,
@@ -663,7 +671,7 @@ export class GalaxyEngine {
   */
   private publishedSig = "";
   publish(): void {
-    const { frames: _f, lastFrameMs: _ms, drawn: _d, ...shown } = this.stats;
+    const { frames: _f, lastFrameMs: _ms, drawn: _d, calls: _c, ...shown } = this.stats;
     const sig = JSON.stringify(shown);
     if (sig === this.publishedSig) return;
     this.publishedSig = sig;

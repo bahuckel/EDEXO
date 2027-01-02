@@ -24,6 +24,8 @@ export interface EngineStats {
   groups: number;
   /** Systems of the overview drawn in the last frame. */
   drawn: number;
+  /** And in how many calls to the graphics card. */
+  calls: number;
   /** The main stars "Colour by: Star" draws: not asked for, on their way, here, or not in this index. */
   stars: "off" | "loading" | "ready" | "missing";
 }

@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ExpeditionDrawer, crShort, expeditionColours, expeditionScore, expeditionSize, expeditionTip, spanshLine, targetLabelOf } from "../src/client/ExpeditionDrawer.js";
 import { ExpeditionKnownSystems, knownSystemWords } from "../src/client/ExpeditionKnownSystems.js";
-import { heliumStatus, searchedWhere, SearchNotes } from "../src/client/ExpeditionSearchRows.js";
+import { heliumStatus, knownOnlyParams, searchedWhere, SearchNotes, systemsWords } from "../src/client/ExpeditionSearchRows.js";
 import { heliumRichWords, heliumSource } from "../src/shared/heliumWords.js";
 import type { ExpeditionBoxelDTO, ExpeditionFieldDTO, KnownSystemDetailDTO } from "../src/shared/dto/expedition.js";
 
@@ -17,6 +17,32 @@ const boxel = (key: string, evPerJump: number, over: Partial<ExpeditionBoxelDTO>
 });
 const field = (boxels: ExpeditionBoxelDTO[], species: string | null = null): ExpeditionFieldDTO => ({
   from: { x: 0, y: 0, z: 0 }, radiusLy: 500, jumpRangeLy: 60, scored: boxels.length, skipped: [], species, rule: null, boxels, builtAt: "2026-10-11",
+});
+
+describe("known boxels", () => {
+  it("says what is proven of a boxel's size, else what is expected", () => {
+    expect(systemsWords(boxel("a", 1))).toBe("300 systems");
+    expect(systemsWords(boxel("a", 1, { proven: { systems: 48, known: 12 } }))).toBe("at least 48 systems, 12 known");
+    // A look-up says by itself how many are known.
+    expect(systemsWords(boxel("a", 1, { proven: { systems: 1, known: 1 }, spansh: { known: 1, found: 0, whole: 0, fetchedAt: "" } }))).toBe("at least 1 system");
+  });
+
+  it("sends the sizes only with the check on", () => {
+    expect(knownOnlyParams({ on: false, from: 20, to: 100 })).toEqual({});
+    expect(knownOnlyParams({ on: true, from: 20, to: null })).toEqual({ known: "1", sysFrom: "20" });
+  });
+
+  it("says what was left out, and when the answer is not whole", () => {
+    const notes = (over: Partial<ExpeditionFieldDTO>) => renderToStaticMarkup(createElement(SearchNotes, { field: { ...field([]), known: true, ...over } }));
+    expect(notes({ unknownOut: 7791 })).toContain("7,791 boxels where nobody has found a system yet left out.");
+    expect(notes({ sizeOut: 1, systemsFrom: 20 })).toContain("1 known boxel without 20 or more systems left out.");
+    expect(notes({ sizeOut: 5, systemsFrom: 20, systemsTo: 100 })).toContain("without 20 to 100 systems");
+    expect(notes({ sizeOut: 5, systemsTo: 100 })).toContain("without 100 or fewer systems");
+    expect(notes({ knownAsk: "asking" })).toContain("Still asking EDEXO-API");
+    expect(notes({ knownAsk: "off" })).toContain("only the boxels known on this PC are listed");
+    // Every list's sizes are asked for, which is nobody's business there.
+    expect(notes({ known: undefined, knownAsk: "asking" })).not.toContain("EDEXO-API");
+  });
 });
 
 describe("expedition drawer", () => {

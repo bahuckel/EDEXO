@@ -26,17 +26,43 @@ describe("the public EDEXO-API after an outage (owner 2026-12-12)", () => {
       let up = false;
       let asked = 0;
       const w = watchPublicEdexoApi({ probe: async () => (asked++, up), log: () => undefined });
-      await vi.advanceTimersByTimeAsync(0);
-      expect(asked).toBe(1);
-      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      // Not answering: each time asked twice, 5 s apart.
+      await vi.advanceTimersByTimeAsync(5_000);
       expect(asked).toBe(2);
+      await vi.advanceTimersByTimeAsync(2 * 60_000 + 5_000);
+      expect(asked).toBe(4);
       up = true;
       await vi.advanceTimersByTimeAsync(2 * 60_000);
-      expect(asked).toBe(3);
+      expect(asked).toBe(5);
       await vi.advanceTimersByTimeAsync(10 * 60_000);
-      expect(asked).toBe(3); // back up: the 30-minute rhythm
+      expect(asked).toBe(5); // back up: the 30-minute rhythm
       await vi.advanceTimersByTimeAsync(20 * 60_000);
-      expect(asked).toBe(4);
+      expect(asked).toBe(6);
+      w.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("one slow answer does not count as down: asked once more, with more time", async () => {
+    vi.useFakeTimers();
+    try {
+      const given: number[] = [];
+      const answers = [true, false, true, false, false];
+      const changes: boolean[] = [];
+      const w = watchPublicEdexoApi({
+        probe: async (_url, timeoutMs) => (given.push(timeoutMs), answers.shift() ?? true),
+        onChange: (u) => changes.push(u),
+        log: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(changes).toEqual([true]);
+      await vi.advanceTimersByTimeAsync(30 * 60_000 + 5_000);
+      expect(given).toEqual([3_000, 3_000, 15_000]);
+      expect(changes).toEqual([true]);
+      // Twice nothing: down.
+      await vi.advanceTimersByTimeAsync(30 * 60_000 + 5_000);
+      expect(changes).toEqual([true, false]);
       w.stop();
     } finally {
       vi.useRealTimers();

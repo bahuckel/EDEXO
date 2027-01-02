@@ -27,7 +27,7 @@ export interface GalaxyHunt {
   target: string;
   codes: string | null;
   visitShare: number;
-  /** The search's name ("Gludge GG-"), its "Not fully explored" and its order, as the drawer sent them. */
+  /** The search's name ("Gludge GG-"), what it leaves out and its order, as the drawer sent them. */
   more?: HuntMore;
   known?: { dto: KnownBodiesDTO; genus: string | null; visitedBefore: ReadonlySet<string> };
 }
@@ -36,6 +36,9 @@ export interface HuntMore {
   name?: string;
   open?: boolean;
   first?: "near" | "high";
+  known?: boolean;
+  systemsFrom?: number;
+  systemsTo?: number;
 }
 
 /** Moves when a hunt starts, changes or stops: in the snapshot, so the HUD asks again at once (owner 2026-12-04). */
@@ -52,9 +55,15 @@ export function huntRevision(): number {
 }
 
 export function rememberHunt(target: string, codes: string | null, visitShare = 0, more: HuntMore = {}): void {
-  const same = (a: HuntMore = {}): boolean => (a.name ?? "") === (more.name ?? "") && !a.open === !more.open && (a.first ?? "near") === (more.first ?? "near");
+  const same = (a: HuntMore = {}): boolean =>
+    (a.name ?? "") === (more.name ?? "") &&
+    !a.open === !more.open &&
+    (a.first ?? "near") === (more.first ?? "near") &&
+    !a.known === !more.known &&
+    a.systemsFrom === more.systemsFrom &&
+    a.systemsTo === more.systemsTo;
   if (lastHunt?.target === target && lastHunt.codes === codes && lastHunt.visitShare === visitShare && same(lastHunt.more)) return;
-  lastHunt = { target, codes, visitShare, ...(more.name || more.open || more.first ? { more } : {}) };
+  lastHunt = { target, codes, visitShare, ...(Object.keys(more).length ? { more } : {}) };
   huntRevisionN++;
   onHuntChange?.();
 }

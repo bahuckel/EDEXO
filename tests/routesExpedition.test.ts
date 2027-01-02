@@ -56,6 +56,17 @@ describe("a search by helium and name", () => {
     expect((await get("/api/expedition/field?galaxy=1&target=helium:29.5&name=Nosuch")).json).toMatchObject({ noSector: "Nosuch", boxels: [] });
     expect((await get("/api/expedition/hunt")).json).toMatchObject({ hunt: { boxel: { name: first.name } } });
   });
+
+  it("hands the known boxels' size on to the HUD's hunt", async () => {
+    const get = await start({ getCommanderPosition: () => ({ x: 0, y: 0, z: 20000 }) } as Partial<HttpServerOptions>);
+    setGalaxyHuntLookupService({ get: () => null, status: () => null, start: () => false, stop() {}, highest: async () => null });
+    const f = await get("/api/expedition/field?galaxy=1&target=star:Wolf-Rayet&limit=5&known=1&sysFrom=10&sysTo=x");
+    expect(f.json).toMatchObject({ known: true, systemsFrom: 10, knownAsk: "off" });
+    expect(f.json).not.toHaveProperty("systemsTo");
+    const rows = f.json!.boxels as { name: string; proven: { systems: number } }[];
+    expect(rows.length && rows.every((b) => b.proven.systems >= 10)).toBe(true);
+    expect((await get("/api/expedition/hunt")).json).toMatchObject({ hunt: { target: "star:Wolf-Rayet", boxel: { name: rows[0]!.name } } });
+  });
 });
 
 describe("expedition routes", () => {

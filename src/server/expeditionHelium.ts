@@ -15,7 +15,9 @@ import { loadHeliumTable } from "./boxelHelium.js";
 import { fileMetalOf, HELIUM_METAL_CODES, loadMetalTable, metalBoxelsIn, type MetalTable } from "./boxelMetal.js";
 import { boxelEV, gridIdOf, loadEvTable, loadSectorNames, RecordedCounter, systemPrefixOf } from "./expedition.js";
 import { boxelAt, codesNamed, gridBoxOf, placerFor, sectorCellOf, type Place, type PlacedBoxel, type SearchArea } from "./expeditionNames.js";
-import { DEFAULT_JUMP_RANGE_LY, dtoOf, genusValueTable, lookedUpSize, recordedInBoxels, type ExpeditionDeps } from "./expeditionRows.js";
+import { boxelProofs } from "./boxelProof.js";
+import { DEFAULT_JUMP_RANGE_LY, dtoOf, genusValueTable, leftOutBy, provenWords, recordedInBoxels, type ExpeditionDeps, type ProvenFilter } from "./expeditionRows.js";
+import type { KnownBoxels } from "./knownBoxels.js";
 import { registerGalaxyCache, touchGalaxyMemory } from "./galaxyMemory.js";
 import type { GameStateStore } from "./gameState.js";
 import { boxelOfAddress, ownBoxels, type OwnBoxel } from "./ownBoxels.js";
@@ -320,12 +322,17 @@ export interface HeliumQuery {
   widthLy: number;
   galaxy: boolean;
   visitedPoints: readonly (Xyz & { code?: MassCode | null })[];
+  proven: ProvenFilter;
+  /** Asks what is known in the boxels found (knownBoxels.ts). */
+  askAbout: (boxels: readonly PlacedBoxel[]) => Promise<void>;
 }
 
 /** Finished boxels are only known once they are listed: this many more are picked, to fill the places of those left out. */
 const SPARE = 60;
+/** How many systems a boxel holds too: with a size asked for, this many of the readings are picked and the list is filled from them. */
+const SIZED = 4_000;
 
-export async function heliumField(q: HeliumQuery, deps: ExpeditionDeps): Promise<ExpeditionFieldDTO> {
+export async function heliumField(q: HeliumQuery, deps: ExpeditionDeps & { knownBoxels: KnownBoxels }): Promise<ExpeditionFieldDTO> {
   const { root } = deps;
   const table = loadEvTable(root);
   const names = loadSectorNames(root);
@@ -340,36 +347,48 @@ export async function heliumField(q: HeliumQuery, deps: ExpeditionDeps): Promise
     : to
       ? { kind: "route", from: q.from, to, widthLy: q.widthLy }
       : { kind: "sphere", from: q.from, radiusLy: q.radiusLy };
-  const ask: Ask = { root, store: deps.store ?? null, min: q.min, high: q.first === "high", name: q.name, limit: q.limit + (q.open ? SPARE : 0) };
+  const sized = q.proven.from != null || q.proven.to != null;
+  const ask: Ask = { root, store: deps.store ?? null, min: q.min, high: q.first === "high", name: q.name, limit: sized ? SIZED : q.limit + (q.open ? SPARE : 0) };
   const got: { first: First; withinLy?: number } = noSector
     ? { first: new First(0, false) }
     : await runSliced(galaxy ? readingsInGalaxy(q.from, ask) : wrap(readingsIn(area, ask)));
   let finishedOut = 0;
-  const rows: { b: PlacedBoxel; helium: BoxelHeliumDTO; look: ReturnType<typeof huntLookupFor> }[] = [];
+  const found: { b: PlacedBoxel; helium: BoxelHeliumDTO; look: ReturnType<typeof huntLookupFor> }[] = [];
   for (const h of got.first.hits) {
-    if (rows.length >= q.limit) break;
+    if (!sized && found.length >= q.limit) break;
     const b = boxelAt(h.code, h.g[0], h.g[1], h.g[2], h.place, names);
     const look = b.name ? huntLookupFor(systemPrefixOf(b.name)) : null;
     if (q.open && boxelFinished(look)) {
       finishedOut++;
       continue;
     }
-    rows.push({ b, helium: h.helium, look });
+    found.push({ b, helium: h.helium, look });
   }
-  const recorded = await recordedInBoxels(deps.index, rows.map((r) => r.b));
-  const reach = Math.max(0, ...rows.map((r) => r.b.distanceLy));
-  const mine = new RecordedCounter(q.from, reach, [...new Set(rows.map((r) => r.b.code))]);
+  const all = found.map((r) => r.b);
+  await q.askAbout(all);
+  const recorded = await recordedInBoxels(deps.index, all);
+  const mine = new RecordedCounter(q.from, all.reduce((far, b) => Math.max(far, b.distanceLy), 0), [...new Set(all.map((b) => b.code))]);
   for (const p of q.visitedPoints) mine.add(p.x, p.y, p.z, p.code);
   const barrenTable = loadBarrenTable(root);
   const genusValue = genusValueTable(table, deps);
-  const boxels = rows.map(({ b, helium, look }): ExpeditionBoxelDTO => {
+  const proofOf = boxelProofs({ root, store: deps.store }, deps.knownBoxels);
+  const out = { unknown: 0, size: 0 };
+  const rows = found.flatMap((r) => {
+    const { b, look } = r;
+    const counted = { recorded: recorded.countIn(b), visited: mine.countIn(b), barren: barrenIn(barrenTable, b.code, gridIdOf(b)) };
+    const proof = proofOf(b, look, counted);
+    // What was read there was read in a system.
+    if (!proof.known) Object.assign(proof, { known: 1, least: 1 });
+    if (!leftOutBy(q.proven, proof)) return [{ ...r, counted, proof }];
+    out.size++;
+    return [];
+  });
+  const boxels = rows.slice(0, q.limit).map(({ b, helium, look, counted, proof }): ExpeditionBoxelDTO => {
     const region = deps.regionMap ? regionForCoords(deps.regionMap, b.center.x, b.center.y, b.center.z) : null;
-    const rec = recorded.countIn(b);
-    const visited = mine.countIn(b);
-    const s = boxelEV(b, { table, region, genusValue, recorded: rec, visited, barren: barrenIn(barrenTable, b.code, gridIdOf(b)), systems: lookedUpSize(look, b, root) });
+    const s = boxelEV(b, { table, region, genusValue, ...counted, systems: proof.size, least: proof.least });
     const known = look ? Object.values(lookupSystems(look)) : null;
     return {
-      ...dtoOf(b, region, s, rec, jumpRangeLy, visited, b.detourLy),
+      ...dtoOf(b, region, s, counted.recorded, jumpRangeLy, counted.visited, b.detourLy, proof),
       helium: { ...helium, pct: Math.round(helium.pct * 10) / 10 },
       ...(b.detourLy != null ? { detourLy: Math.round(b.detourLy), offLy: Math.round(b.offLy ?? 0), along: Math.round((b.t ?? 0) * 1000) / 1000 } : {}),
       ...(look && known
@@ -381,7 +400,7 @@ export async function heliumField(q: HeliumQuery, deps: ExpeditionDeps): Promise
     from: q.from,
     radiusLy: q.radiusLy,
     jumpRangeLy,
-    scored: got.first.count,
+    scored: sized ? rows.length : got.first.count,
     skipped: [],
     species: null,
     target: `helium:${q.min}`,
@@ -392,6 +411,8 @@ export async function heliumField(q: HeliumQuery, deps: ExpeditionDeps): Promise
     ...(sector ? { sector: sector.name } : {}),
     ...(noSector ? { noSector } : {}),
     ...(q.open ? { open: true as const, ...(finishedOut ? { finishedOut } : {}) } : {}),
+    ...provenWords(q.proven, out),
+    ...(sized && got.first.count > got.first.hits.length ? { knownLeft: got.first.count - got.first.hits.length } : {}),
     helium: { min: q.min, first: q.first, ...(got.withinLy ? { withinLy: got.withinLy } : {}), full: loadMetalTable(root)?.from === "spansh" },
     rule: null,
     boxels,

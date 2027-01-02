@@ -5,8 +5,9 @@
 // glass are added to the fourth of them, the game copies that one, then draws its HUD over it, then bloom, exposure and
 // its own edge filter. So: every draw of the scene is made a fraction of a pixel aside (the viewport, another fraction
 // each frame), and right before that copy the scene is put together with the frames before it (aa.hlsl). The HUD comes
-// after, is not moved and stays as sharp as it was. The game's camera is copied on the GPU from the constants its own
-// draws use; nothing is read back, no shader of the game's is changed.
+// after, is not moved and stays as sharp as it was; nor is a second layer on things that are there already (a plant's
+// glow), which gets a small bias to still fit on the moved frame's depth. The game's camera is copied on the GPU from the
+// constants its own draws use; nothing is read back, no shader of the game's is changed.
 //
 // Left alone: maps and menus (few draws into the four targets), scenes in a small target (reflections). Whatever does
 // not fit what is described here is drawn as the game draws it.

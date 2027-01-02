@@ -40,6 +40,8 @@ export interface ExpeditionBoxelDTO {
   region: string | null;
   /** Estimated systems in the boxel. */
   systems: number;
+  /** It exists: `known` of its systems are known, and by the highest number among them it holds at least `systems`. */
+  proven?: { systems: number; known: number };
   /** Share of known systems with biology, for its region and mass code. */
   pBio: number;
   /** Systems of the galaxy index (someone recorded biology) inside the boxel. */
@@ -131,6 +133,17 @@ export interface ExpeditionFieldDTO {
   /** "Not fully explored": finished boxels are left out (`finishedOut` of them). */
   open?: true;
   finishedOut?: number;
+  /** Only boxels somebody knows a system of: `unknownOut` are left out. */
+  known?: true;
+  unknownOut?: number;
+  /** Only boxels holding at least / at most so many systems, by the numbers known in them: `sizeOut` are left out. */
+  systemsFrom?: number;
+  systemsTo?: number;
+  sizeOut?: number;
+  /** EDEXO-API's word on which boxels are known: more of it is coming, or it cannot be asked and only what is on this PC counts. */
+  knownAsk?: "asking" | "off";
+  /** Boxels too far down the list to ask about: left out too. */
+  knownLeft?: number;
   /**
    * A helium search: the least share asked for, what came first, how far out it had to look over the whole galaxy
    * (absent: all of it), and whether the full metallicity file was there (the shipped one knows a sixth of its boxels).
@@ -214,8 +227,10 @@ export interface ExpeditionCandidatesDTO {
    */
   known?: KnownSystemDetailDTO[];
   knownStates?: Record<KnownSystemStateDTO, number>;
-  /** Systems in the boxel the journals, the galaxy index or a Spansh / EDSM look-up already know. */
+  /** Systems in the boxel the journals, the galaxy index, a look-up or EDEXO-API already know. */
   knownSystems: number;
+  /** Of them, the ones only EDEXO-API's count tells of: which they are a look-up says, until then they are among `candidates`. */
+  knownUnnamed?: number;
   /** Where the boxel's Spansh look-up stands (named boxels only); its known systems are left out of `candidates`. */
   lookup?: { state: "done" | "queued" | "running" | "none"; fetchedAt?: string; source?: "edexo-api" | "edsm" };
 }

@@ -10,12 +10,12 @@ import { lookupPrice, type PriceIndex } from "./priceList.js";
 import type { RegionMapData } from "../shared/regionMap.js";
 import type { SpatialCatalogue } from "../shared/spatialGates.js";
 import type { SpeciesEntry } from "../shared/types.js";
-import type { ExpeditionBoxelDTO } from "../shared/dto/expedition.js";
+import type { ExpeditionBoxelDTO, ExpeditionFieldDTO } from "../shared/dto/expedition.js";
 import { BOXEL_BIO_RATES } from "../shared/boxelBioRates.js";
 import { boxelCubeLy, MASS_CODE_LETTERS, type MassCode } from "../shared/boxelAdvice.js";
 import { SECTOR_ORIGIN } from "../shared/sectorName.js";
-import { hFileKnown, SERIAL_FROM_KNOWN, serialBoxelSize } from "./huntStarPredictor.js";
-import { huntLookupFor, lookupSystems } from "./galaxyHuntLookups.js";
+import type { BoxelProof } from "./boxelProof.js";
+import type { KnownBoxels } from "./knownBoxels.js";
 import {
   boxelKey,
   evPerJump,
@@ -24,7 +24,6 @@ import {
   gridIdAtPlace,
   gridIdOf,
   RecordedCounter,
-  systemPrefixOf,
   type boxelEV,
   type EvTable,
   type ExpeditionBoxel,
@@ -46,7 +45,40 @@ export interface ExpeditionDeps {
   catalogue: SpatialCatalogue | null;
   /** The commander's journals, for his own readings of a boxel (helium) and the systems he scanned whole. */
   store?: GameStateStore | null;
+  /** Where the known boxels come from (knownBoxels.ts); a test's own. */
+  knownBoxels?: KnownBoxels;
 }
+
+/** Which boxels a search takes by what is known of them (boxelProof.ts). */
+export interface ProvenFilter {
+  /** Only the ones somebody knows a system of. */
+  only: boolean;
+  /** Only the ones that hold at least so many systems, and no more than so many, by the numbers known in them. */
+  from: number | null;
+  to: number | null;
+}
+
+export function provenFilter(q: { known?: boolean; systemsFrom?: number | null; systemsTo?: number | null }): ProvenFilter {
+  const n = (v: number | null | undefined): number | null => (v != null && Number.isFinite(v) && v >= 1 ? Math.round(v) : null);
+  const from = n(q.systemsFrom);
+  const to = n(q.systemsTo);
+  return { only: q.known === true || from != null || to != null, from, to };
+}
+
+/** Why a boxel is left out: nobody knows a system there, or it is of another size; null: it stays. */
+export function leftOutBy(f: ProvenFilter, p: BoxelProof): "unknown" | "size" | null {
+  if (f.only && !p.known) return "unknown";
+  return (f.from != null && p.least < f.from) || (f.to != null && p.least > f.to) ? "size" : null;
+}
+
+/** What a search says of it in its answer. */
+export const provenWords = (f: ProvenFilter, out: { unknown: number; size: number }): Partial<ExpeditionFieldDTO> => ({
+  ...(f.only ? { known: true as const } : {}),
+  ...(f.only && out.unknown ? { unknownOut: out.unknown } : {}),
+  ...(f.from != null ? { systemsFrom: f.from } : {}),
+  ...(f.to != null ? { systemsTo: f.to } : {}),
+  ...(out.size ? { sizeOut: out.size } : {}),
+});
 
 /** How often each species is logged (EDAstro's codex counts over every mass code), by lower-case name. */
 let logCounts: Map<string, number> | null = null;
@@ -141,6 +173,7 @@ export function dtoOf(
   visited = 0,
   /** On a route: the extra distance of going by the boxel, which is what the jumps to reach it cost. */
   detourLy?: number,
+  proof?: BoxelProof,
 ): ExpeditionBoxelDTO {
   const per = evPerJump(s, detourLy ?? b.distanceLy, jumpRangeLy);
   const r1 = (v: number) => Math.round(v * 10) / 10;
@@ -155,6 +188,7 @@ export function dtoOf(
     ...(b.here ? { here: true as const } : {}),
     region,
     systems: Math.round(s.systems),
+    ...(proof?.known ? { proven: { systems: proof.least, known: proof.known } } : {}),
     pBio: Math.round(s.pBio * 10000) / 10000,
     recorded,
     visited,
@@ -213,18 +247,3 @@ export async function recordedInBoxels(
 /** Nearly every one of the 5.4 million points is in none of the boxels: a small table says so before the map is asked. */
 const NEAR_SLOTS = 65_536;
 const slotOf = (gx: number, gy: number, gz: number): number => (Math.imul(gx, 73_856_093) ^ Math.imul(gy, 19_349_663) ^ Math.imul(gz, 83_492_791)) & (NEAR_SLOTS - 1);
-
-/**
- * A boxel's own size from the numbers a Spansh look-up knows (and, for an h boxel, the Wolf-Rayet table's), by the
- * serial estimate (huntStarPredictor.ts serialBoxelSize): null under 5 numbers known or with no look-up, and the tables
- * decide (plan-1.4.5 §4h; owner 2026-12-05 for exobiology and every hunt).
- */
-export function lookedUpSize(look: ReturnType<typeof huntLookupFor>, b: { code: string; name: string | null }, root: string): number | null {
-  const nums = new Set<number>();
-  if (look) for (const n of Object.keys(lookupSystems(look))) if (/^\d+$/.test(n)) nums.add(Number(n));
-  if (b.code === "h" && b.name) for (const n of hFileKnown(root, systemPrefixOf(b.name))?.known ?? []) nums.add(n);
-  if (nums.size < SERIAL_FROM_KNOWN) return null;
-  let highest = -1;
-  for (const n of nums) if (n > highest) highest = n;
-  return serialBoxelSize(highest, nums.size);
-}

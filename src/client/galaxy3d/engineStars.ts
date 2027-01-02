@@ -37,19 +37,39 @@ export function starView(eng: GalaxyEngine, distance: number): void {
   eng.composite.material.uniforms.uLong!.value = stars ? 0.35 + 0.65 * far : 0;
   eng.markerStars.value = stars ? 1 - 0.95 * THREE.MathUtils.smoothstep(Math.log(distance), Math.log(200), Math.log(2_500)) : 0;
   if (!stars) return;
-  // From the middle distance each star is a dot of a pixel or two: more light, or the crowd is a brown haze.
-  const dots = THREE.MathUtils.smoothstep(distance, 400, 1_500) * (1 - far);
+  // From the middle distance each star is a dot of a pixel or two: more light, or the crowd is a brown haze. Further out
+  // so many share a pixel that they need no more of it: with it the crowded places burned to white.
+  const dots =
+    THREE.MathUtils.smoothstep(distance, 400, 1_500) *
+    (1 - THREE.MathUtils.smoothstep(Math.log(distance), Math.log(4_000), Math.log(16_000)));
   u.uIntensity.value *= 1.25 + dots;
-  const t = eng.controls.target;
-  const apart = u.uViewH.value / Math.sqrt(Math.max(1e-9, crowd(eng, t.x, t.y, -t.z) * distance ** 3));
+  const apart = u.uViewH.value / Math.sqrt(crowdAhead(eng) * distance ** 3);
   const ratio = eng.renderer.getPixelRatio();
   u.uFocus.value = distance;
   u.uStarPx.value = Math.min(MAX_FOCUS_PX * ratio, Math.max(u.uMinSize.value, apart * 0.55));
   u.uDepth.value = 2 * (1 - far);
 }
 const MAX_FOCUS_PX = 34;
+/** Systems per cubic light year that are reckoned with where there are fewer. */
+const LEAST_CROWD = 3e-6;
 
-/** Systems per cubic light year round a place, from the cells' counts, without a step between two cells. */
+/**
+ * How crowded it is at the camera's target, or behind it, where that counts for more: the target can stand over the
+ * Bubble or beside the galaxy, with nothing round it and millions of systems in the picture. By the target alone each
+ * of them was a disc of 34 px, and together they were one white patch.
+ */
+function crowdAhead(eng: GalaxyEngine): number {
+  const t = eng.controls.target;
+  const p = eng.camera.position;
+  let most = LEAST_CROWD;
+  for (const s of [1, 1.5, 2, 3, 4.5]) {
+    const at = (c: "x" | "y" | "z") => p[c] + (t[c] - p[c]) * s;
+    most = Math.max(most, crowd(eng, at("x"), at("y"), -at("z")) / s ** 3);
+  }
+  return most;
+}
+
+/** Systems per cubic light year round a place (game coordinates), from the cells' counts, without a step between two cells. */
 function crowd(eng: GalaxyEngine, x: number, y: number, z: number): number {
   if (!eng.cells) return 0;
   const at = (eng.cellSystems ??= new Map(eng.cells.cells.map((c) => [cellKey(c), c.systems])));

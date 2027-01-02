@@ -16,6 +16,22 @@ export interface StarOrder {
   count: Uint32Array;
   /** And its middle in three's space, x y z. */
   middle: Float32Array;
+  /**
+   * The points once more, as a list for the card: the first of every cell, then the next few of each, and so on. Its
+   * first `upTo[l]` are the first `stepSize(l)` of every cell, so a thin sample of the whole galaxy is one call; cell
+   * by cell it took thousands, which is what a graphics card is slowest at.
+   */
+  evenly: Uint32Array;
+  upTo: Uint32Array;
+}
+
+/** How many of each cell the steps of `evenly` come to: four steps to twice as many. */
+export const stepSize = (l: number): number => (l < 4 ? l + 1 : Math.round(4 * 2 ** ((l - 3) / 4)));
+/** The first step that has `n` of each. */
+export function stepFor(n: number): number {
+  let l = n <= 4 ? Math.max(0, Math.ceil(n) - 1) : Math.max(3, Math.floor(3 + 4 * Math.log2(n / 4)) - 1);
+  while (stepSize(l) < n) l++;
+  return l;
 }
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
@@ -64,6 +80,8 @@ function* orderSteps(o: OverviewPoints, b: CellBounds): Generator<void, StarOrde
     first: new Uint32Array(used),
     count: new Uint32Array(used),
     middle: new Float32Array(used * 3),
+    evenly: new Uint32Array(o.count),
+    upTo: new Uint32Array(0),
   };
   for (let id = 0, c = 0; id < cells; id++) {
     const at = first[id]!;
@@ -80,6 +98,19 @@ function* orderSteps(o: OverviewPoints, b: CellBounds): Generator<void, StarOrde
     const step = evenStep(n);
     for (let k = 0, j = 0; k < n; k++, j = (j + step) % n) out.from[at + k] = sorted[at + j]!;
   }
+  yield;
+  const upTo: number[] = [];
+  for (let l = 0, had = 0, at = 0; at < o.count; l++) {
+    const size = stepSize(l);
+    for (let c = 0; c < used; c++) {
+      const end = out.first[c]! + Math.min(out.count[c]!, size);
+      for (let k = out.first[c]! + had; k < end; k++) out.evenly[at++] = k;
+    }
+    had = size;
+    upTo.push(at);
+    if (l % 8 === 7) yield;
+  }
+  out.upTo = Uint32Array.from(upTo);
   return out;
 }
 

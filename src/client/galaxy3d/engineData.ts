@@ -106,6 +106,7 @@ function addOverview(eng: GalaxyEngine, o: OverviewPoints): void {
   });
   // None of them by three: the runs chosen for this frame follow while all they take is still bound.
   geo.setDrawRange(0, 0);
+  geo.setIndex(new THREE.BufferAttribute(eng.order!.evenly, 1));
   eng.overview = new THREE.Points(geo, eng.overviewMaterial);
   eng.overview.frustumCulled = false; // quantised positions: three's bounding sphere would be wrong
   eng.overview.onAfterRender = () => drawRuns(eng);

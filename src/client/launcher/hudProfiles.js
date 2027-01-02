@@ -3,12 +3,13 @@
   HUD profiles: the settings of both HUDs under a name, and the profile each ship or vehicle takes by itself.
 
   One profile is always in use and every change to the HUDs is a change to it, so there is nothing to save. The others
-  are kept here as they were when they were last in use. A ship without a profile of its own takes Default, which is
-  always there. What the HUDs hold is what a settings file holds (hudSettingsFile.js), without the saved colour schemes:
+  are kept here as they were when they were last in use. Which one it is, the ship decides: another one, picked in the
+  Overlay window to be seen and changed, is in use only until that window closes. A ship without a profile of its own
+  takes Default, which is always there. What the HUDs hold is what a settings file holds (hudSettingsFile.js), without the saved colour schemes:
   those are for every profile, and so is whether the HUDs are hidden.
 
   On foot and in the two scanners nothing changes unless a profile is picked for it. One that is comes and goes with it:
-  afterwards the HUDs are back at the profile from before, also one picked by hand.
+  afterwards the HUDs are the ship's again.
 
   One is made for them, once: on foot the game has no cockpit panels, so "On foot" has the cockpit HUD's radar on the
   screen (makeFoot). It is a profile like any other, but for the HUD over the game: nobody asked for another one of that.
@@ -34,10 +35,10 @@ const PARTS = ["electron", "d3d11"];
  *   settings: null until it was first left; foot: the one EDEXO made, without a HUD over the game of its own (settingsOf)
  */
 /**
- * @typedef {{ key: string | null, id: string }} Before
+ * @typedef {{ key: string | null }} Before
  * @typedef {{ active: string, profiles: Profile[], ships: Record<string, string>, last: string | null, from: Before | null, half: typeof PARTS, over: string, footMade: boolean }} Store
  *   ships: a ship's, vehicle's, suit's or scanner's key to its profile's id; last: the one they were in; from: while
- *   that is a suit or a scanner, the ship they came from and the profile in use in it; half: the parts the change to
+ *   that is a suit or a scanner, the ship they came from; half: the parts the change to
  *   `active` has not set yet (it failed, or the app was closed in it): what those HUDs show is not that profile's;
  *   over: the last one in use with a HUD over the game of its own; footMade: "On foot" was made, or is not needed
  */
@@ -90,7 +91,7 @@ function read() {
     profiles,
     ships: Object.fromEntries(Object.entries(v?.ships ?? {}).filter(([, id]) => known(id))),
     last: typeof v?.last === "string" ? v.last : null,
-    from: known(v?.from?.id) ? { key: typeof v.from.key === "string" ? v.from.key : null, id: v.from.id } : null,
+    from: v?.from ? { key: typeof v.from.key === "string" ? v.from.key : null } : null,
     half: PARTS.filter((part) => v?.half === true || (Array.isArray(v?.half) && v.half.includes(part))),
     over: withOwnHud(profiles, [activeId, v?.over, v?.from?.id]), // not kept by a version before "On foot"
     footMade: v?.footMade === true,
@@ -266,12 +267,20 @@ function wanted() {
   return suit && id ? { key: suit.key, id } : null;
 }
 
+/** The profile of the ship or vehicle they are in, or were in last. */
+const ofLastShip = () => ofShip((vessels?.now ?? store.from ?? { key: store.last }).key ?? "");
+/** The profile that goes with where they are. */
+const theirs = () => wanted()?.id ?? ofLastShip();
+const windowOpen = () => el("overlayPickModal")?.classList.contains("on") === true;
+/** Another one than theirs is in use, and the window it was picked in is closed. */
+const strayed = () => !!vessels && !windowOpen() && store.active !== theirs();
+
 /** What changed since the last look: the profile to take now, and what to remember; null: nothing did. */
 function moved() {
   const to = wanted();
-  if (to && isExtra(to.key)) return to.key === store.last ? null : { last: to.key, id: to.id, from: store.from ?? { key: store.last, id: store.active } };
+  if (to && isExtra(to.key)) return to.key === store.last ? null : { last: to.key, id: to.id, from: store.from ?? { key: store.last } };
   const from = store.from;
-  if (from && (!to || to.key === from.key)) return { last: from.key, id: from.id, from: null };
+  if (from && (!to || to.key === from.key)) return { last: from.key, id: ofShip(from.key ?? ""), from: null };
   return to && to.key !== store.last ? { last: to.key, id: to.id, from: null } : null;
 }
 /** Remembers where they are now. @returns {string | null} the profile that goes with it, null when they were there already */
@@ -284,9 +293,9 @@ function arrive() {
 }
 const tryAgain = () => store.half.length > 0 && tries < MOST_TRIES;
 let following = false;
-/** The profile of what they got into, once per change: one picked by hand stays until the next. */
+/** The profile of what they got into, once per change: one picked in the open window stays until the next, or until it closes. */
 function follow() {
-  if (following || (!tryAgain() && !moved())) return;
+  if (following || (!tryAgain() && !moved() && !strayed())) return;
   following = true;
   void inTurn(async () => {
     try {
@@ -300,6 +309,10 @@ function follow() {
         say("");
         if (id === store.active && !store.half.length) write();
         else await change(id);
+      }
+      if (strayed()) {
+        say("");
+        await change(theirs());
       }
     } finally {
       following = false;
@@ -322,7 +335,6 @@ function nameFrom(raw, but) {
 function giveShip(key, id) {
   if (!id || (id === DEFAULT && !isExtra(key))) delete store.ships[key];
   else store.ships[key] = id;
-  if (store.from?.key === key) store.from.id = ofShip(key); // what they come back to is this from now on
 }
 
 /** @param {Profile} p */
@@ -406,7 +418,9 @@ async function create(raw, forShip) {
   if (other) await bringActive();
   else window.dispatchEvent(new Event("edexo:hud-profile"));
   say(
-    `From now on your changes go into ${name} alone.` +
+    (Object.values(store.ships).includes(id)
+      ? `From now on your changes go into ${name} alone.`
+      : `While ${name} is picked here, your changes go into it alone. Give it to a ship, vehicle, suit or scanner below, or it does not show after this window closes.`) +
       (!other
         ? ""
         : foot
@@ -423,13 +437,12 @@ async function remove(id) {
   if (active().foot) await keepActive(); // what was changed over the game is the ship's, not the one's that goes
   for (const [key, its] of Object.entries(store.ships)) if (its === id) delete store.ships[key];
   store.profiles = store.profiles.filter((p) => p !== gone);
-  if (store.from?.id === id) store.from.id = ofShip(store.from.key ?? "");
   if (store.over === id) {
-    store.over = withOwnHud(store.profiles, [store.from?.id, wanted()?.id]);
+    store.over = withOwnHud(store.profiles, [ofLastShip()]);
     if (active().foot) use(store.active); // stays in use, with another one's over the game: that is not set yet
   }
   const back = arrive();
-  if (store.active === id) use(back ?? wanted()?.id ?? DEFAULT);
+  if (store.active === id) use(theirs());
   else if (back) await change(back);
   write();
   if (store.half.length) await bringActive();
@@ -506,6 +519,13 @@ function render() {
   const more = store.profiles.some((x) => x.id !== DEFAULT && !x.foot); // with "On foot" alone no ship has anything to choose
   const at = here();
   fill(select("hudProf"), p.id);
+  const other = !!vessels && p.id !== theirs();
+  const key = wanted()?.key;
+  const whose = [vessels?.screen, vessels?.now, vessels?.suit].find((v) => v && v.key === key);
+  show("hudProfBack", other);
+  /** @type {HTMLElement} */ (el("hudProfBack")).textContent = other
+    ? `You see and change ${p.name}. When you close this window, your HUDs are ${byId(theirs()).name} again${whose ? `, as picked for the ${whose.name}` : ""}.`
+    : "";
   show("hudProfOwn", own);
   show("hudProfHereRow", (more || own) && form !== "new");
   show("hudProfAlways", !!at);
@@ -589,7 +609,7 @@ export function start() {
       const its = wanted(); // off for this suit: any suit's, where there is one
       const back = extra ? (arrive() ?? (its?.key === at.key ? its.id : null)) : null; // off: the HUDs go back to what they were before it
       write();
-      say(on ? await placeHint(at, store.active) : extra ? "" : `From the next time you get in, the ${at.name} takes Default.`);
+      say(on ? await placeHint(at, store.active) : extra ? "" : `The ${at.name} takes Default from when you close this window.`);
       if (back) await change(back);
     });
   });
@@ -617,6 +637,14 @@ export function start() {
     const id = about;
     void inTurn(() => remove(id));
   });
+
+  // Closed (hudOverlays.js takes the `on` class away), after what was still picked in it.
+  let open = windowOpen();
+  new MutationObserver(() => {
+    if (open === windowOpen()) return;
+    open = !open;
+    if (!open) void inTurn(async () => {}).then(follow);
+  }).observe(/** @type {HTMLElement} */ (el("overlayPickModal")), { attributes: true, attributeFilter: ["class"] });
 
   onStatus((data) => {
     const v = /** @type {Vessels | null | undefined} */ (data.hudVessels);

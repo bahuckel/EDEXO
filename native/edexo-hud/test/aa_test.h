@@ -12,6 +12,7 @@ const char* kSceneVs =
     "  float3 v = float3(id & 1, (id >> 1) & 1, (id >> 2) & 1) * 2 - 1;\n"
     "  v *= half_.xyz;\n"
     "  v = float3(v.x * turn.x - v.y * turn.y, v.x * turn.y + v.y * turn.x, v.z);\n"
+    "  v = float3(v.x * turn.z + v.z * turn.w, v.y, v.z * turn.z - v.x * turn.w);\n"
     "  float3 p = mid.xyz + v - frame[274].xyz;\n"
     "  Out o;\n"
     "  o.pos = p.x * frame[269] + p.y * frame[270] + p.z * frame[271] + frame[272];\n"
@@ -82,6 +83,7 @@ struct SceneRig {
     // constants hold no camera.
     enum Stars { kNoStars, kStars, kOddStars, kNoCamera } stars = kNoStars;
     double sway = 0;      // the gun's own way in the hands
+    bool plants = false;  // some of what is there gets a second layer after the copy: a plant's glow on the plant
   };
 
   ID3D11Device* dev = nullptr;
@@ -231,12 +233,23 @@ struct SceneRig {
     ctx->UpdateSubresource(large, 0, nullptr, f.data(), 0, 0);
   }
 
-  void Box(double x, double y, double z, double hx, double hy, double hz, float r, float g, float b, double turn = 0) {
+  // `turn`: about the way ahead; `face`: about the upright, so that its sides lean away to the left and the right.
+  void Box(double x, double y, double z, double hx, double hy, double hz, float r, float g, float b, double turn = 0, double face = 0) {
     const float c[16] = {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z), 0,
                          static_cast<float>(hx), static_cast<float>(hy), static_cast<float>(hz), 0, r * light, g * light, b * light, 1,
-                         static_cast<float>(std::cos(turn)), static_cast<float>(std::sin(turn)), 0, 0};
+                         static_cast<float>(std::cos(turn)), static_cast<float>(std::sin(turn)),
+                         static_cast<float>(std::cos(face)), static_cast<float>(std::sin(face))};
     ctx->UpdateSubresource(object, 0, nullptr, c, 0, 0);
     ctx->DrawIndexedInstanced(36, 1, 0, 0, 0);
+  }
+
+  // Stems with an edge toward the viewer and thorns before them: the same each time, or nothing would fit on them.
+  void Plants(float r, float g, float b) {
+    for (int i = 0; i < 6; ++i) {
+      const double x = -5 + i * 2.0, z = 9 + (i % 3) * 1.5;
+      Box(x, -0.6, z, 0.4, 1.5, 0.4, r, g, b, 0.12 * (i - 2), 0.5 + 0.12 * i);
+      for (int k = 0; k < 4; ++k) Box(x + 0.25 * (k % 2), -1.6 + 0.6 * k, z - 0.6, 0.03, 0.12, 0.1, r, g, b, 0.5, 0.3 * k);
+    }
   }
 
   // A gun held in front of the pilot, thin things and small ones on it.
@@ -291,6 +304,7 @@ struct SceneRig {
       for (int i = 0; i < 6; ++i) Box(3 + i * 0.7, 0, 14, 0.03, 3, 0.03, 0.4f, 0.5f, 0.7f, 0.6);
       Box(-4, 0.5, 18, 1.5, 1.5, 1.5, 0.3f, 0.32f, 0.3f, 0.3);
       if (look.bar < 1e8) Box(look.bar, 0, 12, 0.4, 1.2, 0.1, 2, 0.2f, 0.2f);
+      if (look.plants) Plants(0.05f, 0.15f, 0.2f);
       // the cockpit: fixed to the camera
       ctx->OMSetDepthStencilState(solid, 0x95);
       const View& s = look.ship ? *look.ship : v;
@@ -337,6 +351,10 @@ struct SceneRig {
         memcpy(own.data(), &vp, sizeof(vp));
         if (after.at("viewports") != own) changed += "viewports; ";
       }
+      if (look.plants) {
+        ctx->VSSetShader(vs, nullptr, 0);
+        Plants(0.5f, 2, 2.5f);
+      }
       ctx->OMSetBlendState(nullptr, factor, ~0u);
       ctx->OMSetDepthStencilState(none, 4);
       ctx->VSSetShader(hudVs, nullptr, 0);
@@ -344,6 +362,10 @@ struct SceneRig {
       ctx->DrawIndexedInstanced(6, 1, 0, 0, 0);
     }
     ctx->OMSetRenderTargets(1, &quarterRtv, nullptr);
+    ID3D11RasterizerState* now = nullptr;
+    ctx->RSGetState(&now);
+    if (now != rs) changed += "rasterizer after the scene; ";
+    if (now) now->Release();
     const D3D11_VIEWPORT fourth{0, 0, kW / 4.0f, kH / 4.0f, 0, 1};
     ctx->RSSetViewports(1, &fourth);
     ctx->OMSetBlendState(nullptr, factor, ~0u);
@@ -444,6 +466,27 @@ double Left(const SceneRig::Picture& a, const SceneRig::Picture& truth) {
   return n ? std::sqrt(sum / static_cast<double>(n)) : 0;
 }
 
+// How far a picture is from the true one inside its faces (where 5 x 5 pixels of that are alike), at the worst: the share
+// of such pixels that are another colour there. An edge that is a little aside does not count.
+double Patches(const SceneRig::Picture& a, const SceneRig::Picture& truth) {
+  constexpr int kW = SceneRig::kW, kH = SceneRig::kH;
+  size_t n = 0, other = 0;
+  for (int y = 82; y < kH - 2; ++y)
+    for (int x = 2; x < kW - 2; ++x) {
+      const size_t at = (static_cast<size_t>(y) * kW + x) * 3;
+      if (truth[at + 1] < 0.1f) continue;
+      bool alike = true, same = true;
+      for (int k = 0; alike && k < 25; ++k)
+        for (int c = 0; c < 3; ++c)
+          alike = alike && std::abs(truth[(static_cast<size_t>(y - 2 + k / 5) * kW + x - 2 + k % 5) * 3 + c] - truth[at + c]) < 0.01f;
+      if (!alike) continue;
+      for (int c = 0; c < 3; ++c) same = same && std::abs(a[at + c] - truth[at + c]) < 0.05f;
+      ++n;
+      other += !same;
+    }
+  return n ? static_cast<double>(other) / static_cast<double>(n) : 1;
+}
+
 enum Strength { kLight = 1, kNormal, kStrong };
 
 void AaSwitch(const std::wstring& dir, bool on, Strength strength = kNormal) {
@@ -464,7 +507,7 @@ void SavePicture(const char* name, const SceneRig::Picture& p) {
 #endif
 
 struct Judged {
-  double raw = 0, smooth = 0, rawCrawl = 0, crawl = 0, left = 0;
+  double raw = 0, smooth = 0, rawCrawl = 0, crawl = 0, left = 0, patches = 0;
   SceneRig::Picture last;
 };
 
@@ -503,6 +546,7 @@ Judged Judge(SceneRig& rig, const std::wstring& dir, const char* name, int warm,
       j.raw += Apart(raw[i], truth[i]) / frames;
       j.smooth += Apart(smooth[i], truth[i]) / frames;
       j.left += Left(smooth[i], truth[i]) / frames;
+      j.patches = (std::max)(j.patches, Patches(smooth[i], truth[i]));
       if (i) {
         j.rawCrawl += Crawl(raw[i], truth[i], raw[i - 1], truth[i - 1]) / (frames - 1);
         j.crawl += Crawl(smooth[i], truth[i], smooth[i - 1], truth[i - 1]) / (frames - 1);
@@ -590,6 +634,16 @@ void AaTest(HMODULE hud, const std::wstring& dir) {
   odd.stars = Look::kNoCamera;
   const Judged without = Judge(rig, dir, "no camera with the sky", 40, 5, [&](int) { return stand; }, nullptr, {kNormal}, each, odd);
   Check(without.smooth < without.raw * 0.35, "antialiasing: something without a camera where the stars come: smoothed all the same");
+
+  // A second layer on what is there already, drawn after the copy, where nothing is moved aside any more: whole on every face.
+  Look planted;
+  planted.plants = true;
+  Judge(rig, dir, "a second layer", 40, 8, [&](int i) {
+    return View{0.3 + 0.01 * i, 0.2, 0, 0.02 + 0.3 * kPixel * i, 0.01};
+  }, nullptr, {kLight, kNormal, kStrong}, each, planted);
+  const double patches = (std::max)({each[0].patches, each[1].patches, each[2].patches});
+  std::printf("antialiasing: of a second layer's faces %.2f %% are another colour at the worst\n", patches * 100);
+  Check(patches < 0.01, "antialiasing: a second layer, drawn after it, is whole on every face");
 
   // The HUD's corner is drawn after it: the same to the last bit. The rest of the state is as the game had it.
   AaSwitch(dir, true);

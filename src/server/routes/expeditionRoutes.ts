@@ -3,7 +3,9 @@
  * in `expeditionService.ts`; this file reads the query and finds the ship.
  *
  * `field` also takes `name` (a boxel's name, whole or in part: shared/boxelNameFilter.ts), `open=1` (leave out the
- * boxels a look-up shows finished) and `target=helium:<min %>` with `first=near|high` (expeditionHelium.ts).
+ * boxels a look-up shows finished) and `target=helium:<min %>` with `first=near|high` (expeditionHelium.ts). `known=1`
+ * leaves out the boxels nobody knows a system of, `sysFrom` and `sysTo` the ones that hold fewer or more systems by the
+ * numbers known in them (boxelProof.ts).
  *
  * `field`: `?x&y&z` (default the ship), `radius` (ly, at most 3,000), `species` (a species id: target-species
  * mode), `minEv`, `limit`, `codes` (mass codes, default c–h). `plan`: `?stops=<key>;<key>…` (at most 20; a
@@ -57,10 +59,20 @@ import { pointFromQuery } from "./httpHelpers.js";
 
 type Xyz = { x: number; y: number; z: number };
 
-/** The parts of a search every target takes: the boxel's name, "Not fully explored", and a helium search's order. */
-function more(q: { name?: unknown; open?: unknown; first?: unknown }): { name: ReturnType<typeof parseBoxelNameFilter>; open: boolean; first: "near" | "high" } {
-  return { name: parseBoxelNameFilter(q.name), open: q.open === "1", first: q.first === "high" ? "high" : "near" };
+/** The parts of a search every target takes: the boxel's name, what is left out, and a helium search's order. */
+function more(q: { name?: unknown; open?: unknown; first?: unknown; known?: unknown; sysFrom?: unknown; sysTo?: unknown }) {
+  const size = (v: unknown): number | null => (Number(v) >= 1 ? Math.min(1_000_000, Math.round(Number(v))) : null);
+  return {
+    name: parseBoxelNameFilter(q.name),
+    open: q.open === "1",
+    first: q.first === "high" ? ("high" as const) : ("near" as const),
+    known: q.known === "1",
+    systemsFrom: size(q.sysFrom),
+    systemsTo: size(q.sysTo),
+  };
 }
+/** How long a search waits for EDEXO-API's word on its boxels: it is asked again for the rest, but a list of known boxels only is empty until then. */
+const ASK_MS = { all: 2_000, known: 8_000 };
 
 let prices: { root: string; idx: PriceIndex } | null = null;
 function priceIndex(root: string): PriceIndex {
@@ -140,6 +152,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
       const species = typeof req.query.species === "string" && req.query.species.trim() ? req.query.species.trim().slice(0, 80) : null;
       // The whole galaxy (plan-1.4.0 §6.2): its codes are the target's commonest unless asked for.
       const galaxy = req.query.galaxy === "1";
+      const rest = more(req.query);
       const field = await expeditionField(
           {
             from,
@@ -156,7 +169,8 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
             visitShare: Number(req.query.visit) / 100 || 0,
             to: pointFromQuery({ x: req.query.toX, y: req.query.toY, z: req.query.toZ }, null),
             widthLy: Number(req.query.width) || undefined,
-            ...more(req.query),
+            ...rest,
+            askMs: req.query.light === "1" ? 0 : rest.known || rest.systemsFrom || rest.systemsTo ? ASK_MS.known : ASK_MS.all,
           },
           await deps(req.query.light === "1" ? "peek" : true),
         );
@@ -186,6 +200,7 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
             ...(field.name ? { name: field.name } : {}),
             ...(field.open ? { open: true } : {}),
             ...(field.helium ? { first: field.helium.first } : {}),
+            ...(field.known ? { known: true, ...(field.systemsFrom ? { systemsFrom: field.systemsFrom } : {}), ...(field.systemsTo ? { systemsTo: field.systemsTo } : {}) } : {}),
           });
         lookUp();
       }
@@ -216,7 +231,14 @@ export function registerExpeditionRoutes(app: express.Express, opts: HttpServerO
           target,
           ...(hunt.codes ? { codes: parseCodes(hunt.codes) } : {}),
           visitShare: hunt.visitShare,
-          ...more({ name: hunt.more?.name, open: hunt.more?.open ? "1" : "", first: hunt.more?.first }),
+          ...more({
+            name: hunt.more?.name,
+            open: hunt.more?.open ? "1" : "",
+            first: hunt.more?.first,
+            known: hunt.more?.known ? "1" : "",
+            sysFrom: hunt.more?.systemsFrom,
+            sysTo: hunt.more?.systemsTo,
+          }),
         },
         await deps("peek"),
       );

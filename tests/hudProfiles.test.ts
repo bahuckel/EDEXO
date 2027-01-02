@@ -60,7 +60,12 @@ const size = (v?: number) => {
 };
 const slot = (sections: string[], width: number) => ({ ...cleanCockpitSettings({}).slots[0]!, sections, width });
 
-async function openLauncher() {
+/** The Overlay window of the launcher, opened and closed as the commander does. */
+const openWindow = () => click("btnOverlayMenu");
+const closeWindow = () => click("overlayPickClose");
+
+/** With the Overlay window open in it, unless `closed`. */
+async function openLauncher(closed = false) {
   vi.resetModules();
   const page = new DOMParser().parseFromString(html, "text/html");
   document.body.replaceChildren(...[...page.body.children].map((c) => document.importNode(c, true)));
@@ -68,6 +73,7 @@ async function openLauncher() {
   for (const name of ["options", "hudOverlays", "hudSettings", "hudCockpitTab", "hudCockpitLook", "hudSettingsFile", "hudProfiles"]) (await part(name)).start();
   (await part("status")).connectWs();
   await settle();
+  if (!closed) await openWindow();
 }
 
 beforeEach(() => {
@@ -210,7 +216,7 @@ describe("a HUD profile for each ship and vehicle", () => {
     expect(app.layout.hidden).toBe(true);
   });
 
-  it("stays as it is on foot, and keeps a profile picked by hand until the next change of ship", async () => {
+  it("stays as it is on foot, and keeps a profile picked in the open window until the next change of ship", async () => {
     await openLauncher();
     await enter("explorer_nx");
     await create();
@@ -249,7 +255,7 @@ describe("a HUD profile for each ship and vehicle", () => {
     expect(profile()).toBe("Default");
   });
 
-  it("gives the ship they just left its new profile when they get back in, and one picked by hand still stays", async () => {
+  it("gives the ship they just left its new profile when they get back in, and one picked in the open window still stays", async () => {
     await openLauncher();
     await enter("explorer_nx");
     await create("Big", false);
@@ -314,6 +320,87 @@ describe("a HUD profile for each ship and vehicle", () => {
     await enter("lander01");
     expect(app.calls.some((c) => c.what === "cockpit")).toBe(false); // only the HUD over the game differs
     expect(size()).toBe(100);
+  });
+});
+
+describe("a profile picked at the top of the Overlay window", () => {
+  const back = () => (shown("hudProfBack") ? el("hudProfBack").textContent : null);
+  const cards = () => app.cockpit.slots.map((s) => s.sections[0]);
+
+  it("is there to be seen and changed, and the ship's own comes back when the window closes", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await enter("explorer_nx", { screen: DSS });
+    await create();
+    await enter("explorer_nx");
+    expect([profile(), cards(), back()]).toEqual(["Default", ["jump"], null]);
+
+    await pick("hudProf", "Surface scanner (DSS)");
+    expect([profile(), cards()]).toEqual(["Surface scanner (DSS)", ["candidates"]]);
+    expect(back()).toBe("You see and change Surface scanner (DSS). When you close this window, your HUDs are Default again, as picked for the Caspian Explorer.");
+    app.cockpit = cleanCockpitSettings({ slots: [slot(["notable"], 0.3)] }, app.cockpit);
+    await closeWindow();
+    expect([profile(), cards(), back()]).toEqual(["Default", ["jump"], null]);
+
+    // What was changed in it is kept, and into the scanner and out of it again changes nothing of the ship's.
+    await enter("explorer_nx", { screen: DSS });
+    expect([profile(), cards()]).toEqual(["Surface scanner (DSS)", ["notable"]]);
+    await enter("explorer_nx");
+    expect([profile(), cards()]).toEqual(["Default", ["jump"]]);
+  });
+
+  it("does not stay after a scanner either, and a click beside the window closes it too", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Other", false);
+    expect(el("hudProfMsg").textContent).toMatch(/^While Other is picked here, .* it does not show after this window closes\.$/);
+    await pick("hudProfShip-screen:fss", "Other");
+    await enter("explorer_nx", { screen: FSS });
+    await enter("explorer_nx");
+    expect(profile()).toBe("Default");
+    await pick("hudProf", "Other");
+    await click("overlayPickModal");
+    expect(profile()).toBe("Default");
+  });
+
+  it("gives way on foot too, to the last ship's, or to the suit's own", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Mine");
+    await enter(null, { suit: ARTEMIS });
+    await pick("hudProf", "Default");
+    expect(back()).toBe("You see and change Default. When you close this window, your HUDs are Mine again.");
+    await closeWindow();
+    expect(profile()).toBe("Mine");
+    await openWindow();
+    await create("Walk");
+    await pick("hudProf", "Default");
+    await closeWindow();
+    expect([profile(), app.screens.at(-1)]).toEqual(["Walk", "suit"]);
+  });
+
+  it("left in use by a version before, or by a launcher closed with its window open, is put right at the start", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Other", false);
+    await openLauncher(true);
+    expect(profile()).toBe("Other"); // nobody has said yet what they are in
+    await enter("explorer_nx");
+    expect([profile(), size()]).toEqual(["Default", 100]);
+  });
+
+  it("closed at once after the pick, the window still leaves the ship's in use", async () => {
+    await openLauncher();
+    await enter("explorer_nx");
+    await create("Other", false);
+    await pick("hudProf", "Default");
+    const box = el<HTMLSelectElement>("hudProf");
+    box.value = [...box.options].find((o) => o.text === "Other")!.value;
+    box.dispatchEvent(new Event("change"));
+    el("overlayPickClose").click();
+    await settle();
+    await settle();
+    expect(profile()).toBe("Default");
   });
 });
 
@@ -407,7 +494,7 @@ describe("a slot put on the screen", () => {
   });
 
   it("goes back to beside the others, also where they are only lent their place on foot", async () => {
-    await openLauncher();
+    await openLauncher(true);
     app.cockpit = cleanCockpitSettings({ slots: [slot(["jump"], 0.2), slot(["fss"], 0.2)] }, app.cockpit);
     const ee = (window as unknown as { edexoElectron: { getCockpitHud: () => Promise<object> } }).edexoElectron;
     const real = ee.getCockpitHud;
@@ -540,7 +627,7 @@ describe("a HUD profile on foot, for a suit and for a scanner", () => {
     expect([profile(), app.cockpit.slots[0]!.sections, app.screens.at(-1)]).toEqual(["Default", ["jump"], 0]);
   });
 
-  it("brings a suit its own, any other suit the one for on foot, and goes back to the one from before, picked by hand too", async () => {
+  it("brings a suit its own, any other suit the one for on foot, and goes back to the ship's, whatever was picked in the window", async () => {
     await openLauncher();
     await enter("explorer_nx");
     await create("Walk", false);
@@ -559,11 +646,11 @@ describe("a HUD profile on foot, for a suit and for a scanner", () => {
     await enter("explorer_nx");
     expect([profile(), app.open[0]]).toEqual(["Default", "/hud-overlay.html?s=jump,fss"]);
 
-    await pick("hudProf", "Walk"); // by hand, in the ship that has Default
+    await pick("hudProf", "Walk"); // to be changed, in the ship that has Default
     await enter(null, { suit: MAVERICK });
     await enter(null, { suit: ARTEMIS }); // changed on foot: still the ship's to go back to
     await enter("explorer_nx");
-    expect(profile()).toBe("Walk");
+    expect(profile()).toBe("Default");
     await enter(null, { suit: ARTEMIS });
     await enter("smallcombat01_nx"); // another ship than the one they left: its own
     expect(profile()).toBe("Default");

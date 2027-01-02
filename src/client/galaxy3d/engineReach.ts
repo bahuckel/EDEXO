@@ -6,6 +6,7 @@
 */
 import * as THREE from "three";
 import { TILE_SIZE_LY } from "../../shared/galaxyGrid";
+import { stepFor, stepSize } from "./starOrder";
 import type { GalaxyEngine } from "./GalaxyEngine";
 
 export interface MapLevel {
@@ -27,8 +28,8 @@ export interface MapLevel {
 
 export const MAP_LEVELS: readonly MapLevel[] = [
   { name: "Low", circle: 0.22, reach: 1.5, perPixel: 1, stars: 300_000, clouds: 1 / 3, closeUp: 400_000, cells: 30, kept: 80 },
-  { name: "Medium", circle: 0.5, reach: 2, perPixel: 3, stars: 1_000_000, clouds: 1 / 2, closeUp: 1_500_000, cells: 60, kept: 160 },
-  { name: "High", circle: 0, reach: 3, perPixel: 8, stars: 2_500_000, clouds: 1 / 2, closeUp: 3_000_000, cells: 120, kept: 400 },
+  { name: "Medium", circle: 0.5, reach: 2, perPixel: 2, stars: 600_000, clouds: 1 / 2, closeUp: 1_500_000, cells: 60, kept: 160 },
+  { name: "High", circle: 0, reach: 3, perPixel: 3, stars: 1_200_000, clouds: 1 / 2, closeUp: 3_000_000, cells: 120, kept: 400 },
   { name: "Ultra", circle: 0, reach: Infinity, perPixel: 24, stars: Infinity, clouds: 1, closeUp: 6_000_000, cells: 160, kept: 400 },
 ];
 export const DEFAULT_LEVEL = 2;
@@ -39,6 +40,10 @@ const ENDLESS = 1e9;
 const CELL_R = (TILE_SIZE_LY * Math.sqrt(3)) / 2;
 /** A cell's undrawn rest smaller than this is drawn too: one run more costs more than they do. */
 const SMALL_REST = 64;
+/** In few calls: a cell with this many systems for each pixel it covers gets no run of its own for more. */
+const FINE_ENOUGH = 0.5;
+/** More runs than this in a frame, each a call to the graphics card, and every cell's first few come in one (`evenly`). */
+export const MANY_RUNS = 64;
 
 export const reachUniforms = () => ({
   /** How far from the camera systems are drawn, ly. */
@@ -148,7 +153,8 @@ export function chooseDrawn(eng: GalaxyEngine): void {
   if (!o || !mask || !eng.overview) return;
   const cells = o.texel.length;
   const want = (eng.want ??= new Float32Array(cells));
-  const runs = (eng.runs ??= { first: new Int32Array(cells), count: new Int32Array(cells), n: 0 });
+  const enough = (eng.enough ??= new Float32Array(cells));
+  const runs = (eng.runs ??= { first: new Int32Array(cells), count: new Int32Array(cells), n: 0, evenly: 0 });
   const p = eng.camera.position;
   // A cell's systems per ly² of its distance, at the most for one pixel.
   const px = (TILE_SIZE_LY * eng.pointUniforms.uViewH.value) / (2 * Math.tan((eng.camera.fov * Math.PI) / 360));
@@ -163,8 +169,10 @@ export function chooseDrawn(eng: GalaxyEngine): void {
     if (!seen(eng, x, y, z)) continue;
     const near = Math.max(TILE_SIZE_LY / 2, Math.hypot(x - p.x, y - p.y, z - p.z) - TILE_SIZE_LY / 2);
     sum += want[i] = Math.min(o.count[i]!, most / (near * near));
+    enough[i] = (px * px * FINE_ENOUGH) / (near * near);
   }
-  const fit = Math.min(1, eng.level.stars / Math.max(1, sum));
+  // While the camera moves, no more than this card keeps up with (engineFrame.ts pace).
+  const fit = Math.min(1, eng.level.stars / Math.max(1, sum)) * (eng.settleAt ? eng.ease : 1);
   let n = 0;
   let drawn = 0;
   let end = -1;
@@ -173,6 +181,7 @@ export function chooseDrawn(eng: GalaxyEngine): void {
     const all = o.count[i]!;
     let k = Math.ceil(want[i]! * fit);
     if (all - k < SMALL_REST || k > all * 0.9) k = all;
+    want[i] = k;
     mask[o.texel[i]!] = shareCode(all, k);
     drawn += k;
     const first = o.first[i]!;
@@ -184,15 +193,61 @@ export function chooseDrawn(eng: GalaxyEngine): void {
     end = first + k;
   }
   runs.n = n;
+  runs.evenly = 0;
+  if (n > MANY_RUNS) drawn = inFewCalls(eng, drawn);
   eng.stats.drawn = drawn;
+  eng.stats.calls = runs.n + (runs.evenly ? 1 : 0);
   eng.mask!.needsUpdate = true;
 }
 
-/** Draws the overview's runs in one call; three has just bound all it takes, for no points at all (engineData.ts). */
+/**
+ * The same part of the overview in a few calls: the first of every cell in one, in sight or not, and runs only for the
+ * cells in which those would show as single grains. Returns how many points that is.
+ */
+function inFewCalls(eng: GalaxyEngine, before: number): number {
+  const o = eng.order!;
+  const want = eng.want!;
+  const enough = eng.enough!;
+  const runs = eng.runs!;
+  const mask = eng.mask!.image.data as Uint8Array;
+  const cells = want.length;
+  const steps = o.upTo.length;
+  // The lowest step that leaves few enough cells wanting more, as long as it is no more than was to be drawn.
+  const above = new Uint32Array(steps + 1);
+  for (let i = 0; i < cells; i++) if (want[i]) above[Math.min(steps - 1, stepFor(Math.min(want[i]!, enough[i]!)))]!++;
+  let l = steps - 1;
+  for (let more = above[l]!; l > 0 && more <= MANY_RUNS; more += above[l]!) l--;
+  while (l > 0 && o.upTo[l]! > before) l--;
+  const size = stepSize(l);
+  runs.evenly = o.upTo[l]!;
+  let drawn = runs.evenly;
+  let n = 0;
+  for (let i = 0; i < cells; i++) {
+    const t = o.texel[i]!;
+    if (mask[t] === CLOSE_UP) continue;
+    const all = o.count[i]!;
+    let k = Math.min(all, size);
+    const more = Math.ceil(Math.min(want[i]!, enough[i]!)) - k;
+    // A quarter more is not worth a run: the ones drawn take that light over.
+    if (more > k / 4) {
+      runs.first[n] = o.first[i]! + k;
+      runs.count[n++] = more;
+      drawn += more;
+      k += more;
+    }
+    mask[t] = shareCode(all, k);
+  }
+  runs.n = n;
+  return drawn;
+}
+
+/** Draws what chooseDrawn chose; three has just bound all it takes, for no points at all (engineData.ts). */
 export function drawRuns(eng: GalaxyEngine): void {
   const r = eng.runs;
-  if (!r?.n) return;
+  if (!r) return;
   const gl = eng.renderer.getContext() as WebGL2RenderingContext;
+  if (r.evenly) gl.drawElements(gl.POINTS, r.evenly, gl.UNSIGNED_INT, 0);
+  if (!r.n) return;
   const many = gl.getExtension("WEBGL_multi_draw");
   if (many) many.multiDrawArraysWEBGL(gl.POINTS, r.first, 0, r.count, 0, r.n);
   else for (let i = 0; i < r.n; i++) gl.drawArrays(gl.POINTS, r.first[i]!, r.count[i]!);

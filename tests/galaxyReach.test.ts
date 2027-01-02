@@ -10,11 +10,13 @@ import type { OverviewPoints } from "../src/client/galaxy3d/galaxyBinary.js";
 import { drawClouds, makeCloudSheet } from "../src/client/galaxy3d/engineBackdrop.js";
 import { drawApart } from "../src/client/galaxy3d/engineFilter.js";
 import { makeCellMask } from "../src/client/galaxy3d/engineGl.js";
+import { farLight, pace } from "../src/client/galaxy3d/engineFrame.js";
 import { hoverAt } from "../src/client/galaxy3d/enginePicking.js";
 import {
   CLOSE_UP,
   DEFAULT_LEVEL,
   MAP_LEVELS,
+  MANY_RUNS,
   chooseDrawn,
   drawRuns,
   inReach,
@@ -24,7 +26,7 @@ import {
   seen,
   shareCode,
 } from "../src/client/galaxy3d/engineReach.js";
-import { arrange, evenStep, type StarOrder } from "../src/client/galaxy3d/starOrder.js";
+import { arrange, evenStep, stepFor, stepSize, type StarOrder } from "../src/client/galaxy3d/starOrder.js";
 import type { GalaxyEngine } from "../src/client/galaxy3d/GalaxyEngine.js";
 
 const W = 1600;
@@ -75,12 +77,14 @@ function engine(level: number, up: number, order: StarOrder | null = null, cells
     order,
     mask: makeCellMask(bounds(cells)),
     overview: {},
-    want: null,
-    runs: null as { first: Int32Array; count: Int32Array; n: number } | null,
+    want: null as Float32Array | null,
+    enough: null as Float32Array | null,
+    runs: null as { first: Int32Array; count: Int32Array; n: number; evenly: number } | null,
     pointUniforms: { uViewH: { value: H } },
-    stats: { drawn: 0 },
+    stats: { drawn: 0, calls: 0 },
     lodDirty: false,
     settleAt: 0,
+    ease: 1,
     invalidate: vi.fn(),
   };
   return { e, eng: e as unknown as GalaxyEngine };
@@ -120,6 +124,28 @@ describe("the overview in order of place", () => {
       const seenOnes = new Set<number>();
       for (let k = 0, j = 0; k < n; k++, j = (j + evenStep(n)) % n) seenOnes.add(j);
       expect(seenOnes.size).toBe(n);
+    }
+  });
+});
+
+describe("the overview a few of every cell at a time", () => {
+  it("has the first of each cell first, and every point once", async () => {
+    const order = await arrange(overview([300, 5, 0, 120]), bounds(4));
+    expect([...order.evenly.slice(0, 6)]).toEqual([0, 300, 305, 1, 301, 306]);
+    expect([...order.evenly].sort((a, b) => a - b)).toEqual(Array.from({ length: 425 }, (_, i) => i));
+    order.upTo.forEach((n, l) => {
+      const size = stepSize(l);
+      expect(n).toBe(Math.min(300, size) + Math.min(5, size) + Math.min(120, size));
+    });
+    expect(order.upTo.at(-1)).toBe(425);
+  });
+
+  it("knows the first step that has so many of each", () => {
+    for (let l = 1; l < 60; l++) expect(stepSize(l)).toBeGreaterThan(stepSize(l - 1));
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 9, 31, 32, 33, 1_000, 300_000]) {
+      const l = stepFor(n);
+      expect(stepSize(l), `${n}`).toBeGreaterThanOrEqual(n);
+      if (l) expect(stepSize(l - 1), `${n}`).toBeLessThan(n);
     }
   });
 });
@@ -240,6 +266,62 @@ describe("what of the overview is drawn", () => {
     expect(e.tiles.get("behind")!.points.layers.mask).toBe(0);
   });
 
+  it("takes a few calls for a galaxy of many cells, not one for each", async () => {
+    const cells = Array.from({ length: 600 }, (_, i) => (i % 9 ? 200 + (i % 50) : 3));
+    cells[300] = 30_000;
+    const { e, eng } = engine(HIGH, 500_000, await arrange(overview(cells), bounds(cells.length)), cells.length);
+    e.controls.target.x = e.camera.position.x += 300 * TILE_SIZE_LY;
+    e.level = { ...MAP_LEVELS[HIGH]!, perPixel: 8 };
+    e.mask.image.data![5] = CLOSE_UP;
+    chooseDrawn(eng);
+    const r = e.runs!;
+    expect(r.evenly).toBeGreaterThan(600);
+    expect(r.n).toBeLessThanOrEqual(MANY_RUNS);
+    expect(e.stats.calls).toBe(r.n + 1);
+    expect(e.stats.drawn).toBeLessThan(60_000);
+    expect(e.mask.image.data![5]).toBe(CLOSE_UP);
+    // Each cell's drawn ones shine for all of it, the crowded one's too.
+    const first = new Map([...r.first.slice(0, r.n)].map((f, i) => [f, r.count[i]!]));
+    const size = stepSize([...e.order!.upTo].indexOf(r.evenly));
+    for (const i of [1, 9, 300, 599]) {
+      const base = Math.min(cells[i]!, size);
+      const shown = base + (first.get(e.order!.first[i]! + base) ?? 0);
+      const light = 2 ** (e.mask.image.data![i]! / 16) * shown;
+      expect(Math.abs(light / cells[i]! - 1), `cell ${i}`).toBeLessThan(0.05);
+    }
+  });
+
+  it("leaves no cell with a thin sample that was to show more, however many there are", async () => {
+    // Some 150 of them in sight, the others beside it: of those the first few are drawn all the same.
+    const cells = Array.from({ length: 600 }, () => 800);
+    const { e, eng } = engine(HIGH, 60_000, await arrange(overview(cells), bounds(cells.length)), cells.length);
+    e.controls.target.x = e.camera.position.x += 300 * TILE_SIZE_LY;
+    e.level = { ...MAP_LEVELS[HIGH]!, perPixel: 1 };
+    chooseDrawn(eng);
+    const r = e.runs!;
+    const size = stepSize([...e.order!.upTo].indexOf(r.evenly));
+    const first = new Map([...r.first.slice(0, r.n)].map((f, i) => [f, r.count[i]!]));
+    expect(r.evenly).toBeGreaterThan(0);
+    expect(r.n).toBeGreaterThan(MANY_RUNS);
+    e.want!.forEach((want, i) => {
+      const shown = Math.min(800, size) + (first.get(i * 800 + size) ?? 0);
+      expect(shown, `cell ${i}`).toBeGreaterThanOrEqual(Math.min(want, e.enough![i]!) / 1.25 - 1);
+    });
+  });
+
+  it("is less while the camera moves and the frames come slowly, and whole again when it rests", async () => {
+    const { e, eng } = engine(HIGH, 3_000, await sorted(), 4);
+    chooseDrawn(eng);
+    const whole = e.stats.drawn;
+    e.settleAt = 1;
+    e.ease = 0.25;
+    chooseDrawn(eng);
+    expect(e.stats.drawn).toBeLessThan(whole * 0.3);
+    e.settleAt = 0;
+    chooseDrawn(eng);
+    expect(e.stats.drawn).toBe(whole);
+  });
+
   it("keeps its light's code under the mark of a close-up cell", () => {
     expect(shareCode(100, 100)).toBe(0);
     expect(shareCode(200, 100)).toBe(16);
@@ -247,15 +329,44 @@ describe("what of the overview is drawn", () => {
   });
 
   it("goes to the card in one call, or run by run where that is not there", () => {
-    const runs = { first: new Int32Array([0, 50, 0]), count: new Int32Array([10, 20, 0]), n: 2 };
+    const runs = { first: new Int32Array([0, 50, 0]), count: new Int32Array([10, 20, 0]), n: 2, evenly: 0 };
     const multiDrawArraysWEBGL = vi.fn();
-    const gl = { POINTS: 0, drawArrays: vi.fn(), getExtension: vi.fn((): unknown => ({ multiDrawArraysWEBGL })) };
+    const gl = { POINTS: 0, UNSIGNED_INT: 5125, drawArrays: vi.fn(), drawElements: vi.fn(), getExtension: vi.fn((): unknown => ({ multiDrawArraysWEBGL })) };
     const eng = { runs, renderer: { getContext: () => gl } } as unknown as GalaxyEngine;
     drawRuns(eng);
     expect(multiDrawArraysWEBGL).toHaveBeenCalledWith(0, runs.first, 0, runs.count, 0, 2);
     gl.getExtension.mockReturnValue(null);
     drawRuns(eng);
     expect(gl.drawArrays.mock.calls).toEqual([[0, 0, 10], [0, 50, 20]]);
+    expect(gl.drawElements).not.toHaveBeenCalled();
+    runs.evenly = 99;
+    drawRuns(eng);
+    expect(gl.drawElements.mock.calls).toEqual([[0, 99, 5125, 0]]);
+  });
+
+  it("keeps step with the card: thinner while frames come slowly, back when they come quickly", () => {
+    const e = { ease: 1, paceMs: 0, paceAt: 0, settleAt: 1 };
+    let now = 5_000;
+    const run = (n: number, ms: number) => {
+      for (let i = 0; i < n; i++) pace(e as unknown as GalaxyEngine, (now += ms));
+      return e.ease;
+    };
+    expect(run(60, 6)).toBe(1);
+    expect(run(60, 16.7)).toBe(1);
+    expect(run(60, 60)).toBeCloseTo(0.1);
+    // A rest between two moves is no slow frame.
+    expect(run(1, 30_000)).toBeCloseTo(0.1);
+    expect(run(90, 8)).toBe(1);
+    // Standing still, a frame now and then (a tile landed) says nothing about the card.
+    e.settleAt = 0;
+    expect(run(20, 200)).toBe(1);
+  });
+
+  it("gets no brighter on the way out: both layers of light give way to each other", () => {
+    expect(farLight(5_000)).toEqual({ stars: 1, backdrop: 1 });
+    expect(farLight(400_000)).toEqual({ stars: 0.5, backdrop: 0.5 });
+    for (const [near, far] of [[6_000, 12_000], [12_000, 20_000], [20_000, 40_000]])
+      expect(farLight(far!).stars).toBeLessThan(farLight(near!).stars);
   });
 });
 

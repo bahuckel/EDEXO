@@ -12,6 +12,7 @@ import { CopySystemButton } from "./CopySystemButton";
 import { ExpeditionKnownSystems } from "./ExpeditionKnownSystems";
 import { heliumRichWords, heliumSource } from "@shared/heliumWords";
 import { crShort } from "./expeditionFocus";
+import { systemsWords } from "./ExpeditionSearchRows";
 import { jsonOrNull } from "./http";
 import { CANDIDATES_SHOWN, EXP_LIST, type Xyz } from "./ExpeditionDrawer";
 
@@ -142,7 +143,7 @@ export function ExpeditionBoxelCard({
         </dd>
         <dt>Systems</dt>
         <dd>
-          about {b.systems} · {Math.round(b.pBio * 1000) / 10} % with biology here · {b.recorded} already recorded
+          {b.proven ? `${systemsWords(b)} · about ${b.systems.toLocaleString("en-US")} expected` : `about ${b.systems}`} · {Math.round(b.pBio * 1000) / 10} % with biology here · {b.recorded} already recorded
           {b.barren ? ` · ${b.barren} flown since 2025 without biology` : ""}
           {b.visited ? ` · ${b.visited} visited by you` : ""}
         </dd>
@@ -339,7 +340,11 @@ function CandidateNames({
       ) : null}
       {sureCount ? (
         <NameList
-          title={`Nobody has logged ${sureCount === 1 ? "this one" : `these ${sureCount.toLocaleString("en-US")}`}; below the highest known number, so they exist:`}
+          title={
+            c.knownUnnamed
+              ? `${sureCount === 1 ? "This one" : `These ${sureCount.toLocaleString("en-US")}`} below the highest known number exist. ${c.knownUnnamed.toLocaleString("en-US")} of them ${c.knownUnnamed === 1 ? "is" : "are"} known already; a look-up tells which:`
+              : `Nobody has logged ${sureCount === 1 ? "this one" : `these ${sureCount.toLocaleString("en-US")}`}; below the highest known number, so they exist:`
+          }
           names={c.candidates}
           count={sureCount}
           testId="g3d-expedition-names"

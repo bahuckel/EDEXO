@@ -7,12 +7,14 @@ import type { HudPicture } from "../src/shared/hudPicture.js";
 import { CELL_H, CELL_W } from "../src/shared/hudPicture.js";
 import { BOLD, HUD_CHARACTERS, THIN } from "../src/shared/hudPictureGlyphs.js";
 import { DEGREE, HALF, TAPE_DEGREE } from "../src/shared/hudPictureReader.js";
+import { HUD_FIGURES } from "../src/shared/hudReadWire.js";
 
 const RAD = Math.PI / 180;
 const ADVANCE = 0.72;
 
 export interface DrawnHud {
   pitchDeg: number;
+  /** Past 90, the ship upside down: the game keeps the figures the right way up, and the ladder counts the other way. */
   rollDeg: number;
   /** What its boxes say: the ladder is a tenth finer. */
   pitchBox: string;
@@ -25,12 +27,15 @@ export interface DrawnHud {
 }
 type Place = (a: number, b: number) => [number, number];
 
-/** `bright`: how strong the HUD is set, 0 to 1. Nothing of a part left out of `hud` is drawn. */
-export function drawHud(hud: Partial<DrawnHud>, { screenW = 2176, screenH = 1224, bright = 1 } = {}): HudPicture {
-  const x0 = Math.round(screenW / 2 - 0.53 * screenH);
-  const y0 = Math.round(0.18 * screenH);
-  const w = Math.round(1.25 * screenH);
-  const h = Math.round(0.54 * screenH);
+/**
+ * `bright`: how strong the HUD is set, 0 to 1; `sway`: how much lower it hangs, in shares of the screen's height. Nothing
+ * of a part left out of `hud` is drawn.
+ */
+export function drawHud(hud: Partial<DrawnHud>, { screenW = 2176, screenH = 1224, bright = 1, sway = 0 } = {}): HudPicture {
+  const x0 = Math.round(screenW / 2 + HUD_FIGURES.x0 * screenH);
+  const y0 = Math.round(HUD_FIGURES.y0 * screenH);
+  const w = Math.round((HUD_FIGURES.x1 - HUD_FIGURES.x0) * screenH);
+  const h = Math.round((HUD_FIGURES.y1 - HUD_FIGURES.y0) * screenH);
   const ink = new Uint8Array(w * h);
   const put = (x: number, y: number, v: number) => {
     const i = (y - y0) * w + x - x0;
@@ -72,13 +77,15 @@ export function drawHud(hud: Partial<DrawnHud>, { screenW = 2176, screenH = 1224
   };
   const turned = (cx: number, cy: number, slant: number): Place => (a, b) => [
     cx + a * Math.cos(slant * RAD) - b * Math.sin(slant * RAD),
-    cy + a * Math.sin(slant * RAD) + b * Math.cos(slant * RAD),
+    cy + sway * screenH + a * Math.sin(slant * RAD) + b * Math.cos(slant * RAD),
   ];
 
   const long = screenH * 0.049;
   const short = long * 0.44;
   if (hud.pitchDeg != null) {
-    const slant = hud.rollDeg ?? 0;
+    const roll = hud.rollDeg ?? 0;
+    const over = Math.abs(roll) > 90;
+    const slant = over ? roll - Math.sign(roll) * 180 : roll;
     const at = turned(screenW / 2, screenH * 0.51, slant);
     const half = long * HALF;
     for (const side of [-1, 1]) {
@@ -87,7 +94,7 @@ export function drawHud(hud: Partial<DrawnHud>, { screenW = 2176, screenH = 1224
       write(at, slant, hud.pitchBox!, side * (half + long * 0.06), 0, short * 0.6, true);
       const px = half * DEGREE;
       for (let v = Math.ceil(hud.pitchDeg - 8.5); v <= hud.pitchDeg + 8.5; v++) {
-        const b = (hud.pitchDeg - v) * px;
+        const b = (hud.pitchDeg - v) * (over ? -px : px);
         stroke(at(side * half * 0.75, b), at(side * half * (v % 5 ? 0.795 : 0.835), b));
         if (v % 5 === 0 && Math.abs(b) > half * 0.12) write(at, slant, String(v), side * (half * 0.873 + (String(v).length * half * 0.05) / 2), b, (half * 0.05) / ADVANCE);
       }

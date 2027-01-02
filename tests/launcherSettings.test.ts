@@ -282,6 +282,18 @@ describe("Settings, Game", () => {
     for (const id of ["ckGiants", "hudDllTexFix", "hudDllAa", "hudDllAaStrength", "gameHudSwatches"]) expect(el(id).closest("#gameModal")).not.toBeNull();
     for (const id of ["hudAim", "hudDllReader", "hudPitchReader", "hudDistanceReader", "hudColour"]) expect(el(id).closest('[data-group="experimental"]')).not.toBeNull();
   });
+
+  it("shows what is tested under both kinds of HUD: the reader through the DLL belongs to the cockpit's too", async () => {
+    (await load("hudCockpitTab")).start!();
+    for (const [tab, pane] of [["ovTabD3d", "ovPaneD3d"], ["ovTabElectron", "ovPaneElectron"]] as const) {
+      el(tab).click();
+      const group = el("hudDllReader").closest('[data-group="experimental"]')!;
+      expect(group.closest('[role="tabpanel"]')!.id).toBe(pane);
+      expect(el(pane).hidden).toBe(false);
+      // Left out of a tab by these classes (launcher.css).
+      expect(group.closest(".ov-win-only, .ov-cockpit-only")).toBeNull();
+    }
+  });
 });
 
 describe("EDEXO's DLL in the game", () => {

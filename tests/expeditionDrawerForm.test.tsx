@@ -69,6 +69,67 @@ describe("the Expedition drawer", () => {
     expect(asked).toHaveLength(before + 1);
   });
 
+  it("asks for known boxels only, of a size once it is typed, and keeps that for the next time", async () => {
+    await s.show(<Drawer />);
+    expect(lastField().get("known")).toBeNull();
+    expect(document.querySelector('input[aria-label="Systems at least"]')).toBeNull();
+    const check = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"], [role="switch"], [role="checkbox"]')].find((e) =>
+      (e.closest("label, .g3d-row")?.textContent ?? e.getAttribute("aria-label") ?? "").includes("Known to exist only"),
+    )!;
+    await s.click(check);
+    expect([lastField().get("known"), lastField().get("sysFrom"), lastField().get("sysTo")]).toEqual(["1", null, null]);
+    const type = async (label: string, text: string) => {
+      const el = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, text);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      act(() => void el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+      await settle();
+      return el;
+    };
+    await type("Systems at least", "20");
+    const most = await type("Systems at most", "100");
+    expect([lastField().get("sysFrom"), lastField().get("sysTo")]).toEqual(["20", "100"]);
+    expect(JSON.parse(localStorage.getItem("edexo.hunt.known")!)).toEqual({ on: true, from: 20, to: 100 });
+    // Nonsense leaves the number as it was, an emptied field is any number.
+    await type("Systems at most", "-5");
+    expect(most.value).toBe("100");
+    await type("Systems at most", "");
+    expect(lastField().get("sysTo")).toBeNull();
+    s.close();
+    s = screen();
+    await s.show(<Drawer />);
+    expect([lastField().get("known"), lastField().get("sysFrom")]).toEqual(["1", "20"]);
+  });
+
+  it("asks again at once while the answers about known boxels are still coming in", async () => {
+    let state: string | undefined = "asking";
+    asked = answerWith((url) =>
+      url.startsWith("/api/expedition/field") ? { from: ship, radiusLy: 500, scored: 0, skipped: [], species: null, rule: null, boxels: [], builtAt: "", known: true, knownAsk: state } : url.startsWith("/api/expedition/targets") ? { bodies: [], stars: [] } : {},
+    );
+    function Hunt() {
+      const [f, setField] = useState<unknown>(null);
+      return <ExpeditionDrawer {...({ ship, selected: null, field: f, setField, planKeys: [], setPlanKeys: () => {}, plan: null, setPlan: () => {}, onFocus: () => {} } as never as Parameters<typeof ExpeditionDrawer>[0])} />;
+    }
+    vi.useFakeTimers();
+    try {
+      await s.show(<Hunt />);
+      const fields = () => asked.filter((a) => a.url.startsWith("/api/expedition/field")).length;
+      const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+      const first = fields();
+      await wait(1100);
+      expect(fields()).toBe(first + 1);
+      state = undefined;
+      await wait(1100);
+      const last = fields();
+      await wait(30_000);
+      expect(fields()).toBe(last);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("goes on asking for boxels being looked up after an ask that failed, and never while one is not answered", async () => {
     vi.useFakeTimers();
     try {

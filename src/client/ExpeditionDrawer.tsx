@@ -16,7 +16,20 @@ import { crShort } from "./expeditionFocus";
 import { DraftNumber } from "./options/DraftNumber";
 import { ExpeditionKnownBodies } from "./ExpeditionKnownBodies";
 import { ExpeditionWolfRayets } from "./ExpeditionWolfRayets";
-import { heliumStatus, HeliumRows, NameAndOpenRows, namedWords, searchedWhere, SearchNotes, type HeliumFirst } from "./ExpeditionSearchRows";
+import {
+  heliumStatus,
+  HeliumRows,
+  knownOnlyParams,
+  KnownOnlyRows,
+  NameAndOpenRows,
+  namedWords,
+  readKnownOnly,
+  saveKnownOnly,
+  searchedWhere,
+  SearchNotes,
+  systemsWords,
+  type HeliumFirst,
+} from "./ExpeditionSearchRows";
 import { jsonOrNull } from "./http";
 import { FROM_NAME_SHORT } from "@shared/fromNameWords";
 import { heliumShort } from "@shared/heliumWords";
@@ -155,15 +168,15 @@ export function expeditionSize(b: ExpeditionBoxelDTO): number {
 }
 
 function boxelLine(b: ExpeditionBoxelDTO, species: boolean, targetLabel: string | null = null): string {
-  if (b.helium) return `${heliumShort(b.helium)} · about ${b.systems.toLocaleString("en-US")} systems`;
+  if (b.helium) return `${heliumShort(b.helium)} · ${b.proven ? "" : "about "}${systemsWords(b)}`;
   const genera = b.topGenera.map((g) => g.genus).join(", ");
   if (b.matches != null)
     return `≈${b.matches < 10 ? b.matches.toFixed(2) : Math.round(b.matches)} ${targetLabel ?? "matches"}${
       b.countFrom === "predictor" ? " (star predictor)" : ""
-    } · ${b.jumps} jumps`;
+    } · ${b.jumps} jumps${b.proven ? ` · ${systemsWords(b)}` : ""}`;
   return species
-    ? `${(b.speciesBodies ?? 0).toFixed(2)} bodies expected · ${b.jumps} jumps`
-    : `${crShort(b.evPerJump)} CR per jump · ${b.systems} systems${genera ? ` · ${genera}` : ""}`;
+    ? `${(b.speciesBodies ?? 0).toFixed(2)} bodies expected · ${b.jumps} jumps${b.proven ? ` · ${systemsWords(b)}` : ""}`
+    : `${crShort(b.evPerJump)} CR per jump · ${systemsWords(b)}${genera ? ` · ${genera}` : ""}`;
 }
 
 /**
@@ -185,6 +198,8 @@ export function spanshLine(b: ExpeditionBoxelDTO): string {
 
 /** While the nearest boxels are being looked up on Spansh, the hunt is asked again this often. */
 const LOOKUP_POLL_MS = 15_000;
+/** While EDEXO-API is still saying which boxels are known: the ask itself waits for its answers. */
+const KNOWN_POLL_MS = 1_000;
 
 /** Where a boxel is: its distance from the ship, or on a route the detour of going by it. */
 function whereOf(b: ExpeditionBoxelDTO): string {
@@ -267,6 +282,10 @@ export function ExpeditionDrawer({
   // "Not fully explored only": on for a helium search until it is switched off, off for the others until switched on.
   const [openOnly, setOpenOnly] = useState<boolean | null>(null);
   const open = openOnly ?? lookFor === "helium";
+  const [knownOnly, setKnownOnly] = useState(readKnownOnly);
+  useEffect(() => saveKnownOnly(knownOnly), [knownOnly]);
+  const knownParams = knownOnlyParams(knownOnly);
+  const knownKey = Object.values(knownParams).join();
   // Which boxels a whole-galaxy search takes follows from a helium reading or a name, so its Boxels row goes.
   const askCodes = mode === "galaxy" && lookFor !== "helium" && !name ? galaxyCodes : "";
   const [targets, setTargets] = useState<TargetsDTO | null>(null);
@@ -410,6 +429,7 @@ export function ExpeditionDrawer({
       ...(visit ? { visit } : {}),
       ...(name ? { name } : {}),
       ...(open ? { open: "1" } : {}),
+      ...knownParams,
       ...(lookFor === "helium" && heliumFirst === "high" ? { first: "high" } : {}),
       ...(hudOff ? { hud: "0" } : {}),
       ...(route ? { toX: String(route.x), toY: String(route.y), toZ: String(route.z), width: String(widthLy) } : {}),
@@ -428,16 +448,17 @@ export function ExpeditionDrawer({
       });
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromKey, radius, species, lookFor, target, route?.name, widthLy, mode, askCodes, poll, hudOff, visit, name, open, heliumFirst]);
+  }, [fromKey, radius, species, lookFor, target, route?.name, widthLy, mode, askCodes, poll, hudOff, visit, name, open, heliumFirst, knownKey]);
   // A new whole-galaxy search is a new hunt: the HUD shows it again.
-  useEffect(() => setHudOff(false), [target, askCodes, lookFor, name, open, heliumFirst]);
+  useEffect(() => setHudOff(false), [target, askCodes, lookFor, name, open, heliumFirst, knownKey]);
   const lookupsQueued = field?.lookups?.queued ?? 0;
   // Counted from the end of each ask, a failed one too: that one brings no new field, and the asking would end with it.
+  const askAgainMs = field?.knownAsk === "asking" ? KNOWN_POLL_MS : lookupsQueued ? LOOKUP_POLL_MS : 0;
   useEffect(() => {
-    if (!lookupsQueued || busy) return;
-    const t = window.setTimeout(() => setPoll((n) => n + 1), LOOKUP_POLL_MS);
+    if (!askAgainMs || busy) return;
+    const t = window.setTimeout(() => setPoll((n) => n + 1), askAgainMs);
     return () => window.clearTimeout(t);
-  }, [lookupsQueued, field, busy]);
+  }, [askAgainMs, field, busy]);
 
   useEffect(() => {
     if (!planKeys.length || !ship) {
@@ -670,6 +691,7 @@ export function ExpeditionDrawer({
           />
         )}
         <NameAndOpenRows name={name} setName={setName} open={open} setOpen={setOpenOnly} />
+        <KnownOnlyRows known={knownOnly} setKnown={setKnownOnly} />
       </div>
       <div className="g3d-menu__section">
         {!from ? (
@@ -739,7 +761,7 @@ export function ExpeditionDrawer({
             These are commonest in {field.commonestCodes.join(" and ")} boxels, too many to list across the whole galaxy: score them with
             Sphere or To a system.
           </p>
-        ) : field && !rows.length && !busy && !field.noSector ? (
+        ) : field && !rows.length && !busy && !field.noSector && !(field.known && field.knownAsk === "asking") ? (
           <p className="dim g3d-panel__note">
             Nothing here meets that.
             {mode !== "galaxy" && !field.sector && (field.helium || field.name) ? " Type: Whole galaxy finds the nearest that does." : ""}

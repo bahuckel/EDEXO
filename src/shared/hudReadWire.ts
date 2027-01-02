@@ -32,8 +32,11 @@ export interface HudWant {
   part: HudPart;
 }
 
-/** Where the HUD's figures are: the ladder and the tape round its middle, and the numbers right of them. */
-export const HUD_FIGURES: HudPart = { x0: -0.53, y0: 0.18, x1: 0.72, y1: 0.72 };
+/**
+ * Where the HUD's figures are: the ladder and the tape round its middle, and the numbers right of them. The HUD sways
+ * with the ship: climbing hard, the place on the planet hangs a tenth of the screen lower than in level flight.
+ */
+export const HUD_FIGURES: HudPart = { x0: -0.53, y0: 0.18, x1: 0.72, y1: 0.8 };
 
 export function isHello(b: Buffer): boolean {
   return b.readUInt32LE(0) === HELLO && b.readUInt32LE(4) === VERSION;
